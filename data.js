@@ -2290,9 +2290,23 @@ const Data = {
     // Update cache immediately so the UI reflects the change without a reload
     if (!_cache.scores[sid]) _cache.scores[sid] = {};
     if (!_cache.scores[sid][sub]) _cache.scores[sid][sub] = {};
-    const cleanMidterm = Math.min(20, Math.max(0, Number(midterm) || 0));
-    const cleanCa = Math.min(20, Math.max(0, Number(ca) || 0));
-    const cleanExam = Math.min(60, Math.max(0, Number(exam) || 0));
+    // Use the school's configured grading structure maxima so custom
+    // component limits are respected (F-002 fix). Falls back to the legacy
+    // 20/20/60 model when no structure is configured for this level.
+    const _student = this.student(sid);
+    const _level   = _student ? (this.cls(_student.classId)?.level) : null;
+    const _norm    = !_level ? 'JSS' : _level === 'SS' ? 'SSS' : _level;
+    const _comps   = _cache.gradingStructuresCache?.[_norm]?.components
+                  || _cache.gradingStructuresCache?.['JSS']?.components;
+    const _maxFor  = (key) => {
+      if (!_comps?.length) return key === 'exam' ? 60 : 20;
+      const _keyMap = { midterm: 'midterm', ca1: 'midterm', ca: 'test', ca2: 'test', exam: 'exam' };
+      const _comp = _comps.find(c => (_keyMap[c.key] ?? c.key) === key);
+      return _comp?.max ?? (key === 'exam' ? 60 : 20);
+    };
+    const cleanMidterm = Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
+    const cleanCa      = Math.min(_maxFor('test'),    Math.max(0, Number(ca)      || 0));
+    const cleanExam    = Math.min(_maxFor('exam'),     Math.max(0, Number(exam)   || 0));
     _cache.scores[sid][sub][term] = { midterm: cleanMidterm, test: cleanCa, exam: cleanExam };
     try {
       const { error } = await _sb.from('grades').upsert({
@@ -2779,7 +2793,7 @@ const Data = {
   // in-memory cache, falling back to the legacy fixed model so the sheet
   // always has usable columns even before grading_structures is configured.
   gradingComponentsForLevel(schoolLevel) {
-    const level = (schoolLevel || 'JSS').replace('SS', 'SSS').replace('SSSS', 'SSS');
+    const level = !schoolLevel ? 'JSS' : schoolLevel === 'SS' ? 'SSS' : schoolLevel;
     const struct = _cache.gradingStructuresCache?.[level]
       || _cache.gradingStructuresCache?.['JSS'];
     if (struct?.components?.length) return struct.components;
@@ -3451,7 +3465,7 @@ function _unmapRole(appRole) {
 // Falls back to the legacy midterm+CA+exam model when no structure is loaded.
 function _computeScore(entry, schoolLevel) {
   if (!entry) return null;
-  const level  = (schoolLevel || 'JSS').replace('SS', 'SSS').replace('SSSS', 'SSS');
+  const level  = !schoolLevel ? 'JSS' : schoolLevel === 'SS' ? 'SSS' : schoolLevel;
   const struct = _cache.gradingStructuresCache?.[level]
     || _cache.gradingStructuresCache?.['JSS'];
   if (!struct?.components?.length) {

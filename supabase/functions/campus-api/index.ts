@@ -245,17 +245,23 @@ function gateEventForClient(event) {
     dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message };
 }
 
-async function sendSms(to, message) {
-  const sid = process.env.TWILIO_ACCOUNT_SID, secret = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
-  if (!sid || !secret || !from || !to) return { status: 'not_configured' };
-  const form = new URLSearchParams({ To: to, From: from, Body: message });
+async function sendSms(to: string, message: string): Promise<{ status: string; error?: string }> {
+  const apiKey = process.env.ROBASE_API_KEY;
+  if (!apiKey || !to) return { status: 'not_configured' };
   try {
-    const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
-      method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${sid}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form
+    const response = await fetch('https://api.robase.dev/v1/sms/send', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone_number: to, message })
     });
-    if (!response.ok) return { status: 'failed', error: `SMS provider returned ${response.status}` };
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      return { status: 'failed', error: (body as any)?.error || `Robase returned ${response.status}` };
+    }
     return { status: 'sent' };
-  } catch (error) { return { status: 'failed', error: error?.message || 'SMS delivery failed.' }; }
+  } catch (error: any) {
+    return { status: 'failed', error: error?.message || 'SMS delivery failed.' };
+  }
 }
 
 async function deliverPush(userId, payload, schoolDb) {
@@ -271,7 +277,7 @@ async function deliverPush(userId, payload, schoolDb) {
   }));
 }
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, pushEnabled: vapidReady, smsEnabled: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) }));
+app.get('/api/health', (_req, res) => res.json({ ok: true, pushEnabled: vapidReady, smsEnabled: !!process.env.ROBASE_API_KEY }));
 
 app.get('/api/campus/events', ...auth, requireFeature('campus_gate'), requireRoles('admin', 'teacher', 'security_guard', 'hostel_staff'), asyncRoute(async (req, res) => {
   let hostelIds = [];
@@ -600,9 +606,42 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireRole
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
   const studentName = student.users?.name || 'Student';
   const parentSuffix = actorType === 'non_parent' ? ` on behalf of ${selectedParent.name}` : '';
-  const message = eventType === 'arrival'
-    ? `${studentName} dropped off by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} with number plate ${vehiclePlate} at ${time}.`
-    : `${studentName} picked up by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} with number plate ${vehiclePlate} at ${time}.`;
+
+  let message: string;
+  if (eventType === 'arrival') {
+    message = `${studentName} dropped off by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} (${vehiclePlate}) at ${time}.`;
+  } else {
+    // For pickup: fetch today's class-period attendance to include in the SMS
+    const today = dayKey(new Date());
+    const termId = await currentTermId(req.db);
+    let attendanceLine = '';
+    if (termId) {
+      const { data: studentRow } = await req.db.from('students').select('class_id').eq('id', studentId).maybeSingle();
+      const classId = studentRow?.class_id;
+      if (classId) {
+        // How many periods were scheduled today for this class
+        const parts = localParts(new Date());
+        const { data: slots } = await req.db.from('time_slots').select('id').eq('day_of_week', parts.weekday);
+        const slotIds = (slots || []).map((s: any) => s.id);
+        const { data: periods } = slotIds.length
+          ? await req.db.from('timetables').select('id,subjects(name)').eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slotIds)
+          : { data: [] };
+        const totalPeriods = (periods || []).length;
+        if (totalPeriods > 0) {
+          const periodIds = (periods || []).map((p: any) => p.id);
+          const { data: marks } = await req.db.from('class_period_attendance').select('status,timetable_id').eq('student_id', studentId).eq('attendance_date', today).in('timetable_id', periodIds);
+          const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
+          attendanceLine = ` Today: ${attended}/${totalPeriods} classes attended.`;
+        }
+      }
+    }
+    // Find the drop-off event for today so we can include it in the pickup SMS
+    const { data: dropoffEvent } = await req.db.from('gate_events').select('event_at').eq('student_id', studentId).eq('event_type', 'arrival').gte('event_at', `${dayKey(new Date())}T00:00:00`).order('event_at', { ascending: false }).limit(1).maybeSingle();
+    const dropoffLine = dropoffEvent
+      ? ` Dropped off at ${new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(dropoffEvent.event_at))}.`
+      : '';
+    message = `${studentName} picked up by ${recordedPerson}${parentSuffix} at ${time}.${dropoffLine}${attendanceLine} Vehicle: ${vehicleColor} ${vehicleModel} (${vehiclePlate}).`;
+  }
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
   const smsStatus = !statuses.length ? 'not_configured' : statuses.includes('failed') ? 'failed' : 'sent';
