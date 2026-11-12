@@ -125,12 +125,12 @@ BEGIN
   INSERT INTO public.school_memberships (school_id, user_id, role, is_active)
   VALUES (v_school_id, v_admin_id, 'school_admin', true);
 
+  -- discount_percent is a generated column (derived from prepaid_terms) — do NOT insert it
   INSERT INTO public.school_subscriptions (
-    school_id, plan_code, status, price_per_student_per_term,
-    prepaid_terms, discount_percent, starts_on
+    school_id, plan_code, status, price_per_student_per_term, prepaid_terms, starts_on
   ) VALUES (
     v_school_id, v_plan.code, 'active', v_plan.price_per_student_per_term,
-    p_prepaid_terms, p_discount_percent, CURRENT_DATE
+    p_prepaid_terms, CURRENT_DATE
   );
 
   RETURN QUERY SELECT v_org_id, v_school_id, v_admin_id, v_plan.price_per_student_per_term;
