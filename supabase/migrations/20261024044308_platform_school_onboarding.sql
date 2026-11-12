@@ -111,11 +111,12 @@ BEGIN
   VALUES (v_org_id, btrim(p_school_name), 'active')
   RETURNING id INTO v_school_id;
 
+  -- school_id is required on users after the multi-school migration
   INSERT INTO public.users (
-    name, email, role, auth_user_id, staff_role, tone, initials, is_mentor
+    name, email, role, auth_user_id, staff_role, tone, initials, is_mentor, school_id
   ) VALUES (
     btrim(p_admin_name), v_email, 'admin', NULL, NULL, 'teal',
-    upper(left(btrim(p_admin_name), 2)), false
+    upper(left(btrim(p_admin_name), 2)), false, v_school_id
   ) RETURNING id INTO v_admin_id;
 
   INSERT INTO public.organization_memberships (organization_id, user_id, role, is_active)
