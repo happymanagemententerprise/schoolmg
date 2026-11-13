@@ -19,7 +19,7 @@ import {
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
-import { isTeacher, isAdmin, isVicePrincipal, isStudent, isParent, isHOD, myClassRecord } from '../auth.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -173,6 +173,8 @@ export function renderAdminStudentTable(query = '') {
 }
 
 export function studentRowMenu(sid) {
+  // Principal and VP can view but not edit/archive students.
+  if (!canManageUsers(getCurrentUser())) return '';
   const s        = Data.student(sid);
   const cl       = s ? Data.cls(s.classId) : null;
   const archived = !!(s && s.status === 'archived');
@@ -314,6 +316,11 @@ export function renderAdminPeople() {
   window.renderPeopleTab = renderPeopleTab;
   bindPeopleTabs();
   renderPeopleTab('staff');
+
+  // Only full admins (no admin_tier) can add or edit users.
+  // Principal and VP see the directory as read-only.
+  const addBtn = $('add-user-btn');
+  if (addBtn) addBtn.hidden = !canManageUsers(getCurrentUser());
 
   $('add-user-btn').onclick = () => {
     set_editingUserId(null);
@@ -585,7 +592,7 @@ export async function renderPeopleTab(tab) {
           <td class="muted-cell">${esc(u.email)}</td>
           <td class="muted-cell">${esc(subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—'))}${subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
           <td class="muted-cell">${u.id}</td>
-          <td><button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button></td>
+          <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button>` : ''}</td>
         </tr>`;
       }).join('') + '</tbody></table>';
     bindResetPasswordButtons();
@@ -635,7 +642,7 @@ export async function renderPeopleTab(tab) {
         <td class="muted-cell">${p.phone ? esc(p.phone) : '<span class="text-danger">No phone</span>'}</td>
         <td class="muted-cell">${esc(p.email)}</td>
         <td class="muted-cell">${esc((p.childIds || []).map(id => Data.student(id)?.name || id).join(', ') || '—')}</td>
-        <td><button class="btn-sm-save" data-edit-parent="${p.id}">Edit</button></td>
+        <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-edit-parent="${p.id}">Edit</button>` : ''}</td>
       </tr>`).join('') + '</tbody></table>';
 
     $all('[data-edit-parent]').forEach(btn => btn.addEventListener('click', () => {

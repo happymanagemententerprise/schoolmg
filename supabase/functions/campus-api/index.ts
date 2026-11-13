@@ -838,6 +838,63 @@ app.post('/internal/scheduler/tick', asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
+// ── Platform: invite school admin ────────────────────────────
+// Called by the SaaS-owner onboarding page immediately after a school is
+// created. Sends a Supabase Auth magic-link invite to the admin email, then
+// links the resulting Auth user to the existing public.users profile.
+app.post('/api/platform/invite-admin', asyncRoute(async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return res.status(401).json({ error: 'Sign in required.' });
+
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
+  const { data: membership } = await rawFrom('platform_memberships')
+    .select('platform_role, is_active')
+    .eq('auth_user_id', authData.user.id)
+    .eq('platform_role', 'saas_owner')
+    .eq('is_active', true)
+    .maybeSingle();
+  if (!membership) return res.status(403).json({ error: 'SaaS-owner access required.' });
+
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const name  = String(req.body?.name  || '').trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Valid admin email is required.' });
+  }
+
+  const { data: profile, error: profileError } = await rawFrom('users')
+    .select('id, auth_user_id').eq('email', email).maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile) return res.status(404).json({ error: 'No profile found for this email. Run onboarding first.' });
+
+  if (profile.auth_user_id) {
+    return res.json({ ok: true, status: 'already_linked', message: 'Auth account already exists and is linked.' });
+  }
+
+  const redirectTo = String(req.body?.redirectTo || process.env.FRONTEND_ORIGINS?.split(',')[0]?.trim() || '');
+  const { data: invited, error: inviteError } = await db.auth.admin.inviteUserByEmail(email, {
+    data: { full_name: name },
+    ...(redirectTo ? { redirectTo } : {})
+  });
+  if (inviteError) {
+    if (inviteError.message?.toLowerCase().includes('already been registered')) {
+      const { data: existing } = await db.auth.admin.listUsers();
+      const existingUser = existing?.users?.find((u: any) => u.email === email);
+      if (existingUser) {
+        await rawFrom('users').update({ auth_user_id: existingUser.id }).eq('id', profile.id);
+        return res.json({ ok: true, status: 'linked_existing', message: 'Existing Auth account linked to school profile.' });
+      }
+    }
+    return res.status(400).json({ error: inviteError.message || 'Could not send the invitation.' });
+  }
+
+  if (invited?.user?.id) {
+    await rawFrom('users').update({ auth_user_id: invited.user.id }).eq('id', profile.id);
+  }
+
+  res.json({ ok: true, status: 'invited', message: `Invitation sent to ${email}.` });
+}));
+
 app.use((err, _req, res, _next) => {
   console.error('[school-api]', err?.message || err);
   res.status(500).json({ error: 'The request could not be completed.' });

@@ -12,7 +12,10 @@ export function isTeacher(user) {
   return !!user && ['Subject Teacher', 'Class Teacher', 'HOD'].includes(user.role);
 }
 export function isAdmin(user)   { return user?.role === 'Administrator'; }
+export function isPrincipal(user) { return user?.role === 'Administrator' && user.adminTier === 'principal'; }
 export function isVicePrincipal(user) { return user?.role === 'Administrator' && user.adminTier === 'vice_principal'; }
+// canManageUsers: only full admins (no admin_tier) can add/edit/delete users
+export function canManageUsers(user) { return user?.role === 'Administrator' && !user.adminTier; }
 export function isStudent(user) { return user?.role === 'Student'; }
 export function isParent(user)  { return user?.role === 'Parent'; }
 export function isHOD(user)     { return user?.role === 'HOD'; }

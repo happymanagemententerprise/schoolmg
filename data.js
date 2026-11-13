@@ -1628,6 +1628,20 @@ const Data = {
     if (!result?.school_id) throw new Error('School creation returned no school record.');
     return result;
   },
+  async inviteSchoolAdmin({ email, name, redirectTo = '' }) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    if (!base) throw new Error('VITE_CAMPUS_API_URL is not configured.');
+    const token = await this.getAccessToken();
+    const res = await fetch(`${base}/api/platform/invite-admin`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, name, redirectTo })
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Could not send the invitation.');
+    return json;
+  },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
   hasFeature(feature) {
     // Platform owners and legacy/no-plan schools (no subscription yet) get

@@ -94,12 +94,36 @@ function wireOnboarding() {
         refreshMessage = '<span class="owner-refresh-note">School setup succeeded, but the directory did not refresh. Return to Schools and refresh it.</span>';
       }
       const selectedPlan = availablePlans.find(plan => plan.code === values.planCode);
+
+      // Render success panel first so the status span exists in the DOM.
       success.innerHTML = `<strong>${esc(values.schoolName)} is registered.</strong>
         <span>Tier: ${esc(selectedPlan?.name || values.planCode)} · ${money(created.plan_price ?? selectedPlan?.price_per_student_per_term, selectedPlan?.currency)} per student / term</span>
         <span>First school account: ${esc(values.adminName)} · ${esc(values.adminEmail)} · School administrator</span>
-        <span class="owner-invite-next"><strong>Next: create the admin sign-in.</strong> In Supabase Dashboard, open Authentication → Users and invite <strong>${esc(values.adminEmail)}</strong>. This setup created the school admin profile and membership; the invitation links the login.</span>
+        <span id="owner-invite-status" class="owner-invite-next">Sending invitation email…</span>
         ${refreshMessage}
         <small>School ID: ${esc(created.school_id)}</small>`;
+      success.hidden = false;
+
+      // Auto-send the invite email without requiring a manual Supabase step.
+      try {
+        const inviteResult = await Data.inviteSchoolAdmin({
+          email: values.adminEmail,
+          name:  values.adminName,
+          redirectTo: window.location.origin
+        });
+        const inviteMsg = inviteResult.status === 'already_linked'
+          ? `${esc(values.adminEmail)} already has an active account — they can sign in now.`
+          : inviteResult.status === 'linked_existing'
+          ? `An existing account was linked to ${esc(values.adminEmail)}.`
+          : `✓ Invitation email sent to <strong>${esc(values.adminEmail)}</strong>. They will receive a link to set their password.`;
+        $('owner-invite-status').innerHTML = inviteMsg;
+        $('owner-invite-status').className = 'owner-invite-next success-note';
+      } catch (inviteErr) {
+        $('owner-invite-status').innerHTML =
+          `School created, but the invite could not be sent: ${esc(inviteErr.message)}. ` +
+          `Go to Supabase → Authentication → Users and invite <strong>${esc(values.adminEmail)}</strong> manually.`;
+        $('owner-invite-status').className = 'owner-invite-next warn-note';
+      }
       success.hidden = false;
       form.reset();
       const selectedRadio = [...form.querySelectorAll('input[name="planCode"]')].find(input => input.value === values.planCode);
