@@ -119,6 +119,7 @@ GRANT EXECUTE ON FUNCTION private.school_has_feature(uuid, text)
 -- already bounds the list to schools the caller can access) is honored. The
 -- lateral join attaches the most recent active subscription's plan so the
 -- app boot can cache planCode + features for the active school.
+DROP VIEW IF EXISTS public.school_entitlements;
 CREATE OR REPLACE VIEW public.school_entitlements
 WITH (security_invoker = true)
 AS

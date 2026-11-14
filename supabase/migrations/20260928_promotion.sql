@@ -57,12 +57,35 @@ update classes set next_class_id = null       where year in (9,12) or year is nu
 -- stream stays null here on purpose: classes.stream is constrained to
 -- Science / Commercial / Arts, and a null stream is what makes the pool
 -- resolve to the full senior subject list while a student is unplaced.
-insert into classes (class_name, level, year, stream, selection_mode)
-values ('Grade 10 Pool', 'SS', 10, null, 'pool')
-on conflict (class_name) do update
-  set level = excluded.level,
-      year  = excluded.year,
-      selection_mode = excluded.selection_mode;
+-- school_id is pulled from existing classes; falls back gracefully when
+-- the column does not yet exist (pre-tenancy schema).
+do $$
+declare
+  v_school_id uuid;
+begin
+  -- Try to get school_id from existing classes (post-tenancy schema)
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name   = 'classes'
+      and column_name  = 'school_id'
+  ) then
+    select school_id into v_school_id from public.classes limit 1;
+    insert into classes (class_name, level, year, stream, selection_mode, school_id)
+    values ('Grade 10 Pool', 'SS', 10, null, 'pool', v_school_id)
+    on conflict (class_name) do update
+      set level = excluded.level,
+          year  = excluded.year,
+          selection_mode = excluded.selection_mode;
+  else
+    insert into classes (class_name, level, year, stream, selection_mode)
+    values ('Grade 10 Pool', 'SS', 10, null, 'pool')
+    on conflict (class_name) do update
+      set level = excluded.level,
+          year  = excluded.year,
+          selection_mode = excluded.selection_mode;
+  end if;
+end $$;
 
 create index if not exists classes_selection_mode_idx on classes (selection_mode);
 create index if not exists classes_year_idx on classes (year);
@@ -226,7 +249,25 @@ create table if not exists subject_selection_rules (
   updated_at    timestamptz not null default now()
 );
 
-insert into subject_selection_rules (id) overriding system value values (1) on conflict (id) do nothing;
+do $$
+declare
+  v_school_id uuid;
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name   = 'subject_selection_rules'
+      and column_name  = 'school_id'
+  ) then
+    select id into v_school_id from public.schools limit 1;
+    if v_school_id is not null then
+      insert into subject_selection_rules (id, school_id) overriding system value
+      values (1, v_school_id) on conflict (id) do nothing;
+    end if;
+  else
+    insert into subject_selection_rules (id) overriding system value values (1) on conflict (id) do nothing;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- users — administrator tiers
@@ -324,7 +365,25 @@ create table if not exists timetable_settings (
   updated_at      timestamptz not null default now()
 );
 
-insert into timetable_settings (id) overriding system value values (1) on conflict (id) do nothing;
+do $$
+declare
+  v_school_id uuid;
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public'
+      and table_name   = 'timetable_settings'
+      and column_name  = 'school_id'
+  ) then
+    select id into v_school_id from public.schools limit 1;
+    if v_school_id is not null then
+      insert into timetable_settings (id, school_id) overriding system value
+      values (1, v_school_id) on conflict (id) do nothing;
+    end if;
+  else
+    insert into timetable_settings (id) overriding system value values (1) on conflict (id) do nothing;
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- score_uploads — what was uploaded, by whom, and when
@@ -493,17 +552,24 @@ create extension if not exists pgcrypto;
 
 alter table users add column if not exists password_hash text;
 alter table users add column if not exists password_salt text;
-alter table users alter column password drop not null;
 
--- Backfill existing plaintext passwords into salted hashes (two passes so
--- every row gets one stable salt, since SET clauses read old column values),
--- then drop the plaintext so nothing sits in the clear.
-update users
-   set password_salt = encode(extensions.gen_random_bytes(16), 'hex')
- where password is not null and password_hash is null and password_salt is null;
+-- Guard: only run password migration if the plaintext column still exists
+do $$
+begin
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'users' and column_name = 'password'
+  ) then
+    alter table users alter column password drop not null;
 
-update users
-   set password_hash = encode(extensions.digest(password_salt || password, 'sha256'), 'hex')
- where password is not null and password_hash is null;
+    update users
+       set password_salt = encode(extensions.gen_random_bytes(16), 'hex')
+     where password is not null and password_hash is null and password_salt is null;
 
-update users set password = null where password_hash is not null;
+    update users
+       set password_hash = encode(extensions.digest(password_salt || password, 'sha256'), 'hex')
+     where password is not null and password_hash is null;
+
+    update users set password = null where password_hash is not null;
+  end if;
+end $$;
