@@ -453,23 +453,112 @@ export function routeToDefaultView(user) {
 // variables (--primary-color, --tenant-logo-url, --tenant-color-N), and a
 // faded logo watermark shown only in print (report cards / fee receipts).
 // Pre-login, subdomain-based branding needs server/DNS resolution + a public
-// tenant-lookup endpoint (not in this repo); for now branding applies after
-// the active school is known.
+// ── Tenant branding ───────────────────────────────────────────
+// Derives a full 7-token palette from the school's primary_color and
+// applies it as CSS custom-property overrides on :root. Only brand
+// tokens are overridden — readability tokens (--paper, --white, --ink,
+// --line, --muted) stay constant so text contrast is never broken.
+//
+// Palette mapping:
+//   --academy        primary (buttons, active nav fill, input focus border)
+//   --academy-soft   primary at 10% on white (chip/badge soft backgrounds)
+//   --focus-ring     primary shadow ring on focus
+//   --brass          warm accent at +30° hue shift (active nav icon, kbd focus outline)
+//   --navy           very dark primary shade (sidebar background)
+//   --sidebar-active semi-transparent primary (active nav item highlight)
+
+// Parse any CSS hex/rgb/hsl color string to [h, s, l] in degrees/percent.
+function _hexToHsl(hex) {
+  let r, g, b;
+  const h = hex.replace('#', '');
+  if (h.length === 3) {
+    r = parseInt(h[0] + h[0], 16);
+    g = parseInt(h[1] + h[1], 16);
+    b = parseInt(h[2] + h[2], 16);
+  } else {
+    r = parseInt(h.slice(0, 2), 16);
+    g = parseInt(h.slice(2, 4), 16);
+    b = parseInt(h.slice(4, 6), 16);
+  }
+  r /= 255; g /= 255; b /= 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  let hue, sat, lit = (max + min) / 2;
+  if (max === min) {
+    hue = sat = 0;
+  } else {
+    const d = max - min;
+    sat = lit > 0.5 ? d / (2 - max - min) : d / (max + min);
+    switch (max) {
+      case r: hue = ((g - b) / d + (g < b ? 6 : 0)) / 6; break;
+      case g: hue = ((b - r) / d + 2) / 6; break;
+      default: hue = ((r - g) / d + 4) / 6;
+    }
+  }
+  return [Math.round(hue * 360), Math.round(sat * 100), Math.round(lit * 100)];
+}
+
+function _hslToHex(h, s, l) {
+  s /= 100; l /= 100;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + h / 30) % 12;
+    const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color).toString(16).padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+function _deriveSchoolPalette(primaryHex) {
+  if (!primaryHex || !/^#[0-9a-fA-F]{3,6}$/.test(primaryHex)) return null;
+  const [h, s, l] = _hexToHsl(primaryHex);
+
+  // Clamp saturation and lightness so the brand color always reads well
+  const ss = Math.max(30, Math.min(s, 72));  // not too washed, not too neon
+  const ll = Math.max(22, Math.min(l, 52));  // dark enough for white text
+
+  const academy      = _hslToHex(h, ss, ll);
+  const academySoft  = `hsl(${h} ${Math.min(ss, 60)}% ${Math.min(ll + 46, 95)}%)`;
+  const focusRing    = `0 0 0 3px hsl(${h} ${ss}% ${ll}% / 0.22)`;
+  const brass        = _hslToHex((h + 32) % 360, Math.min(ss + 10, 75), Math.min(ll + 14, 62));
+  const navy         = _hslToHex(h, Math.min(ss + 8, 40), Math.max(ll - 20, 12));
+  const sidebarActive = `hsl(${h} ${ss}% 80% / 0.13)`;
+  const sidebarActiveBox = `inset 3px 0 ${brass}`;
+
+  return { academy, academySoft, focusRing, brass, navy, sidebarActive, sidebarActiveBox, h, s: ss, l: ll };
+}
+
 export function applyTenantBranding() {
   const school = Data.activeSchool();
   if (!school) return;
   const root = document.documentElement;
-  if (school.primaryColor) root.style.setProperty('--primary-color', school.primaryColor);
-  if (school.logoUrl) root.style.setProperty('--tenant-logo-url', `url("${school.logoUrl}")`);
-  (school.additionalColors || []).forEach((c, i) =>
-    root.style.setProperty(`--tenant-color-${i + 2}`, c));
 
+  // Derive and apply full palette from primary_color
+  const palette = _deriveSchoolPalette(school.primaryColor);
+  if (palette) {
+    root.style.setProperty('--academy',          palette.academy);
+    root.style.setProperty('--academy-soft',     palette.academySoft);
+    root.style.setProperty('--focus-ring',       palette.focusRing);
+    root.style.setProperty('--brass',            palette.brass);
+    root.style.setProperty('--navy',             palette.navy);
+    root.style.setProperty('--sidebar-active-bg',   palette.sidebarActive);
+    root.style.setProperty('--sidebar-active-box',  palette.sidebarActiveBox);
+  }
+
+  // Additional accent colors from additionalColors[0] if present
+  const accent2 = school.additionalColors?.[0];
+  if (accent2 && /^#[0-9a-fA-F]{3,6}$/.test(accent2)) {
+    root.style.setProperty('--tenant-accent-2', accent2);
+  }
+
+  // Favicon: use school logo if available
   if (school.logoUrl) {
     let icon = document.querySelector('link[rel="icon"]');
     if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon); }
     icon.href = school.logoUrl;
+    root.style.setProperty('--tenant-logo-url', `url("${school.logoUrl}")`);
   }
 
+  // Watermark (print only)
   ensureWatermarkStyle();
   let wm = document.getElementById('tenant-watermark');
   if (!wm) { wm = document.createElement('div'); wm.id = 'tenant-watermark'; wm.className = 'tenant-watermark'; document.body.appendChild(wm); }

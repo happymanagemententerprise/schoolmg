@@ -2195,6 +2195,32 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .owner-plan-price { min-height: 18px; margin: 11px 0 17px; color: var(--teal); font-size: 12px; font-weight: 650; }
 .owner-prepaid-grid { max-width: 600px; }
 .owner-onboarding-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
+
+/* ── School colour picker ─── */
+.owner-color-picker { display: flex; flex-direction: column; gap: 14px; }
+.owner-color-swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.owner-swatch-label { cursor: pointer; position: relative; }
+.owner-swatch-label input[type="radio"] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.owner-swatch {
+  display: block; width: 36px; height: 36px; border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: 0 1px 4px #0002;
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+.owner-swatch:hover { transform: scale(1.12); box-shadow: 0 3px 10px #0003; }
+.owner-swatch-label:has(input:checked) .owner-swatch {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--white), 0 0 0 5px currentColor;
+  transform: scale(1.1);
+}
+.owner-swatch-custom {
+  display: grid; place-items: center;
+  background: var(--paper); border: 1.5px dashed #bbb; color: var(--muted);
+}
+.owner-color-custom { padding: 12px 14px; background: var(--paper); border-radius: 8px; border: 1px solid var(--line); }
+.owner-color-preview { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+.owner-color-preview-bar { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; border: 1px solid #0001; transition: background 200ms; }
+#owner-color-preview-label { font-size: 12px; color: var(--muted); font-weight: 500; }
 .owner-onboarding-success { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border: 1px solid #b9e5d2; border-radius: 10px; background: #f1fbf6; color: #176647; font-size: 13px; overflow-wrap: anywhere; }
 .owner-onboarding-success small { color: var(--muted); }
 .owner-invite-next { margin-top: 4px; padding-top: 12px; border-top: 1px solid #ccebdd; }

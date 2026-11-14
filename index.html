@@ -214,6 +214,58 @@
             </div>
             <p class="owner-admin-note">The account profile is created now. Its Supabase sign-in invitation is a separate step after setup.</p>
           </section>
+          <section class="owner-onboarding-section" aria-labelledby="owner-branding-heading">
+            <div class="owner-section-heading"><div><h3 id="owner-branding-heading">School colour</h3><p>Pick the school's primary brand colour. It drives the app's buttons, sidebar, and active states for this school.</p></div></div>
+            <div class="owner-color-picker">
+              <div class="owner-color-swatches" id="owner-color-swatches" role="radiogroup" aria-label="School primary colour">
+                <label class="owner-swatch-label" title="Forest green">
+                  <input type="radio" name="primaryColor" value="#254c46" checked>
+                  <span class="owner-swatch" style="background:#254c46"></span>
+                </label>
+                <label class="owner-swatch-label" title="Navy blue">
+                  <input type="radio" name="primaryColor" value="#1e3a5f">
+                  <span class="owner-swatch" style="background:#1e3a5f"></span>
+                </label>
+                <label class="owner-swatch-label" title="Royal purple">
+                  <input type="radio" name="primaryColor" value="#4a2d82">
+                  <span class="owner-swatch" style="background:#4a2d82"></span>
+                </label>
+                <label class="owner-swatch-label" title="Deep teal">
+                  <input type="radio" name="primaryColor" value="#1a5c6b">
+                  <span class="owner-swatch" style="background:#1a5c6b"></span>
+                </label>
+                <label class="owner-swatch-label" title="Burgundy">
+                  <input type="radio" name="primaryColor" value="#6b1a2a">
+                  <span class="owner-swatch" style="background:#6b1a2a"></span>
+                </label>
+                <label class="owner-swatch-label" title="Slate blue">
+                  <input type="radio" name="primaryColor" value="#2d4a7a">
+                  <span class="owner-swatch" style="background:#2d4a7a"></span>
+                </label>
+                <label class="owner-swatch-label" title="Earthy brown">
+                  <input type="radio" name="primaryColor" value="#5c3a1a">
+                  <span class="owner-swatch" style="background:#5c3a1a"></span>
+                </label>
+                <label class="owner-swatch-label" title="Custom colour">
+                  <input type="radio" name="primaryColor" value="custom" id="owner-swatch-custom-radio">
+                  <span class="owner-swatch owner-swatch-custom" id="owner-swatch-custom-preview" title="Pick a custom colour">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                  </span>
+                </label>
+              </div>
+              <div class="owner-color-custom" id="owner-color-custom" hidden>
+                <label class="form-group" style="flex-direction:row;align-items:center;gap:10px;margin:0">
+                  <span style="font-size:11px;font-weight:600;color:#6a7070;white-space:nowrap">Custom hex</span>
+                  <input type="color" id="owner-custom-color-input" value="#254c46" style="width:40px;height:36px;padding:2px 3px;border-radius:6px;cursor:pointer;flex-shrink:0">
+                  <input type="text" id="owner-custom-hex-text" placeholder="#rrggbb" maxlength="7" style="width:100px;flex-shrink:0" autocomplete="off">
+                </label>
+              </div>
+              <div class="owner-color-preview" id="owner-color-preview">
+                <div class="owner-color-preview-bar" id="owner-color-preview-bar"></div>
+                <span id="owner-color-preview-label">Forest green · #254c46</span>
+              </div>
+            </div>
+          </section>
           <section class="owner-onboarding-section" aria-labelledby="owner-tier-heading">
             <div class="owner-section-heading"><div><h3 id="owner-tier-heading">Choose a tier</h3><p>Select the plan and its prepaid term options.</p></div></div>
             <fieldset class="owner-tier-fieldset"><legend class="sr-only">Subscription tier</legend><div id="owner-tier-options" class="owner-tier-options" aria-busy="true"><span class="muted-cell">Loading tiers…</span></div></fieldset>

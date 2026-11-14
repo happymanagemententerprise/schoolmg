@@ -1628,7 +1628,8 @@ const Data = {
       p_admin_email: input.adminEmail,
       p_plan_code: input.planCode,
       p_prepaid_terms: input.prepaidTerms,
-      p_discount_percent: input.discountPercent
+      p_discount_percent: input.discountPercent,
+      p_primary_color: input.primaryColor || null
     });
     if (error) throw new Error(error.message || 'Could not create the school.');
     const result = Array.isArray(data) ? data[0] : data;

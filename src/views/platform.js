@@ -44,6 +44,65 @@ function wireOnboarding() {
   let availablePlans = [];
   const submit = $('owner-create-school');
   submit.disabled = true;
+
+  // ── Colour picker wiring ───────────────────────────────────
+  const SWATCH_NAMES = {
+    '#254c46': 'Forest green',
+    '#1e3a5f': 'Navy blue',
+    '#4a2d82': 'Royal purple',
+    '#1a5c6b': 'Deep teal',
+    '#6b1a2a': 'Burgundy',
+    '#2d4a7a': 'Slate blue',
+    '#5c3a1a': 'Earthy brown',
+  };
+  const previewBar   = $('owner-color-preview-bar');
+  const previewLabel = $('owner-color-preview-label');
+  const customPanel  = $('owner-color-custom');
+  const colorInput   = $('owner-custom-color-input');
+  const hexText      = $('owner-custom-hex-text');
+  const swatchGroup  = $('owner-color-swatches');
+
+  function selectedSwatchColor() {
+    const checked = form.querySelector('input[name="primaryColor"]:checked');
+    return checked?.value === 'custom' ? (colorInput?.value || '#254c46') : (checked?.value || '#254c46');
+  }
+
+  function updateColorPreview(color) {
+    if (previewBar) previewBar.style.background = color;
+    if (previewLabel) {
+      const name = SWATCH_NAMES[color] || (color !== '#254c46' ? 'Custom colour' : 'Forest green');
+      previewLabel.textContent = `${name} · ${color}`;
+    }
+  }
+
+  // Show/hide custom input, sync preview on any radio change
+  swatchGroup?.addEventListener('change', e => {
+    const val = e.target.value;
+    const isCustom = val === 'custom';
+    if (customPanel) customPanel.hidden = !isCustom;
+    updateColorPreview(isCustom ? (colorInput?.value || '#254c46') : val);
+  });
+
+  // Native color picker → sync hex text + preview
+  colorInput?.addEventListener('input', () => {
+    const hex = colorInput.value;
+    if (hexText) hexText.value = hex;
+    updateColorPreview(hex);
+  });
+
+  // Manual hex text entry → sync color picker + preview
+  hexText?.addEventListener('input', () => {
+    const raw = hexText.value.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(raw) || /^#[0-9a-fA-F]{3}$/.test(raw)) {
+      if (colorInput) colorInput.value = raw;
+      updateColorPreview(raw);
+      const customPreview = $('owner-swatch-custom-preview');
+      if (customPreview) customPreview.style.background = raw;
+    }
+  });
+
+  // Init preview bar with the default checked swatch
+  updateColorPreview(selectedSwatchColor());
   Data.platformPlans().then(plans => {
     availablePlans = Array.isArray(plans) ? plans : [];
     tiers.innerHTML = availablePlans.length
@@ -80,7 +139,8 @@ function wireOnboarding() {
       adminEmail: String(fields.get('adminEmail') || '').trim().toLowerCase(),
       planCode: String(fields.get('planCode') || ''),
       prepaidTerms: Number(fields.get('prepaidTerms')),
-      discountPercent: Number(fields.get('discountPercent'))
+      discountPercent: Number(fields.get('discountPercent')),
+      primaryColor: selectedSwatchColor()
     };
     submit.disabled = true;
     submit.textContent = 'Creating school…';
