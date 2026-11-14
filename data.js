@@ -856,7 +856,7 @@ async function loadFromSupabase() {
   let accessibleSchools = null, schoolsError = null;
   try {
     const r = await _supabaseFrom('school_entitlements')
-      .select('id,name,status,plan_code,plan_name,features').eq('status', 'active').order('name');
+      .select('id,name,status,plan_code,plan_name,features,logo_url,primary_color,additional_colors').eq('status', 'active').order('name');
     accessibleSchools = r.data; schoolsError = r.error;
   } catch (e) { schoolsError = e; }
   if (schoolsError || !accessibleSchools?.length) {

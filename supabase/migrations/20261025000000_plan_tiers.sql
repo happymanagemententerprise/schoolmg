@@ -126,6 +126,7 @@ AS
 SELECT s.id AS id,
        s.name AS name,
        s.status AS status,
+       s.logo_url AS logo_url,
        sub.plan_code AS plan_code,
        p.name AS plan_name,
        p.features AS features
