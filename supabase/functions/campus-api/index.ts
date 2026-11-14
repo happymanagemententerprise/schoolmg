@@ -901,3 +901,56 @@ app.use((err, _req, res, _next) => {
 });
 
 app.listen();
+
+
+// ── School: upload logo ────────────────────────────────────
+// POST /api/school/upload-logo
+// Accepts multipart form-data with 'logo' file field (PNG, max 15MB)
+// Uploads to tenant-assets/schools/{school_id}/logo.png
+// Updates schools.logo_url with the public URL
+// Requires authenticated user with school access.
+app.post('/api/school/upload-logo', asyncRoute(async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return res.status(401).json({ error: 'Sign in required.' });
+
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
+
+  // Get the user and their school
+  const { data: user, error: userError } = await rawFrom('users')
+    .select('id, school_id').eq('auth_user_id', authData.user.id).maybeSingle();
+  if (userError) throw userError;
+  if (!user?.school_id) return res.status(403).json({ error: 'School access required.' });
+
+  // Verify school access via RLS
+  const { error: accessError } = await rawFrom('schools').select('id').eq('id', user.school_id).maybeSingle();
+  if (accessError || !user.school_id) return res.status(403).json({ error: 'No access to this school.' });
+
+  // Parse multipart form
+  const form = await req.formData();
+  const logoFile = form.get('logo');
+  if (!logoFile) return res.status(400).json({ error: 'Logo file is required.' });
+  if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
+  if (logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Max 15MB.' });
+
+  const buffer = Buffer.from(await logoFile.arrayBuffer());
+  const logoPath = `schools/${user.school_id}/logo.png`;
+
+  // Upload to tenant-assets bucket (uses service role key)
+  const { data: uploaded, error: uploadError } = await db.storage
+    .from('tenant-assets')
+    .upload(logoPath, buffer, { upsert: true, contentType: 'image/png' });
+  if (uploadError) return res.status(500).json({ error: uploadError.message || 'Upload failed.' });
+
+  // Generate public URL
+  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(logoPath);
+  const logoUrl = urlData?.publicUrl;
+  if (!logoUrl) return res.status(500).json({ error: 'Could not generate logo URL.' });
+
+  // Update schools.logo_url
+  const { error: updateError } = await rawFrom('schools').update({ logo_url: logoUrl }).eq('id', user.school_id);
+  if (updateError) throw updateError;
+
+  res.json({ ok: true, logo_url: logoUrl, message: 'Logo uploaded successfully.' });
+}));
+

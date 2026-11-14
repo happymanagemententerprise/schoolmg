@@ -47,23 +47,38 @@ export function renderStudentDashboard() {
   $('std-stat-status').textContent  = _allPub ? status : '—';
 
   const reportScores = Academic.termScores(sid, term);
-  const termPublished = Data.published(term);
-  const releasedScores = reportScores.filter(sc => termPublished ? sc.score !== null : sc.midterm !== null);
+  const termPublished    = Data.published(term);
+  const midtermPublished = Data.midtermPublished(term);
+  const caPublished      = Data.caPublished(term);
+
+  // Build released scores: each column only shown when admin has published it
+  const releasedScores = reportScores.filter(sc => {
+    if (termPublished)    return sc.score !== null;
+    if (midtermPublished) return sc.midterm !== null;
+    return false;
+  });
+
+  // Determine what label/max to show based on what's published
+  const scoreLabel = termPublished ? 'Total' : midtermPublished ? 'Mid-term' : null;
+  const scoreMax   = termPublished ? 100     : 20;
+  const scoreKey   = termPublished ? 'score' : 'midterm';
+
   const highestReleased = releasedScores.slice().sort((a, b) =>
-    (termPublished ? b.score - a.score : b.midterm - a.midterm))[0];
+    (b[scoreKey] ?? 0) - (a[scoreKey] ?? 0))[0];
+
   $('std-report-context').textContent = termPublished
     ? `${termNameOf(term)} results are published. Your current average is ${avg}%.${highestReleased ? ` Strongest subject: ${highestReleased.name} (${highestReleased.score}%).` : ''}`
-    : releasedScores.length
+    : midtermPublished
       ? `Mid-term scores are available in ${releasedScores.length} of ${reportScores.length} subjects.${highestReleased ? ` Highest so far: ${highestReleased.name} (${highestReleased.midterm}/20).` : ''} Full term grades appear after publication.`
-      : `No mid-term marks have been released for ${termNameOf(term)} yet.`;
+      : `No scores have been released for ${termNameOf(term)} yet.`;
+
   $('std-subject-results').innerHTML = releasedScores.map(sc => {
-    const score = termPublished ? sc.score : sc.midterm;
-    const max = termPublished ? 100 : 20;
+    const score = sc[scoreKey];
     const pct = score ?? 0, pass = termPublished && pct >= passMark();
     return `<div>
       <span>${esc(sc.name)}</span>
-      <b class="${pass ? '' : ''}">${pct}/${max}${termPublished ? '%' : ''}</b>
-      <i><em style="width:${Math.min(100, pct / max * 100)}%;background:${pass ? 'var(--green)' : 'var(--blue)'}"></em></i>
+      <b class="${pass ? '' : ''}">${pct}/${scoreMax}${termPublished ? '%' : ''}</b>
+      <i><em style="width:${Math.min(100, pct / scoreMax * 100)}%;background:${pass ? 'var(--green)' : 'var(--blue)'}"></em></i>
     </div>`;
   }).join('') || '<p class="muted-cell">Subject progress will appear here when marks are released.</p>';
 
@@ -107,7 +122,9 @@ export function renderStudentDashboard() {
   $('std-download-btn').onclick = () => {
     const columns = termPublished
       ? ['Subject', 'Mid-term / 20', 'Second-half CA / 20', 'Exam / 60', 'Total / 100', 'Grade']
-      : ['Subject', 'Mid-term / 20'];
+      : midtermPublished
+        ? ['Subject', 'Mid-term / 20']
+        : ['Subject'];
     const rows = [[s.name, cl?.name || '', termNameOf(term), Data.session().name], columns];
     releasedScores.forEach(sc => rows.push(termPublished
       ? [sc.name, sc.midterm ?? '', sc.ca ?? '', sc.exam ?? '', sc.score ?? '', sc.score === null ? '' : gradeLabel(sc.score)]

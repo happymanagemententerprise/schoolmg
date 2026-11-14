@@ -119,27 +119,36 @@ export function showChildResults(studentId) {
   const cl    = Data.cls(s.classId);
   const check = Academic.promotionCheck(studentId, term);
 
-  if (!Data.published(term)) {
+  const termPublished    = Data.published(term);
+  const midtermPublished = Data.midtermPublished(term);
+  const caPublished      = Data.caPublished(term);
+
+  if (!termPublished && !midtermPublished && !caPublished) {
     $('par-results-meta').textContent = `${s.name} · ${cl?.name || '—'} · ${termNameOf(term)} · awaiting release`;
     $('par-results-table').innerHTML  = `<tr><td colspan="8" class="muted-cell">${resultsLockedNote(term)}</td></tr>`;
     return;
   }
 
   const rows  = Academic.termScores(studentId, term);
-  $('par-results-meta').textContent =
-    `${s.name} · ${cl?.name || '—'} · Term ${term} · average ${check.avg}% · ${check.pass ? 'on track to promote' : 'needs improvement'}`;
+  $('par-results-meta').textContent = termPublished
+    ? `${s.name} · ${cl?.name || '—'} · Term ${term} · average ${check.avg}% · ${check.pass ? 'on track to promote' : 'needs improvement'}`
+    : `${s.name} · ${cl?.name || '—'} · ${termNameOf(term)} · partial scores released`;
 
   $('par-results-table').innerHTML = rows.length ? rows.map(sub => {
-    const total = sub.score;
+    const total = termPublished ? sub.score : null;
     const pass  = total !== null && total >= passMark();
+    // Show each column only if the admin has published it
+    const midCell  = midtermPublished ? (sub.midterm ?? '—') : '—';
+    const caCell   = caPublished      ? (sub.ca     ?? '—') : '—';
+    const examCell = termPublished    ? (sub.exam   ?? '—') : '—';
     return `<tr>
       <td><div class="student">${subjectChip(sub)}${esc(sub.name)}</div></td>
-      <td class="muted-cell">${sub.midterm ?? '—'}</td>
-      <td class="muted-cell">${sub.ca ?? '—'}</td>
-      <td class="muted-cell">${sub.exam ?? '—'}</td>
+      <td class="muted-cell">${midCell}</td>
+      <td class="muted-cell">${caCell}</td>
+      <td class="muted-cell">${examCell}</td>
       <td><strong>${total ?? '—'}</strong></td>
       <td>${total !== null ? gradeLabel(total) : '—'}</td>
-      <td class="cr-caexam">${sub.ca === null ? '—' : `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}`}</td>
+      <td class="cr-caexam">${termPublished && sub.ca !== null ? `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}` : '—'}</td>
       <td><span class="status ${total === null ? 'review' : pass ? 'promoted' : 'repeat'}">${total === null ? '—' : pass ? 'Pass' : 'Fail'}</span></td>
     </tr>`;
   }).join('') : '<tr><td colspan="8" class="muted-cell">No results recorded.</td></tr>';

@@ -627,6 +627,24 @@
                 <button class="toggle-btn" id="toggle-exam-upload" data-type="exam">Toggle</button>
               </div>
             </div>
+            <div class="form-group mt16" style="border-top:1px solid var(--line);padding-top:16px">
+              <label style="font-weight:600">Publish scores to students &amp; parents</label>
+              <p class="role-muted" style="margin-bottom:12px">Control what scores students and parents can see. Publishing is separate from uploading.</p>
+            </div>
+            <div class="form-group" x-data="{ midtermPub: false }" id="publish-midterm-group">
+              <label>Publish: Mid-term (20) scores</label>
+              <div class="toggle-row">
+                <span id="publish-midterm-label" class="closed-label">Unpublished</span>
+                <button class="toggle-btn" id="toggle-midterm-publish">Toggle</button>
+              </div>
+            </div>
+            <div class="form-group" id="publish-ca-group">
+              <label>Publish: Second-half CA (20) scores</label>
+              <div class="toggle-row">
+                <span id="publish-ca-label" class="closed-label">Unpublished</span>
+                <button class="toggle-btn" id="toggle-ca-publish">Toggle</button>
+              </div>
+            </div>
             <div class="form-row mt16">
               <div class="form-group" style="flex:1">
                 <label>Mid-term break &mdash; from</label>
@@ -1821,4 +1839,28 @@
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
+
+
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">School branding</p><h2>Logo</h2></div></div>
+          <p class="role-muted">Upload your school's logo as a PNG image (max 15MB). This logo appears as a watermark on all student reports.</p>
+          <div class="setup-form mt16">
+            <div class="form-group">
+              <label>School logo</label>
+              <input id="logo-file-input" type="file" accept=".png" hidden>
+              <div id="logo-upload-box" class="upload-box" style="border:2px dashed var(--line);padding:24px;text-align:center;border-radius:8px;cursor:pointer;background:var(--bg-secondary);">
+                <p><strong>Click to upload</strong> or drag PNG here</p>
+                <p class="muted-cell">PNG only · Max 15MB</p>
+              </div>
+              <div id="logo-preview" hidden style="margin-top:16px;">
+                <img id="logo-img" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:12px;">
+                <div style="display:flex;gap:8px;">
+                  <button type="button" id="logo-change-btn" class="btn-sm-save">Change logo</button>
+                  <button type="button" id="logo-remove-btn" class="btn-sm-danger">Remove</button>
+                </div>
+              </div>
+              <p id="logo-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </article>
 

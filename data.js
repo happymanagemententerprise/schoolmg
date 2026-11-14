@@ -537,8 +537,15 @@ function _hydrate(raw) {
   }));
 
   // ── term results-publish flags (from the summary fields on terms)
-  _cache.published = {};
-  for (const t of (raw.terms || [])) _cache.published[_termNumFromId(t.id)] = !!t.results_published;
+  _cache.published         = {};
+  _cache.midtermPublished  = {};
+  _cache.caPublished       = {};
+  for (const t of (raw.terms || [])) {
+    const n = _termNumFromId(t.id);
+    _cache.published[n]        = !!t.results_published;
+    _cache.midtermPublished[n] = !!t.midterm_published;
+    _cache.caPublished[n]      = !!t.ca_published;
+  }
 
   // ── promotions — one row per student per session, end-of-session decisions
   _cache.promotions = (raw.promotions || []).map(p => ({
@@ -1075,9 +1082,9 @@ function _loadDemoSchool() {
 
   const session = [{ id: 1, name: '2026 / 2027', is_current: true, upload_open: { midterm: false, test: false, exam: true }, midterm_break: { start: '2026-10-26', end: '2026-10-30' } }];
   const terms = [
-    { id: 1, session_id: 1, name: '1st Term', is_current: true,  start_date: '2026-09-07', end_date: '2026-12-18' },
-    { id: 2, session_id: 1, name: '2nd Term', is_current: false, start_date: '2027-01-11', end_date: '2027-04-09' },
-    { id: 3, session_id: 1, name: '3rd Term', is_current: false, start_date: '2027-04-26', end_date: '2027-07-23' }
+    { id: 1, session_id: 1, name: '1st Term', is_current: true,  start_date: '2026-09-07', end_date: '2026-12-18', midterm_published: false, ca_published: false },
+    { id: 2, session_id: 1, name: '2nd Term', is_current: false, start_date: '2027-01-11', end_date: '2027-04-09', midterm_published: false, ca_published: false },
+    { id: 3, session_id: 1, name: '3rd Term', is_current: false, start_date: '2027-04-26', end_date: '2027-07-23', midterm_published: false, ca_published: false }
   ];
 
   const SUBJECTS = [
@@ -4076,6 +4083,50 @@ const Progression = {
       }).eq('id', term._id);
     } catch (err) {
       console.warn('[HMA] publish flag not saved:', err?.message || err);
+    }
+  },
+
+  // ── Mid-term (20) score publish flag ──────────────────────
+  // Returns true when the admin has published midterm scores for this term.
+  midtermPublished(term) {
+    return !!(_cache.midtermPublished || {})[term || this.currentTerm()];
+  },
+
+  async setMidtermPublished(termNum, published, userId) {
+    _cache.midtermPublished = _cache.midtermPublished || {};
+    _cache.midtermPublished[termNum] = published;
+    const term = Data.session().terms.find(t => t.term === Number(termNum));
+    if (!term?._id) return;
+    try {
+      await _sb.from('terms').update({
+        midterm_published:    published,
+        midterm_published_by: published ? (Number(userId) || null) : null,
+        midterm_published_at: published ? new Date().toISOString() : null
+      }).eq('id', term._id);
+    } catch (err) {
+      console.warn('[HMA] midterm publish flag not saved:', err?.message || err);
+    }
+  },
+
+  // ── CA (20) score publish flag ────────────────────────────
+  // Returns true when the admin has published CA scores for this term.
+  caPublished(term) {
+    return !!(_cache.caPublished || {})[term || this.currentTerm()];
+  },
+
+  async setCaPublished(termNum, published, userId) {
+    _cache.caPublished = _cache.caPublished || {};
+    _cache.caPublished[termNum] = published;
+    const term = Data.session().terms.find(t => t.term === Number(termNum));
+    if (!term?._id) return;
+    try {
+      await _sb.from('terms').update({
+        ca_published:    published,
+        ca_published_by: published ? (Number(userId) || null) : null,
+        ca_published_at: published ? new Date().toISOString() : null
+      }).eq('id', term._id);
+    } catch (err) {
+      console.warn('[HMA] CA publish flag not saved:', err?.message || err);
     }
   },
 

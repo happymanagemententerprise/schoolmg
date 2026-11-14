@@ -1358,6 +1358,25 @@ export function renderAdminSetup() {
     Data.saveSession(s);
     updateUploadLabels(s);
   };
+
+  // ── Score publish toggles (midterm and CA) ───────────────
+  updatePublishLabels();
+
+  $('toggle-midterm-publish').onclick = async () => {
+    const term = Data.currentTerm();
+    const current = Data.midtermPublished(term);
+    await Data.setMidtermPublished(term, !current, currentUser.id);
+    updatePublishLabels();
+    toast(!current ? `Mid-term scores published for Term ${term}.` : `Mid-term scores unpublished for Term ${term}.`);
+  };
+
+  $('toggle-ca-publish').onclick = async () => {
+    const term = Data.currentTerm();
+    const current = Data.caPublished(term);
+    await Data.setCaPublished(term, !current, currentUser.id);
+    updatePublishLabels();
+    toast(!current ? `CA scores published for Term ${term}.` : `CA scores unpublished for Term ${term}.`);
+  };
   $('save-session-btn').onclick = async () => {
     const s = Data.session();
     const newTerm = +$('setup-term').value;
@@ -1427,6 +1446,101 @@ export function renderAdminSetup() {
 
   renderSessionsList();
   renderFeeSetup();
+  bindLogoUpload();
+}
+
+function bindLogoUpload() {
+  const school = Data.activeSchool();
+  if (!school) return;
+
+  const uploadBox = $('logo-upload-box');
+  const fileInput = $('logo-file-input');
+  const preview = $('logo-preview');
+  const previewImg = $('logo-img');
+  const feedback = $('logo-feedback');
+  const changeBtn = $('logo-change-btn');
+  const removeBtn = $('logo-remove-btn');
+
+  // Show preview if logo already exists
+  if (school.logo_url) {
+    previewImg.src = school.logo_url;
+    uploadBox.hidden = true;
+    preview.hidden = false;
+  }
+
+  // Upload box: click to select file
+  uploadBox?.addEventListener('click', () => fileInput.click());
+
+  // File input: handle selection
+  fileInput?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    feedback.textContent = '';
+    feedback.className = '';
+
+    // Validate
+    if (file.type !== 'image/png') {
+      feedback.textContent = 'PNG format only.';
+      feedback.className = 'form-feedback error';
+      fileInput.value = '';
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      feedback.textContent = 'Max 15MB.';
+      feedback.className = 'form-feedback error';
+      fileInput.value = '';
+      return;
+    }
+
+    // Upload
+    feedback.textContent = 'Uploading...';
+    feedback.className = 'form-feedback';
+    uploadBox.style.opacity = '0.5';
+
+    try {
+      const formData = new FormData();
+      formData.append('logo', file);
+
+      const token = await Data.getAccessToken();
+      const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+      const res = await fetch(`${base}/api/school/upload-logo`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: formData
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || 'Upload failed.');
+
+      feedback.textContent = 'Logo uploaded!';
+      feedback.className = 'form-feedback success';
+      previewImg.src = json.logo_url;
+      uploadBox.hidden = true;
+      preview.hidden = false;
+
+      // Refresh school data
+      await Data.refreshSchools();
+    } catch (err) {
+      feedback.textContent = err.message || 'Upload failed.';
+      feedback.className = 'form-feedback error';
+      uploadBox.style.opacity = '1';
+    }
+  });
+
+  // Change logo: show upload box again
+  changeBtn?.addEventListener('click', () => {
+    uploadBox.hidden = false;
+    preview.hidden = true;
+    fileInput.value = '';
+    feedback.textContent = '';
+  });
+
+  // Remove logo (not implemented yet - just hide for now)
+  removeBtn?.addEventListener('click', () => {
+    feedback.textContent = 'Logo removal not yet implemented.';
+    feedback.className = 'form-feedback warn';
+  });
 }
 
 function renderFeeSetup() {
@@ -1561,6 +1675,19 @@ export function updateUploadLabels(sess) {
       data.examOpen = !!sess.uploadOpen.exam;
     }
   }
+}
+
+export function updatePublishLabels() {
+  const term = Data.currentTerm();
+  const midEl = $('publish-midterm-label');
+  const caEl  = $('publish-ca-label');
+  if (!midEl || !caEl) return;
+  const midPub = Data.midtermPublished(term);
+  const caPub  = Data.caPublished(term);
+  midEl.textContent = midPub ? 'Published' : 'Unpublished';
+  midEl.className   = midPub ? 'open-label' : 'closed-label';
+  caEl.textContent  = caPub  ? 'Published' : 'Unpublished';
+  caEl.className    = caPub  ? 'open-label' : 'closed-label';
 }
 
 export function renderSetupEventsList() {
