@@ -1256,6 +1256,26 @@
       <div id="stu-tt-grid" class="mt16"></div>
     </div>
 
+    <!-- Student: Session History -->
+    <div class="page-wrap" id="view-session-history" data-role="Student" hidden>
+      <section class="welcome-row">
+        <div><p class="eyebrow">Past results</p><h1>Previous sessions</h1><p class="subcopy">Your results from earlier academic sessions. Attendance, scores and promotion decisions are kept per session.</p></div>
+      </section>
+      <article class="panel">
+        <div class="panel-heading"><div><p class="eyebrow">Record lookup</p><h2>Choose a session</h2></div></div>
+        <div class="form-group mt16" style="max-width:420px" id="sh-student-wrap" hidden>
+          <label for="sh-student-select">Student</label>
+          <select id="sh-student-select" class="select-inline" style="width:100%"></select>
+        </div>
+        <div class="form-group mt16" style="max-width:420px">
+          <label for="sh-session-select">Session</label>
+          <select id="sh-session-select" class="select-inline" style="width:100%"></select>
+        </div>
+        <p id="sh-empty" class="muted-cell mt16" hidden></p>
+        <div id="sh-panel-mount" class="mt16"></div>
+      </article>
+    </div>
+
     <!-- ┌─────────────────────────────────────────────────────┐ -->
     <!-- │  PARENT VIEWS                                       │ -->
     <!-- └─────────────────────────────────────────────────────┘ -->

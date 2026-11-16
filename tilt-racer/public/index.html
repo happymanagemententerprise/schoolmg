@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Tilt Racer — big screen</title>
+  <link rel="stylesheet" href="/css/host.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8F%8E%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <canvas id="game" aria-label="Tilt Racer game view"></canvas>
+
+  <!-- Top-right connection pill -->
+  <div class="conn" id="conn" data-state="connecting">
+    <span class="conn-dot"></span>
+    <span id="conn-label">Connecting…</span>
+  </div>
+
+  <!-- Live scoreboard (playing phase) -->
+  <aside class="hud" id="hud" hidden>
+    <ol class="hud-list" id="hud-list"></ol>
+  </aside>
+
+  <!-- Lobby -->
+  <section class="overlay lobby" id="lobby">
+    <div class="lobby-inner">
+      <header class="brand">
+        <div class="brand-mark">🏎</div>
+        <div>
+          <h1>Tilt Racer</h1>
+          <p>Your phone is the steering wheel.</p>
+        </div>
+      </header>
+
+      <div class="lobby-grid">
+        <div class="join-card">
+          <h2>Scan to join</h2>
+          <div class="qr-wrap">
+            <img id="qr" alt="QR code to join the race" />
+            <div class="qr-shimmer" id="qr-shimmer"></div>
+          </div>
+          <div class="room-row">
+            <span class="room-label">Room</span>
+            <span class="room-code" id="room-code">····</span>
+          </div>
+          <a class="join-url" id="join-url" href="#" target="_blank" rel="noopener"></a>
+          <p class="tiny" id="join-hint">Open the link, accept the certificate once, then tap <em>Enable tilt</em> — or just use the on-screen buttons.</p>
+        </div>
+
+        <div class="players-card">
+          <div class="players-head">
+            <h2>Racers</h2>
+            <span class="count" id="player-count">0 / 8</span>
+          </div>
+          <ul class="player-list" id="player-list">
+            <li class="empty-state" id="players-empty">
+              <span class="pulse-dot"></span>
+              Waiting for phones to join…
+            </li>
+          </ul>
+
+          <div class="start-row">
+            <button class="btn btn-primary" id="start-btn" disabled>
+              Start race <kbd>Space</kbd>
+            </button>
+            <button class="btn btn-ghost" id="fullscreen-btn" title="Toggle fullscreen">⛶</button>
+            <button class="btn btn-ghost" id="mute-btn" title="Toggle sound">🔊</button>
+          </div>
+        </div>
+      </div>
+
+      <footer class="lobby-foot">
+        <span id="net-note">Same Wi-Fi as this screen required.</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Countdown -->
+  <section class="overlay countdown" id="countdown" hidden>
+    <div class="count-num" id="count-num">3</div>
+    <p class="count-sub">Hold your phone like a steering wheel</p>
+  </section>
+
+  <!-- Results -->
+  <section class="overlay results" id="results" hidden>
+    <div class="results-card">
+      <h2 id="results-title">Race over</h2>
+      <p class="results-sub" id="results-sub"></p>
+      <ol class="results-list" id="results-list"></ol>
+      <div class="results-actions">
+        <button class="btn btn-primary" id="again-btn">Race again <kbd>R</kbd></button>
+        <button class="btn btn-ghost" id="back-btn">Back to lobby</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="/js/host.js"></script>
+</body>
+</html>

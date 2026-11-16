@@ -1,9 +1,10 @@
 // ============================================================
-//  Happy Man Academy — Session History (Previous Sessions)
+//  Happy Man Academy ï¿½ Session History (Previous Sessions)
 // ============================================================
 
 import { Data } from '../data/index.js';
-import { getCurrentUser, isAdmin, isTeacher, isStudent, isParent } from '../state.js';
+import { getCurrentUser } from '../state.js';
+import { isAdmin, isTeacher, isStudent, isParent } from '../auth.js';
 import { $, esc, toneClass } from '../utils.js';
 import { mount as reactMount } from '../react/mount.js';
 import PreviousSessionPanel from '../react/components/PreviousSessionPanel.jsx';
@@ -45,7 +46,7 @@ export async function renderSessionHistory() {
       ? '<option value=\"\">Select student...</option>' +
         students.map(s => {
           const cl = Data.cls(s.classId);
-          return '<option value=\"' + s.id + '\">' + esc(s.name) + (cl ? ' — ' + esc(cl.name) : '') + '</option>';
+          return '<option value=\"' + s.id + '\">' + esc(s.name) + (cl ? ' ï¿½ ' + esc(cl.name) : '') + '</option>';
         }).join('')
       : '<option value=\"\">No students available</option>';
     sel.onchange = () => {

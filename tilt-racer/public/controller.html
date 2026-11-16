@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#06080f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Tilt Racer — controller</title>
+  <link rel="stylesheet" href="/css/controller.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AE%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- Top bar -->
+    <header class="topbar">
+      <div class="room-chip">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Connecting…</span>
+      </div>
+      <button class="name-chip" id="name-chip" type="button">
+        <span class="me-dot" id="me-dot"></span>
+        <span id="me-name">Racer</span>
+        <span class="edit-icon">✎</span>
+      </button>
+    </header>
+
+    <!-- Room code entry (only when no room in the URL) -->
+    <section class="screen" id="join-screen" hidden>
+      <h1>Join a race</h1>
+      <p class="muted">Type the code shown on the big screen.</p>
+      <input id="room-input" class="room-input" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" placeholder="ABCD" />
+      <button class="primary" id="join-btn" type="button">Join</button>
+    </section>
+
+    <!-- Driving screen -->
+    <section class="screen drive" id="drive-screen">
+      <div class="tilt-card" id="tilt-card">
+        <div class="tilt-meter" aria-hidden="true">
+          <div class="tilt-track"><div class="tilt-center"></div><div class="tilt-knob" id="tilt-knob"></div></div>
+          <span class="tilt-axis left">◀</span>
+          <span class="tilt-axis right">▶</span>
+        </div>
+        <div class="tilt-actions">
+          <button class="icon-btn" id="tilt-btn" type="button">Enable tilt</button>
+          <button class="icon-btn subtle" id="calibrate-btn" type="button" hidden>Calibrate</button>
+          <button class="icon-btn subtle" id="invert-btn" type="button" hidden>Invert</button>
+        </div>
+        <p class="tilt-hint" id="tilt-hint">Hold the phone flat, then roll it left or right. No sensor? Use the pedals below.</p>
+      </div>
+
+      <div class="pedals" id="pedals">
+        <button class="pedal pedal-left" id="pedal-left" type="button" aria-label="Steer left">
+          <span class="pedal-arrow">◀</span>
+          <span class="pedal-label">Left</span>
+        </button>
+        <button class="pedal pedal-right" id="pedal-right" type="button" aria-label="Steer right">
+          <span class="pedal-arrow">▶</span>
+          <span class="pedal-label">Right</span>
+        </button>
+      </div>
+
+      <p class="foot-hint" id="foot-hint">Tap and hold a side to steer</p>
+    </section>
+
+    <!-- Status overlay -->
+    <section class="screen overlay-screen" id="message-screen" hidden>
+      <div class="msg-icon" id="msg-icon">🏁</div>
+      <h2 id="msg-title">Race over</h2>
+      <p class="muted" id="msg-body">Look at the big screen.</p>
+      <button class="primary" id="msg-btn" type="button" hidden>OK</button>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="/js/controller.js"></script>
+</body>
+</html>

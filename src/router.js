@@ -33,6 +33,7 @@ import {
   renderParentAssignments, renderParentTimetable
 } from './views/parent.js';
 import { renderCampus } from './views/campus.js';
+import { renderSessionHistory } from './views/sessionHistory.js';
 import { renderPlatformSchools, renderPlatformOnboarding } from './views/platform.js';
 import { renderAdminGrading } from './views/grading.js';
 import { renderAdminApprovals } from './views/approvals.js';
@@ -133,6 +134,7 @@ export function renderView(pageId) {
     'view-student-attendance':  renderStudentAttendance,
     'view-student-assignments': renderStudentAssignments,
     'view-student-timetable':   renderStudentTimetable,
+    'view-session-history':     renderSessionHistory,
     'view-parent-dashboard':  renderParentDashboard,
     'view-parent-attendance':   renderParentAttendance,
     'view-parent-assignments':  renderParentAssignments,

@@ -59,7 +59,8 @@ export const STATIC_NAV = {
     { page: 'view-student-discussions', label: 'Discussions',    icon: '◇' },
     { page: 'view-student-attendance',  label: 'My Attendance',  icon: 'A' },
     { page: 'view-student-assignments', label: 'Assignments',    icon: '✎' },
-    { page: 'view-student-timetable',   label: 'Timetable',      icon: 'T' }
+    { page: 'view-student-timetable',   label: 'Timetable',      icon: 'T' },
+    { page: 'view-session-history',    label: 'Past sessions',  icon: '⌛' }
   ],
   'Parent': [
     { page: 'view-parent-dashboard',   label: 'Dashboard',  icon: 'D' },
@@ -399,7 +400,7 @@ function navGroupsForUser(user, items) {
     ],
     Student: [
       ['Today', ['view-student-dashboard']],
-      ['Academics', ['view-student-results', 'view-student-pathway', 'view-student-attendance', 'view-student-timetable']],
+      ['Academics', ['view-student-results', 'view-student-pathway', 'view-student-attendance', 'view-student-timetable', 'view-session-history']],
       ['Learning', ['view-student-lessons', 'view-student-quizzes', 'view-student-discussions', 'view-student-assignments']]
     ],
     Parent: [
