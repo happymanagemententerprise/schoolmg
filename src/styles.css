@@ -2229,6 +2229,10 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 @media (max-width: 760px) { .owner-stat-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .owner-onboarding-panel { padding: 18px; } .owner-form-grid, .owner-tier-options { grid-template-columns: 1fr; gap: 12px; } .owner-section-heading { align-items: flex-start; flex-direction: column; } .owner-tier-price { font-size: 12px; } }
 
+/* Keep the school logo controls reachable while the desktop setup form scrolls. */
+#view-admin-setup .setup-grid > .panel:first-child { position: sticky; top: 84px; align-self: start; }
+@media (max-width: 925px) { #view-admin-setup .setup-grid > .panel:first-child { position: static; } }
+
 /* Keep operational details readable at phone width and at normal zoom. */
 .brand span,
 .nav-label,

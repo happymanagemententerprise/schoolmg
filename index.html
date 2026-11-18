@@ -640,6 +640,28 @@
       </section>
       <div class="setup-grid">
         <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">School branding</p><h2>Logo</h2></div></div>
+          <p class="role-muted">Upload your school's logo as a PNG image (max 15MB). This logo appears as a watermark on all student reports.</p>
+          <div class="setup-form mt16">
+            <div class="form-group">
+              <label>School logo</label>
+              <input id="logo-file-input" type="file" accept=".png" hidden>
+              <div id="logo-upload-box" class="upload-box" style="border:2px dashed var(--line);padding:24px;text-align:center;border-radius:8px;cursor:pointer;background:var(--bg-secondary);">
+                <p><strong>Click to upload</strong> or drag PNG here</p>
+                <p class="muted-cell">PNG only · Max 15MB</p>
+              </div>
+              <div id="logo-preview" hidden style="margin-top:16px;">
+                <img id="logo-img" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:12px;">
+                <div style="display:flex;gap:8px;">
+                  <button type="button" id="logo-change-btn" class="btn-sm-save">Change logo</button>
+                  <button type="button" id="logo-remove-btn" class="btn-sm-danger">Remove</button>
+                </div>
+              </div>
+              <p id="logo-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+            </div>
+          </div>
+        </article>
+        <article class="panel">
           <div class="panel-heading"><div><p class="eyebrow">Academic year</p><h2>Session settings</h2></div></div>
           <div class="setup-form" id="session-setup-form" x-data="{ midtermOpen: false, testOpen: false, examOpen: false }">
             <div class="form-group mt16">
@@ -1911,28 +1933,4 @@
 <script type="module" src="/src/main.js"></script>
 </body>
 </html>
-
-
-        <article class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">School branding</p><h2>Logo</h2></div></div>
-          <p class="role-muted">Upload your school's logo as a PNG image (max 15MB). This logo appears as a watermark on all student reports.</p>
-          <div class="setup-form mt16">
-            <div class="form-group">
-              <label>School logo</label>
-              <input id="logo-file-input" type="file" accept=".png" hidden>
-              <div id="logo-upload-box" class="upload-box" style="border:2px dashed var(--line);padding:24px;text-align:center;border-radius:8px;cursor:pointer;background:var(--bg-secondary);">
-                <p><strong>Click to upload</strong> or drag PNG here</p>
-                <p class="muted-cell">PNG only · Max 15MB</p>
-              </div>
-              <div id="logo-preview" hidden style="margin-top:16px;">
-                <img id="logo-img" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:12px;">
-                <div style="display:flex;gap:8px;">
-                  <button type="button" id="logo-change-btn" class="btn-sm-save">Change logo</button>
-                  <button type="button" id="logo-remove-btn" class="btn-sm-danger">Remove</button>
-                </div>
-              </div>
-              <p id="logo-feedback" class="form-feedback" role="status" aria-live="polite"></p>
-            </div>
-          </div>
-        </article>
 

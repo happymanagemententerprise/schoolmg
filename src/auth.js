@@ -571,8 +571,8 @@ function ensureWatermarkStyle() {
   const style = document.createElement('style');
   style.id = 'tenant-watermark-style';
   style.textContent = `
-    .tenant-watermark{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;background-repeat:repeat;background-size:220px;}
-    @media print{.tenant-watermark{opacity:0.12;}}
+    .tenant-watermark{display:none;position:fixed;inset:0;z-index:0;pointer-events:none;background-repeat:repeat;background-size:220px;}
+    @media print{body.printing-report #tenant-watermark{display:block!important;visibility:visible!important;opacity:0.12;}}
   `;
   document.head.appendChild(style);
 }
