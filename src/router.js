@@ -4,7 +4,7 @@
 
 import { getCurrentUser } from './state.js';
 import { $, $q, $all, esc } from './utils.js';
-import { navForUser, logout, FEATURE_FOR_PAGE } from './auth.js';
+import { navForUser, logout, FEATURE_FOR_PAGE, hasCustomFeature } from './auth.js';
 import { Data } from './data/index.js';
 
 // Import all view render functions
@@ -88,7 +88,12 @@ export function renderView(pageId) {
   // feature the active school doesn't have, show an upgrade notice instead.
   // This is the last line of defence — the nav already hides these pages.
   const requiredFeature = FEATURE_FOR_PAGE?.[pageId];
-  if (requiredFeature && typeof Data?.hasFeature === 'function' && !Data.hasFeature(requiredFeature)) {
+  const currentUser = getCurrentUser();
+  if (currentUser?.role === 'Custom staff') {
+    const item = navForUser(currentUser).find(entry => entry.page === pageId);
+    if (!item || !(item.features || [requiredFeature]).some(feature => feature && hasCustomFeature(currentUser, feature))) return;
+  }
+  if (requiredFeature && currentUser?.role !== 'Custom staff' && typeof Data?.hasFeature === 'function' && !Data.hasFeature(requiredFeature)) {
     const el = $(pageId);
     if (el) el.innerHTML = `<div class="panel mt16">
       <div class="panel-heading"><div><p class="eyebrow">Plan required</p><h2>Feature not included</h2></div></div>

@@ -1471,41 +1471,47 @@
     <!-- Admin: Fee setup -->
     <div class="page-wrap" id="view-admin-fees" data-role="Administrator" hidden>
       <section class="welcome-row">
-        <div><p class="eyebrow">Billing</p><h1>Fee setup</h1><p class="subcopy">Define fee line items then bulk-bill entire classes for a term.</p></div>
+        <div><p class="eyebrow">Billing</p><h1>Fees &amp; billing</h1><p class="subcopy">Set up fee items once, then apply them to a class and term with a clear per-student estimate.</p></div>
       </section>
-      <div class="panel mt16">
-        <div class="panel-heading"><div><p class="eyebrow">Add item</p><h2>New fee</h2></div></div>
-        <div class="setup-form">
-          <div class="form-row mt16">
-            <div class="form-group" style="flex:2"><label for="fs-label">Label</label><input id="fs-label" type="text" placeholder="e.g. Tuition, ICT, Boarding"></div>
-            <div class="form-group"><label for="fs-level">Level</label>
-              <select id="fs-level"><option value="">All</option><option value="JSS">JSS</option><option value="SSS">SSS</option></select></div>
-            <div class="form-group"><label for="fs-class">Class (optional)</label><select id="fs-class"></select></div>
-            <div class="form-group"><label for="fs-amount">Amount (₦)</label><input id="fs-amount" type="number" min="0" placeholder="0"></div>
-            <div class="form-group" style="align-self:flex-end"><label class="dept-check"><input id="fs-termly" type="checkbox" checked><span>Per term</span></label></div>
-            <div class="form-group form-group-action"><label>&nbsp;</label><button class="btn-primary" id="fs-add-btn" type="button">Add fee item</button></div>
+      <div class="fee-overview" aria-label="Fee setup summary">
+        <article class="fee-stat-card"><span>Fee items</span><strong id="fs-stat-count">0</strong><small>Configured for this school</small></article>
+        <article class="fee-stat-card"><span>Ready to bill</span><strong id="fs-stat-active">0</strong><small>Active fee items</small></article>
+        <article class="fee-stat-card"><span>Classes</span><strong id="fs-stat-classes">0</strong><small>Available for billing</small></article>
+      </div>
+      <div class="fee-setup-layout">
+        <section class="panel fee-catalog-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Step 1 · Build your fee list</p><h2>Fee items</h2></div><span class="fee-section-mark">01</span></div>
+          <p class="fee-panel-copy">Create reusable charges such as tuition, ICT, meals, or boarding. A class-specific item overrides the all-class scope.</p>
+          <div class="fee-item-form">
+            <div class="form-group fee-name-field"><label for="fs-label">Fee name</label><input id="fs-label" type="text" maxlength="100" placeholder="e.g. Tuition"></div>
+            <div class="form-group"><label for="fs-amount">Amount</label><div class="fee-money-input"><span>₦</span><input id="fs-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></div></div>
+            <div class="form-group"><label for="fs-level">Level</label><select id="fs-level"><option value="">All levels</option><option value="JSS">JSS</option><option value="SSS">SSS</option></select></div>
+            <div class="form-group"><label for="fs-class">Class scope</label><select id="fs-class"></select></div>
+            <label class="fee-frequency-control"><input id="fs-termly" type="checkbox" checked><span><strong>Charge every term</strong><small>Uncheck for a one-off fee</small></span></label>
+            <button class="btn-primary" id="fs-add-btn" type="button">Add fee item</button>
           </div>
           <div class="form-feedback mt8" id="fs-feedback" hidden></div>
-        </div>
-        <div class="table-wrap mt16">
-          <table>
-            <thead><tr><th>Label</th><th>Level</th><th>Class</th><th>Amount</th><th>Frequency</th><th></th></tr></thead>
-            <tbody id="fs-list"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="panel mt16">
-        <div class="panel-heading"><div><p class="eyebrow">Billing</p><h2>Bill a class</h2></div></div>
-        <p class="role-muted">Select a class and term, tick the fee items to apply, then click Bill. Existing rows are skipped.</p>
-        <div class="setup-form mt16">
-          <div class="form-row">
-            <div class="form-group"><label for="bill-class">Class</label><select id="bill-class"></select></div>
-            <div class="form-group"><label for="bill-term">Term</label><select id="bill-term"></select></div>
+          <div class="fee-table-heading"><div><h3>Current fee list</h3><p>These items can be selected in class billing.</p></div></div>
+          <div class="table-wrap fee-table-wrap">
+            <table class="fee-table">
+              <thead><tr><th>Fee item</th><th>Level</th><th>Class scope</th><th>Amount</th><th>Frequency</th><th></th></tr></thead>
+              <tbody id="fs-list"></tbody>
+            </table>
           </div>
-          <div class="form-group mt16"><label>Fee items to apply</label><div id="bill-fees-wrap" class="mt8"></div></div>
-          <button class="btn-primary mt16" id="bill-run-btn" type="button">Bill this class</button>
-          <div class="form-feedback mt8" id="bill-feedback" hidden></div>
-        </div>
+        </section>
+        <section class="panel fee-billing-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Step 2 · Apply fees</p><h2>Bill a class</h2></div><span class="fee-section-mark">02</span></div>
+          <p class="fee-panel-copy">Choose the class and term, then select the charges to apply. Existing student fee records are skipped.</p>
+          <div class="fee-billing-fields">
+            <label class="form-group"><span>Class</span><select id="bill-class"></select></label>
+            <label class="form-group"><span>Term</span><select id="bill-term"></select></label>
+          </div>
+          <div class="fee-choice-heading"><div><h3>Fee items</h3><p>Select the charges for this billing run.</p></div><span class="fee-selected-badge"><strong id="bill-selected-count">0</strong> selected</span></div>
+          <div id="bill-fees-wrap" class="bill-fee-list"></div>
+          <div class="bill-estimate-card"><div><span>Estimated per student</span><strong id="bill-selected-total">₦0</strong></div><small id="bill-estimate">Choose a class to preview the bill.</small></div>
+          <button class="btn-primary fee-bill-button" id="bill-run-btn" type="button" disabled>Bill selected fees</button>
+          <div class="form-feedback mt8" id="bill-feedback" role="status" aria-live="polite" hidden></div>
+        </section>
       </div>
     </div>
 
@@ -1545,9 +1551,19 @@
       <div class="form-group"><label for="nu-role">Role</label>
         <select id="nu-role">
           <option>Administrator</option><option>Class Teacher</option><option>Subject Teacher</option>
-          <option>HOD</option><option>Security Guard</option><option>Hostel Supervisor</option><option>Student</option><option>Parent</option>
+          <option>HOD</option><option>Security Guard</option><option>Hostel Supervisor</option><option>Custom staff</option><option>Student</option><option>Parent</option>
         </select>
       </div>
+
+      <section class="custom-access-panel" id="nu-custom-access-group" hidden aria-labelledby="nu-custom-access-heading">
+        <div class="custom-access-heading">
+          <div><h3 id="nu-custom-access-heading">Custom access</h3><p>Give this person only the modules included in your school’s plan.</p></div>
+          <span class="custom-access-tag">Plan limited</span>
+        </div>
+        <div class="form-group"><label for="nu-custom-title">Role name</label><input id="nu-custom-title" type="text" maxlength="60" placeholder="e.g. Fees manager"></div>
+        <div id="nu-custom-features" class="custom-feature-grid"></div>
+        <p class="custom-feature-empty" id="nu-custom-features-empty" hidden>No custom staff modules are available on this plan.</p>
+      </section>
 
       <!-- student only -->
       <div class="form-group" id="nu-class-group" hidden>

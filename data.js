@@ -244,7 +244,7 @@ const _sources = {
   // Password credentials are managed by Supabase Auth and are never selected here.
   users:        () => _sb.from('users').select(
     'id, name, initials, email, role, staff_role, tone, phone, ' +
-    'is_mentor, mentor_subject, mentor_bio, admin_tier'
+    'is_mentor, mentor_subject, mentor_bio, admin_tier, custom_title, custom_features'
   ).order('id'),
   subjects:     () => _sb.from('subjects').select('*').order('name'),
   classes:      () => _sb.from('classes').select('*').order('year'),
@@ -386,7 +386,9 @@ function _hydrate(raw) {
     mentorBio:    u.mentor_bio || 'Experienced educator and mentor.',
     studentId:    studentByUser.get(String(u.id)) || null,
     childIds:     childMap[String(u.id)] || [],
-    adminTier:    u.admin_tier || null      // principal | vice_principal (null = full rights)
+    adminTier:    u.admin_tier || null,     // principal | vice_principal (null = full rights)
+    customTitle:  u.custom_title || null,
+    customFeatures: u.custom_features || {}
   }));
 
   // ── teacher_subjects (mapped before mentors so mentor subjects resolve)
@@ -2047,7 +2049,11 @@ const Data = {
       role: _unmapRole(u.role), staff_role: ['Class Teacher','Subject Teacher','HOD'].includes(u.role) ? u.role : null,
       phone: u.phone || null, tone: u.tone || 'blue',
       initials: u.initials || avatarInitials(u.name),
-      is_mentor: !!u.isMentor
+      is_mentor: !!u.isMentor,
+      ...(u.role === 'Custom staff' ? {
+        custom_title: u.customTitle || null,
+        custom_features: u.customFeatures || {}
+      } : {})
     };
     // Add locally first so the caller can redraw without waiting on the
     // network, then reconcile with the row the database returns.
@@ -2064,7 +2070,8 @@ const Data = {
     if (!response.ok) { _cache.users = _cache.users.filter(x => x !== record); DB.set('users', _cache.users); throw new Error(saved.error || 'Could not create this account.'); }
     Object.assign(record, { id: String(saved.id), role: _mapRole(saved.role, saved.staff_role), name: saved.name,
       initials: saved.initials || record.initials, tone: saved.tone || record.tone, email: saved.email, phone: saved.phone,
-      isMentor: !!saved.is_mentor, mentorSubject: saved.mentor_subject || '', mentorBio: saved.mentor_bio || '' });
+      isMentor: !!saved.is_mentor, mentorSubject: saved.mentor_subject || '', mentorBio: saved.mentor_bio || '',
+      customTitle: saved.custom_title || null, customFeatures: saved.custom_features || {} });
     DB.set('users', _cache.users);
     return record;
   },
@@ -3466,13 +3473,13 @@ const STAFF_ROLES = ['Class Teacher', 'Subject Teacher', 'HOD'];
 
 function _mapRole(dbRole, staffRole) {
   if (dbRole === 'teacher') return staffRole || 'Subject Teacher';
-  return { admin: 'Administrator', teacher: 'Subject Teacher', student: 'Student', parent: 'Parent', security_guard: 'Security Guard', hostel_staff: 'Hostel Supervisor' }[dbRole] || dbRole;
+  return { admin: 'Administrator', teacher: 'Subject Teacher', student: 'Student', parent: 'Parent', security_guard: 'Security Guard', hostel_staff: 'Hostel Supervisor', custom_staff: 'Custom staff' }[dbRole] || dbRole;
 }
 function _unmapRole(appRole) {
   return {
     'Administrator': 'admin', 'Class Teacher': 'teacher', 'Subject Teacher': 'teacher',
     'HOD': 'teacher', 'Student': 'student', 'Parent': 'parent',
-    'Security Guard': 'security_guard', 'Hostel Supervisor': 'hostel_staff'
+    'Security Guard': 'security_guard', 'Hostel Supervisor': 'hostel_staff', 'Custom staff': 'custom_staff'
   }[appRole] || 'teacher';
 }
 

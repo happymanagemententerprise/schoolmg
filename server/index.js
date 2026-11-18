@@ -35,7 +35,21 @@ const pickupPinAttempts = new Map();
 const vapidReady = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
 if (vapidReady) webpush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 
-const roleMap = { admin: 'admin', teacher: 'teacher', hod: 'teacher', security_guard: 'security_guard', hostel_staff: 'hostel_staff' };
+const roleMap = { admin: 'admin', teacher: 'teacher', hod: 'teacher', security_guard: 'security_guard', hostel_staff: 'hostel_staff', custom_staff: 'custom_staff' };
+const PLAN_FEATURES = {
+  basic: ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','fees'],
+  pro: ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
+  premium: ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel','priority_support','fees']
+};
+async function getSchoolPlanFeatures(schoolId) {
+  if (!schoolId) return null;
+  const { data: sub } = await db.from('school_subscriptions').select('plan_code').eq('school_id', schoolId)
+    .eq('status', 'active').order('starts_on', { ascending: false }).limit(1).maybeSingle();
+  if (!sub) return null;
+  const { data: school } = await db.from('schools').select('enabled_features').eq('id', schoolId).maybeSingle();
+  const addOns = Object.entries(school?.enabled_features || {}).filter(([, enabled]) => enabled === true).map(([feature]) => feature);
+  return [...new Set([...(PLAN_FEATURES[sub.plan_code] || []), ...addOns])];
+}
 const asyncRoute = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const dayKey = date => new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
 const localParts = date => Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
@@ -52,14 +66,23 @@ async function authenticate(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Sign in required.' });
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData?.user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
-  const { data: user, error } = await db.from('users').select('id,name,email,role,staff_role')
+  const { data: user, error } = await db.from('users').select('id,name,email,role,staff_role,school_id,custom_features')
     .eq('auth_user_id', authData.user.id).maybeSingle();
   if (error || !user) return res.status(403).json({ error: 'School user account is not linked.' });
+  req.schoolId = user.school_id ? String(user.school_id) : null;
   req.schoolUser = { ...user, role: roleMap[user.role] || user.role };
   next();
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
+const requireModuleAccess = (feature, access, ...roles) => asyncRoute(async (req, res, next) => {
+  const features = await getSchoolPlanFeatures(req.schoolId);
+  if (features !== null && !features.includes(feature)) return res.status(403).json({ error: 'This module is not included in the school plan.' });
+  if (roles.includes(req.schoolUser?.role)) return next();
+  const grant = req.schoolUser?.role === 'custom_staff' ? req.schoolUser.custom_features?.[feature] : null;
+  const allowed = access === 'view' ? ['view', 'manage', true].includes(grant) : ['manage', true].includes(grant);
+  return allowed ? next() : res.status(403).json({ error: 'Your custom role does not have access to this module.' });
+});
 const auth = [authenticate];
 
 async function linkedParents(studentId) {
@@ -163,7 +186,7 @@ async function deliverPush(userId, payload) {
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, pushEnabled: vapidReady, smsEnabled: !!(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) }));
 
-app.get('/api/campus/events', ...auth, requireRoles('admin', 'teacher', 'security_guard', 'hostel_staff'), asyncRoute(async (req, res) => {
+app.get('/api/campus/events', ...auth, requireModuleAccess('campus_gate', 'view', 'admin', 'teacher', 'security_guard', 'hostel_staff'), asyncRoute(async (req, res) => {
   let hostelIds = [];
   let classIds = [];
   if (req.schoolUser.role === 'hostel_staff') {
@@ -242,7 +265,7 @@ app.delete('/api/push/subscribe', ...auth, asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get('/api/campus/roster', ...auth, requireRoles('admin', 'security_guard'), asyncRoute(async (_req, res) => {
+app.get('/api/campus/roster', ...auth, requireModuleAccess('campus_gate', 'view', 'admin', 'security_guard'), asyncRoute(async (_req, res) => {
   const { data, error } = await db.from('students').select('id,admission_no,class_id,residence_status,status,users!students_user_id_fkey(name),classes(class_name)')
     .eq('residence_status', 'DAY_STUDENT').neq('status', 'archived').order('admission_no');
   if (error) throw error;
@@ -274,7 +297,7 @@ app.get('/api/campus/roster', ...auth, requireRoles('admin', 'security_guard'), 
   res.json((data || []).map(student => ({ ...student, guardians: guardiansByStudent.get(String(student.id)) || [], last_gate_event: latest.get(String(student.id)) || null })));
 }));
 
-app.get('/api/hostels', ...auth, requireRoles('admin', 'hostel_staff'), asyncRoute(async (req, res) => {
+app.get('/api/hostels', ...auth, requireModuleAccess('hostel', 'view', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
   const { data, error } = await db.from('hostels').select('id,name,active').eq('active', true).order('name');
   if (error) throw error;
   if (req.schoolUser.role === 'admin') return res.json(data || []);
@@ -284,7 +307,7 @@ app.get('/api/hostels', ...auth, requireRoles('admin', 'hostel_staff'), asyncRou
   res.json((data || []).filter(h => ids.includes(h.id)));
 }));
 
-app.post('/api/hostels', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/hostels', ...auth, requireModuleAccess('hostel', 'manage', 'admin'), asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim();
   if (!name || name.length > 80) return res.status(400).json({ error: 'Enter a hostel name up to 80 characters.' });
   const { data, error } = await db.from('hostels').insert({ name }).select().single();
@@ -330,17 +353,36 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
 app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim(), email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || ''), role = req.body?.role;
-  const allowedRoles = ['admin', 'teacher', 'student', 'parent'];
+  const allowedRoles = ['admin', 'teacher', 'student', 'parent', 'custom_staff'];
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !allowedRoles.includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a supported role.' });
+  }
+  let customTitle = null;
+  let customFeatures = {};
+  if (role === 'custom_staff') {
+    const title = String(req.body?.custom_title || '').trim();
+    const requested = req.body?.custom_features;
+    if (!title || title.length > 60 || !requested || typeof requested !== 'object' || Array.isArray(requested)) {
+      return res.status(400).json({ error: 'Add a staff title and choose at least one supported feature.' });
+    }
+    const staffModules = new Set(['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','fees','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel']);
+    const selected = Object.entries(requested);
+    if (!selected.length || selected.some(([feature, access]) => !staffModules.has(feature) || !['view','manage',true].includes(access))) return res.status(400).json({ error: 'Choose supported school modules and set each to View or Manage.' });
+    const manageableModules = new Set(['classes','subjects','timetable','attendance','grades','promotion','fees','assignments','lms','push','campus_gate','hostel']);
+    if (selected.some(([feature, access]) => (access === 'manage' || access === true) && !manageableModules.has(feature))) return res.status(400).json({ error: 'Manage access is not available for one of the selected view-only modules.' });
+    const schoolFeatures = await getSchoolPlanFeatures(req.schoolId);
+    if (schoolFeatures !== null && selected.some(([feature]) => !schoolFeatures.includes(feature))) return res.status(403).json({ error: 'The selected feature is not included in this school’s plan.' });
+    customTitle = title;
+    customFeatures = Object.fromEntries(selected.map(([feature, access]) => [feature, access === true ? 'manage' : access]));
   }
   const { data: created, error: authError } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
   if (authError) return res.status(409).json({ error: authError.message || 'Could not create the account.' });
   const { data, error } = await db.from('users').insert({
     auth_user_id: created.user.id, name, email, role, staff_role: req.body?.staff_role || null,
     phone: req.body?.phone || null, tone: req.body?.tone || 'blue', initials: req.body?.initials || name.slice(0, 2).toUpperCase(),
-    is_mentor: !!req.body?.is_mentor, mentor_subject: req.body?.mentor_subject || null, mentor_bio: req.body?.mentor_bio || null
-  }).select('id,name,email,role,staff_role,phone,initials,tone,is_mentor,mentor_subject,mentor_bio').single();
+    is_mentor: !!req.body?.is_mentor, mentor_subject: req.body?.mentor_subject || null, mentor_bio: req.body?.mentor_bio || null,
+    custom_title: customTitle, custom_features: customFeatures
+  }).select('id,name,email,role,staff_role,phone,initials,tone,is_mentor,mentor_subject,mentor_bio,custom_title,custom_features').single();
   if (error) {
     await db.auth.admin.deleteUser(created.user.id).catch(() => {});
     if (error.code === '23505') return res.status(409).json({ error: 'A school account with this email already exists.' });
@@ -372,7 +414,7 @@ app.post('/api/users/:id/password', ...auth, requireRoles('admin', 'teacher'), a
   res.status(204).end();
 }));
 
-app.post('/api/students/:id/residence', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/students/:id/residence', ...auth, requireModuleAccess('hostel', 'manage', 'admin'), asyncRoute(async (req, res) => {
   const studentId = Number(req.params.id), residence = req.body?.residenceStatus, hostelId = req.body?.hostelId ? Number(req.body.hostelId) : null;
   if (!Number.isInteger(studentId) || !['BOARDER', 'DAY_STUDENT'].includes(residence) || residence === 'BOARDER' && !Number.isInteger(hostelId)) return res.status(400).json({ error: 'Boarders must be assigned to a hostel.' });
   const { data, error } = await db.from('students').update({ residence_status: residence, hostel_id: residence === 'BOARDER' ? hostelId : null }).eq('id', studentId).select('id,residence_status,hostel_id').maybeSingle();
@@ -429,7 +471,7 @@ app.post('/api/gate/pickup-pin', ...auth, requireRoles('admin', 'parent'), async
   res.status(204).end();
 }));
 
-app.post('/api/gate/events', ...auth, requireRoles('admin', 'security_guard'), asyncRoute(async (req, res) => {
+app.post('/api/gate/events', ...auth, requireModuleAccess('campus_gate', 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
   const body = req.body || {};
   const studentId = Number(body.studentId), eventType = body.eventType, method = body.method || 'manual';
   const actorType = body.dropoffByType, parentId = Number(body.parentId);
@@ -489,11 +531,11 @@ app.post('/api/gate/events', ...auth, requireRoles('admin', 'security_guard'), a
   res.status(201).json(gateEventForClient(updated));
 }));
 
-app.get('/api/hostel/dashboard', ...auth, requireRoles('admin', 'hostel_staff'), asyncRoute(async (req, res) => {
+app.get('/api/hostel/dashboard', ...auth, requireModuleAccess('hostel', 'view', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
   const { data: hostels, error: hostelError } = await db.from('hostels').select('id,name,active').eq('active', true);
   if (hostelError) throw hostelError;
   let assigned = hostels || [];
-  if (req.schoolUser.role !== 'admin') {
+  if (!['admin', 'custom_staff'].includes(req.schoolUser.role)) {
     const { data: links, error } = await db.from('hostel_staff_assignments').select('hostel_id').eq('user_id', req.schoolUser.id);
     if (error) throw error;
     const ids = (links || []).map(x => x.hostel_id);
@@ -519,10 +561,10 @@ app.get('/api/hostel/dashboard', ...auth, requireRoles('admin', 'hostel_staff'),
   res.json(result);
 }));
 
-app.post('/api/hostel/presence', ...auth, requireRoles('admin', 'hostel_staff'), asyncRoute(async (req, res) => {
+app.post('/api/hostel/presence', ...auth, requireModuleAccess('hostel', 'manage', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
   const hostelId = Number(req.body?.hostelId), studentId = Number(req.body?.studentId), eventType = req.body?.eventType;
   if (![hostelId, studentId].every(Number.isInteger) || !['check_in', 'check_out'].includes(eventType)) return res.status(400).json({ error: 'Hostel, student and presence event are required.' });
-  if (req.schoolUser.role !== 'admin') {
+  if (!['admin', 'custom_staff'].includes(req.schoolUser.role)) {
     const { data, error } = await db.from('hostel_staff_assignments').select('id').eq('hostel_id', hostelId).eq('user_id', req.schoolUser.id).maybeSingle();
     if (error) throw error;
     if (!data) return res.status(403).json({ error: 'You are not assigned to this hostel.' });

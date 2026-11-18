@@ -16,7 +16,7 @@ import { openDrawer, closeMenus } from '../router.js';
 // showView / renderView loaded lazily to avoid a circular import with router.js
 function showView(page) { import('../router.js').then(m => m.showView(page)); }
 function renderView(page) { import('../router.js').then(m => m.renderView(page)); }
-import { isTeacher, isAdmin, isHOD, myClassRecord, hasClass, myDepartments } from '../auth.js';
+import { isTeacher, isAdmin, isHOD, myClassRecord, hasClass, myDepartments, hasCustomFeature } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import {
   askSensitiveConfirm, openClassReportModal, openResetPasswordModal, timetableTable
@@ -40,10 +40,12 @@ export function myTeachingPairs() {
 // ── Subject dashboard ─────────────────────────────────────────
 export function renderSubjectDashboard() {
   const currentUser = getCurrentUser();
+  const customAssignments = currentUser?.role === 'Custom staff' && hasCustomFeature(currentUser, 'assignments');
+  const canManageAssignments = hasCustomFeature(currentUser, 'assignments', 'manage');
   const pairs      = myTeachingPairs();
   const mine       = myTeacherSubjects();
   const sess       = Data.session();
-  const myAssigns  = Data.assignments().filter(a => a.teacherId === currentUser.id);
+  const myAssigns  = customAssignments ? Data.assignments() : Data.assignments().filter(a => a.teacherId === currentUser.id);
   const cl         = myClassRecord(currentUser);
   const mySubjects = [...new Map(pairs.map(p => [p.subjectId, p.subject])).values()];
   const myClasses  = [...new Map(pairs.map(p => [p.classId, p.cls])).values()];
@@ -63,6 +65,23 @@ export function renderSubjectDashboard() {
   $('st-stat-assignments').textContent = myAssigns.length;
   $('st-stat-classes').textContent     = myClasses.length;
   $('st-stat-mentees').textContent     = Data.mentees(currentUser.id).length;
+
+  if (customAssignments) {
+    const page = $('view-subject-dashboard');
+    const title = page?.querySelector('h1');
+    if (title) title.textContent = 'Assignments';
+    const subcopy = page?.querySelector('.subcopy');
+    if (subcopy) subcopy.textContent = 'Review and manage assignments across the school.';
+    page?.querySelector('.stat-grid')?.setAttribute('hidden', '');
+    page?.querySelectorAll('.role-grid > .panel').forEach((panel, index) => { panel.hidden = index !== 2; });
+    page?.querySelector('.panel.mt16')?.setAttribute('hidden', '');
+    const createButton = $('st-create-assign-btn');
+    if (createButton) createButton.hidden = !canManageAssignments;
+    const upload = $('st-upload-btn');
+    if (upload) upload.hidden = true;
+    const report = $('st-report-link');
+    if (report) report.hidden = true;
+  }
 
   const withScores = new Set();
   mine.forEach(ts => {
@@ -711,7 +730,10 @@ export async function _parseXlsxRows(buf) {
 
 // ── Assignment modal ──────────────────────────────────────────
 export function populateAssignmentModal() {
-  const mine     = myTeacherSubjects();
+  const currentUser = getCurrentUser();
+  const mine = currentUser?.role === 'Custom staff' && hasCustomFeature(currentUser, 'assignments', 'manage')
+    ? Data.classes().flatMap(classRecord => Data.subjects().map(subject => ({ classId: classRecord.id, subjectId: subject.id })))
+    : myTeacherSubjects();
   const subjects = [...new Map(mine.map(ts => [ts.subjectId, Data.subject(ts.subjectId)])).values()].filter(Boolean);
 
   $('na-subject').innerHTML = subjects.length
@@ -747,7 +769,7 @@ export async function saveAssignment() {
   });
   closeModal('add-assignment-modal');
   toast('Assignment created.');
-  if (isTeacher(currentUser)) renderSubjectDashboard();
+  if (isTeacher(currentUser) || currentUser?.role === 'Custom staff') renderSubjectDashboard();
 }
 
 // ── Class overview (React) ────────────────────────────────────
@@ -1250,6 +1272,9 @@ export function renderHODReport() {
 
 // ── LMS: teacher combos ───────────────────────────────────────
 export function teacherCombos(user) {
+  if (user?.role === 'Custom staff' && hasCustomFeature(user, 'lms', 'manage')) {
+    return Data.classes().flatMap(classRecord => Data.subjects().map(subject => ({ subject, class: classRecord })));
+  }
   const allocs = (Data.teacherSubjects() || []).filter(ts => String(ts.teacherId) === String(user?.id));
   return allocs
     .map(ts => ({ subject: Data.subject(ts.subjectId), class: Data.cls(ts.classId) }))
@@ -1272,6 +1297,12 @@ export function comboSplit(value) {
 export function renderTeacherLessons() {
   const currentUser = getCurrentUser();
   const user  = currentUser;
+  const customStaff = user?.role === 'Custom staff';
+  const canManage = !customStaff || hasCustomFeature(user, 'lms', 'manage');
+  const createPanel = $('ls-submit')?.closest('.panel');
+  if (createPanel) createPanel.hidden = !canManage;
+  const pageTitle = $('view-teacher-lessons h1');
+  if (customStaff && pageTitle) pageTitle.textContent = canManage ? 'Learning management' : 'Published lessons';
   const combos = teacherCombos(user);
   fillComboSelect($('ls-pick'), combos);
   const msg = $('ls-msg'); if (msg) msg.hidden = true;
@@ -1297,6 +1328,8 @@ export function renderTeacherLessons() {
 
 export function renderLessonsTable() {
   const currentUser = getCurrentUser();
+  const customStaff = currentUser?.role === 'Custom staff';
+  const canManage = !customStaff || hasCustomFeature(currentUser, 'lms', 'manage');
   const schoolDates = Data.attendanceDates(currentTerm());
   const weekOf = lesson => {
     const date = String(lesson.createdAt || '').slice(0, 10);
@@ -1304,7 +1337,7 @@ export function renderLessonsTable() {
     const elapsedSchoolDays = schoolDates.reduce((count, schoolDate) => count + (schoolDate <= date ? 1 : 0), 0);
     return Math.max(1, Math.min(16, Math.ceil(elapsedSchoolDays / 5)));
   };
-  const mine = (Data.lmsLessons() || []).filter(l => l.teacherId === currentUser.id)
+  const mine = (Data.lmsLessons() || []).filter(l => customStaff || l.teacherId === currentUser.id)
     .map(lesson => ({ ...lesson, schoolWeek: weekOf(lesson) }))
     .sort((a, b) => (a.schoolWeek || Number.MAX_SAFE_INTEGER) - (b.schoolWeek || Number.MAX_SAFE_INTEGER) || String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
   $('ls-count').textContent = mine.length;
@@ -1320,7 +1353,7 @@ export function renderLessonsTable() {
           <td class="muted-cell">${formatDate(l.createdAt)}</td>
           <td><div class="table-actions">
             <button class="text-button" data-ls-view="${l.id}">View</button>
-            <button class="text-button" data-ls-del="${l.id}">Delete</button>
+            ${canManage ? `<button class="text-button" data-ls-del="${l.id}">Delete</button>` : ''}
           </div></td>
         </tr>`).join('')}</tbody></table></div>`
     : '<p class="muted-cell">No lessons published yet.</p>';

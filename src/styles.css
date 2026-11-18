@@ -2316,3 +2316,98 @@ a:hover,
     padding-left: 12px;
   }
 }
+
+/* ── Fee setup workspace ─────────────────────────────────── */
+.fee-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.fee-stat-card { display: grid; gap: 4px; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.fee-stat-card > span { color: var(--muted); font-size: 11px; font-weight: 650; }
+.fee-stat-card > strong { color: var(--ink); font: 700 26px/1.1 'IBM Plex Sans', sans-serif; }
+.fee-stat-card > small { color: var(--muted); font-size: 10px; }
+.fee-setup-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(320px, .85fr); align-items: start; gap: 16px; }
+.fee-catalog-panel, .fee-billing-panel { min-width: 0; margin: 0; padding: 22px; }
+.fee-billing-panel { position: sticky; top: 84px; }
+.fee-section-mark { display: grid; place-items: center; width: 34px; height: 34px; flex: 0 0 34px; border-radius: 10px; background: var(--academy-soft); color: var(--academy); font-size: 11px; font-weight: 750; }
+.fee-panel-copy { max-width: 68ch; margin: 0 0 18px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.fee-item-form { display: grid; grid-template-columns: minmax(170px, 1.4fr) minmax(125px, .9fr) minmax(130px, .9fr); gap: 12px; align-items: end; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.fee-item-form .form-group { min-width: 0; margin: 0; }
+.fee-item-form .form-group label, .fee-item-form .form-group > label { display: block; margin-bottom: 6px; color: var(--ink); font-size: 11px; font-weight: 650; }
+.fee-item-form input, .fee-item-form select, .fee-billing-fields select { width: 100%; min-width: 0; min-height: 42px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); padding: 9px 11px; font: 500 12px 'DM Sans', sans-serif; }
+.fee-item-form input:focus, .fee-item-form select:focus, .fee-billing-fields select:focus { outline: 2px solid color-mix(in srgb, var(--teal) 26%, transparent); border-color: var(--teal); }
+.fee-money-input { display: flex; align-items: center; min-height: 42px; padding-left: 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--muted); font-size: 12px; font-weight: 700; }
+.fee-money-input input { border: 0; background: transparent; }
+.fee-money-input input:focus { outline: 0; }
+.fee-frequency-control { grid-column: 1 / span 2; display: flex; align-items: center; gap: 10px; min-height: 42px; cursor: pointer; }
+.fee-frequency-control input { width: 17px; min-height: 17px; height: 17px; accent-color: var(--academy); }
+.fee-frequency-control span, .fee-frequency-control strong, .fee-frequency-control small { display: block; }
+.fee-frequency-control strong { color: var(--ink); font-size: 11px; }
+.fee-frequency-control small { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.fee-item-form > .btn-primary { width: 100%; margin: 0; white-space: nowrap; }
+.fee-table-heading, .fee-choice-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px; }
+.fee-table-heading h3, .fee-choice-heading h3 { margin: 0; color: var(--ink); font-size: 13px; }
+.fee-table-heading p, .fee-choice-heading p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.fee-table-wrap { border: 1px solid var(--line); border-radius: 10px; }
+.fee-table { min-width: 610px; }
+.fee-table th { padding: 11px 12px; }
+.fee-table td { padding: 11px 12px; vertical-align: middle; }
+.fee-name-cell strong, .fee-name-cell small { display: block; }
+.fee-name-cell small { margin-top: 3px; color: var(--muted); font-size: 10px; }
+.fee-empty-state { display: grid; justify-items: center; gap: 5px; padding: 28px 14px; text-align: center; }
+.fee-empty-state strong { color: var(--ink); font-size: 12px; }
+.fee-empty-state > span:last-child { color: var(--muted); font-size: 11px; }
+.fee-empty-icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 3px; border-radius: 11px; background: var(--academy-soft); color: var(--academy); font-size: 17px; font-weight: 700; }
+.fee-billing-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fee-billing-fields .form-group { display: grid; gap: 6px; min-width: 0; color: var(--ink); font-size: 11px; font-weight: 650; }
+.fee-choice-heading { margin-top: 22px; }
+.fee-selected-badge { flex: 0 0 auto; padding: 5px 9px; border-radius: 99px; background: var(--academy-soft); color: var(--academy); font-size: 10px; }
+.bill-fee-list { display: grid; gap: 8px; max-height: 310px; overflow: auto; padding-right: 2px; }
+.bill-fee-option { display: grid; grid-template-columns: 17px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; }
+.bill-fee-option:has(input:checked) { border-color: color-mix(in srgb, var(--academy) 48%, var(--line)); background: color-mix(in srgb, var(--academy) 4%, #fff); }
+.bill-fee-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--academy); }
+.bill-fee-copy strong, .bill-fee-copy small { display: block; }
+.bill-fee-copy strong { color: var(--ink); font-size: 11px; }
+.bill-fee-copy small { margin-top: 3px; color: var(--muted); font-size: 9px; }
+.bill-fee-amount { color: var(--ink); font-size: 11px; white-space: nowrap; }
+.fee-inline-empty { padding: 14px; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.bill-estimate-card { display: grid; gap: 6px; margin: 14px 0 12px; padding: 14px; border-radius: 10px; background: #f1f6f3; }
+.bill-estimate-card > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.bill-estimate-card span { color: var(--muted); font-size: 10px; font-weight: 600; }
+.bill-estimate-card strong { color: var(--academy); font: 750 20px/1.1 'IBM Plex Sans', sans-serif; }
+.bill-estimate-card small { color: var(--muted); font-size: 10px; }
+.fee-bill-button { width: 100%; margin: 0; }
+.fee-bill-button:disabled { opacity: .5; }
+.custom-access-panel { display: grid; gap: 12px; margin: 4px 0 14px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.custom-access-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.custom-access-heading h3 { margin: 0; color: var(--ink); font-size: 13px; }
+.custom-access-heading p { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.custom-access-tag { flex: 0 0 auto; padding: 5px 8px; border-radius: 99px; background: #edf4ef; color: #35624d; font-size: 9px; font-weight: 700; }
+.custom-feature-grid { display: grid; gap: 8px; max-height: 280px; overflow: auto; padding: 1px 4px 1px 1px; }
+.custom-feature-option { display: grid; grid-template-columns: 18px minmax(0, 1fr) 112px; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; }
+.custom-feature-option:has(input:checked) { border-color: var(--academy); box-shadow: 0 0 0 2px color-mix(in srgb, var(--academy) 10%, transparent); }
+.custom-feature-option input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--academy); }
+.custom-feature-option .custom-feature-copy { min-width: 0; }
+.custom-feature-option select { width: 100%; min-height: 34px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink); padding: 6px 8px; font: 600 10px 'DM Sans', sans-serif; }
+.custom-feature-option select:disabled { opacity: .48; cursor: not-allowed; }
+.custom-feature-option strong, .custom-feature-option small { display: block; }
+.custom-feature-option strong { color: var(--ink); font-size: 11px; }
+.custom-feature-option small { margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+.custom-feature-empty { padding: 11px; border: 1px dashed var(--line); border-radius: 9px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+@media (max-width: 480px) { .custom-feature-option { grid-template-columns: 18px minmax(0, 1fr); } .custom-feature-option select { grid-column: 2; } }
+@media (max-width: 1050px) {
+  .fee-setup-layout { grid-template-columns: 1fr; }
+  .fee-billing-panel { position: static; }
+}
+@media (max-width: 760px) {
+  .fee-overview { grid-template-columns: 1fr; gap: 8px; }
+  .fee-stat-card { grid-template-columns: 1fr auto; align-items: center; padding: 13px 15px; }
+  .fee-stat-card > strong { grid-column: 2; grid-row: 1 / span 2; }
+  .fee-item-form { grid-template-columns: 1fr 1fr; }
+  .fee-name-field { grid-column: 1 / -1; }
+  .fee-frequency-control { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .fee-catalog-panel, .fee-billing-panel { padding: 16px; }
+  .fee-item-form, .fee-billing-fields { grid-template-columns: 1fr; }
+  .fee-frequency-control { grid-column: auto; }
+  .fee-item-form > .btn-primary { grid-column: auto; }
+  .fee-table-heading, .fee-choice-heading { align-items: flex-start; flex-direction: column; }
+}

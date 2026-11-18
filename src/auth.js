@@ -16,6 +16,14 @@ export function isPrincipal(user) { return user?.role === 'Administrator' && use
 export function isVicePrincipal(user) { return user?.role === 'Administrator' && user.adminTier === 'vice_principal'; }
 // canManageUsers: only full admins (no admin_tier) can add/edit/delete users
 export function canManageUsers(user) { return user?.role === 'Administrator' && !user.adminTier; }
+export function hasCustomFeature(user, feature, access = 'view') {
+  if (user?.role !== 'Custom staff' || !Data.hasFeature(feature)) return false;
+  const granted = user.customFeatures?.[feature];
+  const level = granted === true ? 'manage' : granted;
+  return access === 'view' ? ['view', 'manage'].includes(level) : level === 'manage';
+}
+export function canViewFees(user) { return isAdmin(user) || hasCustomFeature(user, 'fees', 'view'); }
+export function canManageFees(user) { return isAdmin(user) || hasCustomFeature(user, 'fees', 'manage'); }
 export function isStudent(user) { return user?.role === 'Student'; }
 export function isParent(user)  { return user?.role === 'Parent'; }
 export function isHOD(user)     { return user?.role === 'HOD'; }
@@ -113,6 +121,27 @@ export function navForUser(user) {
     if (!Data?.hasFeature?.('hostel')) return [];
     return [{ page: 'view-campus', label: 'Hostel register', icon: 'H' }];
   }
+  if (user?.role === 'Custom staff') {
+    const moduleItems = [
+      ['people', 'view-admin-people', 'People', 'P'], ['classes', 'view-admin-classes', 'Classes', 'C'],
+      ['subjects', 'view-admin-subjects', 'Subjects', 'S'], ['timetable', 'view-admin-timetable', 'Timetable', 'T'],
+      ['attendance', 'view-admin-analytics', 'Attendance', 'A'], ['grades', 'view-admin-grading', 'Grades', 'G'],
+      ['report_cards', 'view-admin-analytics', 'Report cards', 'R'], ['promotion', 'view-admin-progression', 'Progression', '⇈'],
+      ['fees', 'view-admin-fees', 'Fees & billing', '₦'], ['lms', 'view-teacher-lessons', 'Learning', 'L'],
+      ['assignments', 'view-subject-dashboard', 'Assignments', '✎'], ['analytics', 'view-admin-analytics', 'Analytics', 'A'],
+      ['leaderboards', 'view-admin-leaderboard', 'Leaderboards', '🏆'], ['push', 'view-teacher-devices', 'Push devices', '◆'],
+      ['campus_gate', 'view-campus', 'Campus safety', '◆'], ['security_guard', 'view-campus', 'Gate register', 'G'],
+      ['pickup_alerts', 'view-campus', 'Pickup alerts', 'P'], ['hostel', 'view-campus', 'Hostel', 'H']
+    ];
+    const byPage = new Map();
+    moduleItems.filter(([feature]) => hasCustomFeature(user, feature)).forEach(([feature, page, label, icon]) => {
+      const item = byPage.get(page) || { page, label, icon, features: [] };
+      item.features.push(feature);
+      if (item.label !== label) item.label = `${item.label} / ${label}`;
+      byPage.set(page, item);
+    });
+    return [...byPage.values()];
+  }
   if (isTeacher(user)) return buildTeacherCapabilities(user);
   if (isStudent(user)) {
     const nav = [...STATIC_NAV['Student']];
@@ -138,6 +167,15 @@ export function navForUser(user) {
 // supabase/migrations/20261025000000_plan_tiers.sql). Pages not listed here
 // are available on every tier.
 export const FEATURE_FOR_PAGE = {
+  'view-admin-people':       'people',
+  'view-admin-classes':      'classes',
+  'view-admin-subjects':     'subjects',
+  'view-admin-timetable':    'timetable',
+  'view-admin-grading':      'grades',
+  'view-admin-progression':  'promotion',
+  'view-teacher-lessons':    'lms',
+  'view-teacher-devices':    'push',
+  'view-admin-fees':         'fees',
   'view-admin-analytics':     'analytics',
   'view-admin-leaderboard':  'leaderboards',
   'view-campus':             'campus_gate',
@@ -154,6 +192,7 @@ export const FEATURE_FOR_PAGE = {
 
 export function gatedNavForUser(user) {
   const items = navForUser(user);
+  if (user?.role === 'Custom staff') return items;
   if (typeof Data?.hasFeature !== 'function') return items;
   return items.filter(item => {
     const feature = FEATURE_FOR_PAGE[item.page];

@@ -26,6 +26,28 @@ import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassR
          renderStudentGrowth, renderPassport } from './shared.js';
 // openMentorModal is loaded dynamically to break the admin ↔ teacher circular import
 
+const CUSTOM_ACCESS_MODULES = [
+  { key: 'people', title: 'People', description: 'View school user records.', manageable: false },
+  { key: 'classes', title: 'Classes', description: 'View or manage classes and class setup.' },
+  { key: 'subjects', title: 'Subjects', description: 'View or manage school subjects.' },
+  { key: 'timetable', title: 'Timetable', description: 'View or manage timetable setup.' },
+  { key: 'attendance', title: 'Attendance', description: 'View attendance information.' },
+  { key: 'grades', title: 'Grades', description: 'View or manage grading setup and scores.' },
+  { key: 'report_cards', title: 'Report cards', description: 'View school report information.', manageable: false },
+  { key: 'promotion', title: 'Progression', description: 'View or manage student progression.' },
+  { key: 'fees', title: 'Fees & billing', description: 'View fee information or manage fee items and class billing.' },
+  { key: 'assignments', title: 'Assignments', description: 'Access assignment tools.' },
+  { key: 'lms', title: 'Learning', description: 'Access lessons, quizzes, and discussions.' },
+  { key: 'analytics', title: 'Analytics', description: 'View school performance analytics.', manageable: false },
+  { key: 'leaderboards', title: 'Leaderboards', description: 'View school leaderboards.', manageable: false },
+  { key: 'parent_attendance', title: 'Parent attendance', description: 'View attendance analytics.', manageable: false },
+  { key: 'push', title: 'Push devices', description: 'Manage push devices for this account.' },
+  { key: 'campus_gate', title: 'Campus safety', description: 'Access campus safety tools.' },
+  { key: 'security_guard', title: 'Gate register', description: 'View gate operations.', manageable: false },
+  { key: 'pickup_alerts', title: 'Pickup alerts', description: 'View pickup alert tools.', manageable: false },
+  { key: 'hostel', title: 'Hostel', description: 'Access hostel tools.' }
+];
+
 // VP high-impact actions (open exam portal, change term, publish results) are
 // routed to the Principal for approval instead of executing directly.
 // Returns true when the action was intercepted (VP) so the caller can return.
@@ -431,7 +453,8 @@ export function syncPersonForm() {
   const role = $('nu-role').value;
   const isParentRole  = role === 'Parent';
   const isStudentRole = role === 'Student';
-  const isStaff   = ['Class Teacher', 'Subject Teacher', 'HOD', 'Security Guard', 'Hostel Supervisor'].includes(role);
+  const isCustomStaff = role === 'Custom staff';
+  const isStaff   = ['Class Teacher', 'Subject Teacher', 'HOD', 'Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(role);
   const isTeacherRole = ['Class Teacher', 'Subject Teacher', 'HOD'].includes(role);
 
   $('nu-phone-group').hidden   = !isParentRole && !isStaff;
@@ -442,8 +465,40 @@ export function syncPersonForm() {
   $('nu-admission-group').hidden = !isStudentRole;
   $('nu-mentor-group').hidden   = !isStudentRole;
   $('nu-mentor-flag-row').hidden = !isTeacherRole;
+  $('nu-custom-access-group').hidden = !isCustomStaff;
+  if (isCustomStaff) {
+    const titleInput = $('nu-custom-title');
+    if (!_editingUserId && !titleInput.value.trim()) titleInput.value = 'Fees manager';
+    renderCustomAccessOptions();
+  }
   $('nu-mentor').innerHTML = '<option value="">— No mentor —</option>' +
     Data.mentors().map(m => `<option value="${m.id}">${esc(m.name)} (${esc(m.role)})</option>`).join('');
+}
+
+function renderCustomAccessOptions() {
+  const wrap = $('nu-custom-features');
+  const empty = $('nu-custom-features-empty');
+  if (!wrap || !empty) return;
+  const current = Object.fromEntries([...wrap.querySelectorAll('.nu-custom-feature:checked')].map(input => [
+    input.value, input.closest('.custom-feature-option')?.querySelector('.nu-custom-feature-level')?.value || 'view'
+  ]));
+  const options = CUSTOM_ACCESS_MODULES.filter(module => Data.hasFeature(module.key));
+  wrap.innerHTML = options.map(module => {
+    const checked = Object.keys(current).length ? Object.hasOwn(current, module.key) : module.key === 'fees';
+    const level = current[module.key] === true ? 'manage' : (current[module.key] || (module.key === 'fees' ? 'manage' : 'view'));
+    return `<label class="custom-feature-option">
+      <input class="nu-custom-feature" type="checkbox" value="${esc(module.key)}" ${checked ? 'checked' : ''}>
+      <span class="custom-feature-copy"><strong>${esc(module.title)}</strong><small>${esc(module.description)}</small></span>
+      <select class="nu-custom-feature-level" aria-label="${esc(module.title)} permission" ${checked ? '' : 'disabled'}>
+        <option value="view" ${level === 'view' ? 'selected' : ''}>View</option>
+        ${module.manageable === false ? '' : `<option value="manage" ${level === 'manage' ? 'selected' : ''}>Manage</option>`}
+      </select>
+    </label>`;
+  }).join('');
+  wrap.querySelectorAll('.nu-custom-feature').forEach(input => input.addEventListener('change', () => {
+    input.closest('.custom-feature-option').querySelector('.nu-custom-feature-level').disabled = !input.checked;
+  }));
+  empty.hidden = options.length > 0;
 }
 
 export async function saveUserFromForm() {
@@ -459,6 +514,12 @@ export async function saveUserFromForm() {
   const role  = $('nu-role').value;
   const pw    = $('nu-password').value.trim();
   const phone = $('nu-phone').value.trim();
+  const customTitle = $('nu-custom-title')?.value.trim() || '';
+  const customFeatures = Object.fromEntries(
+    [...$all('.nu-custom-feature:checked')].map(input => [
+      input.value, input.closest('.custom-feature-option')?.querySelector('.nu-custom-feature-level')?.value || 'view'
+    ])
+  );
 
   if (!firstName || !lastName) {
     feedback.textContent = 'First name and last name are required.';
@@ -498,6 +559,25 @@ export async function saveUserFromForm() {
     feedback.textContent = 'Select the class for the student.';
     feedback.className = 'form-feedback error mt8';
     return;
+  }
+  if (role === 'Custom staff') {
+    if (!customTitle) {
+      feedback.textContent = 'Give this custom role a clear name, such as Fees manager.';
+      feedback.className = 'form-feedback error mt8';
+      return;
+    }
+    const selected = Object.keys(customFeatures);
+    if (!selected.length) {
+      feedback.textContent = 'Select at least one module for this custom account.';
+      feedback.className = 'form-feedback error mt8';
+      return;
+    }
+    const manageableFeatures = new Set(CUSTOM_ACCESS_MODULES.filter(module => module.manageable !== false).map(module => module.key));
+    if (selected.some(feature => !Data.hasFeature(feature)) || Object.entries(customFeatures).some(([feature, level]) => !['view', 'manage'].includes(level) || (level === 'manage' && !manageableFeatures.has(feature)))) {
+      feedback.textContent = 'One of the selected modules is not included in this school’s plan.';
+      feedback.className = 'form-feedback error mt8';
+      return;
+    }
   }
   if (editingUserId) {
     const done = Data.updateUser(editingUserId, { name, phone, role, ...(pw ? { password: pw } : {}) });
@@ -540,6 +620,7 @@ export async function saveUserFromForm() {
     : Data.addUser({
         name, email, password: pw, phone: phone || null, role,
         initials: avatarInitials(name), tone: 'blue',
+        ...(role === 'Custom staff' ? { customTitle, customFeatures } : {}),
         isMentor: ['Class Teacher', 'Subject Teacher', 'HOD'].includes(role) && !!$('nu-mentor-flag')?.checked
       });
   const saveButton = $('save-user-btn');
@@ -581,16 +662,21 @@ export async function renderPeopleTab(tab) {
   const term = currentTerm();
 
   if (tab === 'staff') {
-  const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor'].includes(u.role));
+  const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role));
     wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects</th><th>ID</th><th></th></tr></thead><tbody>` +
       staff.map(u => {
         const subs = [...new Set(myTeacherSubjectsOf(u.id).map(ts => Data.subject(ts.subjectId)?.code).filter(Boolean))];
+        const customAccess = Object.entries(u.customFeatures || {}).filter(([, level]) => ['view','manage',true].includes(level))
+          .map(([key, level]) => `${CUSTOM_ACCESS_MODULES.find(module => module.key === key)?.title || key} · ${level === 'manage' || level === true ? 'Manage' : 'View'}`);
+        const roleLabel = u.role === 'Custom staff' ? (u.customTitle || 'Custom staff') : u.role;
+        const detail = u.role === 'Custom staff' ? `Access: ${customAccess.join(', ') || 'No modules selected'}`
+          : subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—');
         return `<tr>
           <td><div class="student"><span class="student-avatar ${toneClass(u.tone)}">${u.initials}</span>${esc(u.name)}${u.isMentor ? ' <span class="level-tag level-both">Mentor</span>' : ''}</div></td>
-          <td><span class="status review">${u.role}</span></td>
+          <td><span class="status review">${esc(roleLabel)}</span></td>
           <td class="muted-cell">${esc(u.phone || '—')}</td>
           <td class="muted-cell">${esc(u.email)}</td>
-          <td class="muted-cell">${esc(subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—'))}${subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
+          <td class="muted-cell">${esc(detail)}${u.role !== 'Custom staff' && subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
           <td class="muted-cell">${u.id}</td>
           <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button>` : ''}</td>
         </tr>`;
