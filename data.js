@@ -1605,7 +1605,9 @@ const Data = {
       price: row.price_per_student_per_term == null ? null : Number(row.price_per_student_per_term),
       subscriptionStatus: row.subscription_status || null,
       prepaidTerms: row.prepaid_terms ?? null,
-      discountPercent: row.discount_percent ?? null
+      discountPercent: row.discount_percent ?? null,
+      logoUrl: row.logo_url || null,
+      primaryColor: row.primary_color || '#254c46'
     })).sort((a, b) => a.name.localeCompare(b.name));
   },
   async platformPlans() {
@@ -1620,6 +1622,27 @@ const Data = {
     if (error) throw new Error(error.message || 'Could not refresh the school directory.');
     _cache.platformSchools = data || [];
     return this.platformSchools();
+  },
+  async platformSchoolDetails(schoolId) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const { data, error } = await _supabaseRpc('platform_school_details', { p_school_id: schoolId });
+    if (error) throw new Error(error.message || 'Could not load school details.');
+    return data;
+  },
+  async updatePlatformSchool(input) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const { data, error } = await _supabaseRpc('platform_update_school', {
+      p_school_id: input.schoolId,
+      p_school_name: input.name,
+      p_school_status: input.status,
+      p_primary_color: input.primaryColor,
+      p_plan_code: input.planCode,
+      p_prepaid_terms: input.prepaidTerms,
+      p_discount_percent: input.discountPercent,
+      p_group_names: input.groupNames
+    });
+    if (error) throw new Error(error.message || 'Could not save school changes.');
+    return data;
   },
   async onboardPlatformSchool(input) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');

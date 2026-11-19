@@ -6,7 +6,10 @@ const money = (value, currency = 'NGN') => value == null ? '—' : new Intl.Numb
 }).format(value);
 
 export function renderPlatformSchools() {
+  $('owner-school-editor').hidden = true;
+  $('owner-schools-table').closest('.owner-schools-panel').hidden = false;
   renderSchoolDirectory();
+  wireSchoolEditor();
 }
 
 export function renderPlatformOnboarding() {
@@ -20,7 +23,7 @@ function renderSchoolDirectory() {
   $('owner-stat-subscribed').textContent = schools.filter(school => school.subscriptionStatus === 'active').length.toLocaleString();
   const body = $('owner-schools-table');
   if (!schools.length) {
-    body.innerHTML = '<tr><td colspan="5" class="muted-cell">No schools are registered yet.</td></tr>';
+    body.innerHTML = '<tr><td colspan="6" class="muted-cell">No schools are registered yet.</td></tr>';
     return;
   }
   body.innerHTML = schools.map(school => `<tr>
@@ -29,7 +32,138 @@ function renderSchoolDirectory() {
     <td>${school.planName ? esc(school.planName) : '<span class="muted-cell">Not subscribed</span>'}</td>
     <td>${money(school.price)}</td>
     <td>${school.subscriptionStatus ? esc(school.subscriptionStatus.replace('_', ' ')) : '—'}</td>
+    <td><button type="button" class="btn-sm-save" data-manage-school="${esc(school.id)}">Manage</button></td>
   </tr>`).join('');
+}
+
+function wireSchoolEditor() {
+  const table = $('owner-schools-table');
+  const editor = $('owner-school-editor');
+  if (table.dataset.editorWired) return;
+  table.dataset.editorWired = 'true';
+  table.addEventListener('click', async event => {
+    const button = event.target.closest('[data-manage-school]');
+    if (!button) return;
+    const school = Data.platformSchools().find(row => row.id === button.dataset.manageSchool);
+    if (!school) return;
+    $('owner-schools-table').closest('.owner-schools-panel').hidden = true;
+    editor.hidden = false;
+    editor.innerHTML = '<div class="owner-editor-loading" role="status">Loading school settings…</div>';
+    try {
+      const [details, plans] = await Promise.all([
+        Data.platformSchoolDetails(school.id), Data.platformPlans()
+      ]);
+      if (!details) throw new Error('School details were not returned.');
+      renderSchoolEditor(editor, school.id, details, plans);
+    } catch (error) {
+      editor.innerHTML = `<p class="form-feedback error">${esc(error.message || 'Could not load school settings.')}</p><button type="button" class="btn-sm-save" data-school-editor-back>Back to schools</button>`;
+      editor.querySelector('[data-school-editor-back]')?.addEventListener('click', closeSchoolEditor);
+    }
+  });
+}
+
+function closeSchoolEditor() {
+  $('owner-school-editor').hidden = true;
+  $('owner-schools-table').closest('.owner-schools-panel').hidden = false;
+}
+
+function renderSchoolEditor(host, schoolId, school, plans) {
+  const selectedGroups = (school.groups || []).map(group => group.name);
+  const currentCode = school.plan_code || plans[0]?.code || '';
+  const planCards = plans.map(plan => `<label class="owner-tier-card">
+    <input type="radio" name="planCode" value="${esc(plan.code)}" ${currentCode === plan.code ? 'checked' : ''} required>
+    <span class="owner-tier-radio" aria-hidden="true"></span>
+    <span class="owner-tier-copy"><strong>${esc(plan.name)}</strong><small>Change applies when you save</small></span>
+    <span class="owner-tier-price">${money(plan.price_per_student_per_term, plan.currency)}<small>per student / term</small></span>
+  </label>`).join('');
+  const knownGroups = (school.all_groups || []).map(group => group.name);
+  host.innerHTML = `<div class="owner-editor-heading">
+      <div><button type="button" class="text-button" data-school-editor-back>← All schools</button>
+        <p class="eyebrow">School management</p><h2>${esc(school.name)}</h2>
+        <p class="subcopy">Update this school’s details, brand, subscription and group membership.</p></div>
+      <span class="owner-school-status-badge">${esc(school.subscription_status || 'no subscription')}</span>
+    </div>
+    <form id="owner-school-edit-form" class="owner-school-edit-form">
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>School details</h3><p>Keep the school directory name and service status up to date.</p></div></div>
+        <div class="owner-form-grid">
+          <label class="form-group"><span>School name</span><input name="schoolName" maxlength="120" required value="${esc(school.name)}"></label>
+          <label class="form-group"><span>School status</span><select name="schoolStatus"><option value="active" ${school.status === 'active' ? 'selected' : ''}>Active</option><option value="suspended" ${school.status === 'suspended' ? 'selected' : ''}>Suspended</option><option value="closed" ${school.status === 'closed' ? 'selected' : ''}>Closed</option></select></label>
+        </div><p class="owner-admin-note">Organization: ${esc(school.organization_name || '—')} · Student records stay with this school.</p>
+      </section>
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>School groups</h3><p>Add this school to one or more groups. Existing groups are reusable across schools.</p></div></div>
+        <div class="owner-group-options">${knownGroups.length ? knownGroups.map((name, index) => `<label><input type="checkbox" name="knownGroup" value="${esc(name)}" ${selectedGroups.includes(name) ? 'checked' : ''}><span>${esc(name)}</span></label>`).join('') : '<span class="muted-cell">No groups yet. Add one below.</span>'}</div>
+        <label class="form-group owner-new-groups"><span>Add group names</span><input name="newGroups" maxlength="500" list="owner-group-suggestions" placeholder="For example: North Region, Secondary Schools"><datalist id="owner-group-suggestions">${knownGroups.map(name => `<option value="${esc(name)}">`).join('')}</datalist><small>Separate multiple names with commas. Matching names join the existing group.</small></label>
+      </section>
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>School logo</h3><p>Upload a PNG logo to replace the current one.</p></div></div>
+        <div class="owner-logo-picker owner-edit-logo-picker"><div class="owner-logo-preview" id="owner-edit-logo-preview" ${school.logo_url ? '' : 'hidden'}><img id="owner-edit-logo-image" src="${esc(school.logo_url || '')}" alt="Current school logo"><span>Current logo</span></div>
+          <label class="owner-logo-select"><span class="owner-logo-select-icon">↑</span><span><strong>Choose logo</strong><small>PNG, up to 15 MB</small></span><input type="file" name="logoFile" accept="image/png,.png"></label></div>
+      </section>
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>Brand colour</h3><p>Used for this school’s buttons and active states.</p></div></div>
+        <label class="form-group owner-brand-colour"><span>Primary colour</span><input type="color" name="primaryColor" value="${esc(school.primary_color || '#254c46')}"><code>${esc(school.primary_color || '#254c46')}</code></label>
+      </section>
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>Subscription tier</h3><p>Choose an available tier. The updated tier and price apply immediately on save.</p></div></div>
+        <fieldset class="owner-tier-fieldset"><legend class="sr-only">Subscription tier</legend><div class="owner-tier-options">${planCards || '<span class="muted-cell">No available plans found.</span>'}</div></fieldset>
+        <div class="owner-form-grid owner-prepaid-grid owner-edit-billing-grid"><label class="form-group"><span>Prepaid terms</span><select name="prepaidTerms"><option value="1" ${Number(school.prepaid_terms) === 1 ? 'selected' : ''}>1 term</option><option value="2" ${Number(school.prepaid_terms) === 2 ? 'selected' : ''}>2 terms</option><option value="3" ${Number(school.prepaid_terms) === 3 ? 'selected' : ''}>3 terms</option></select></label><label class="form-group"><span>Discount (%)</span><input name="discountPercent" type="number" min="0" max="100" step="1" value="${Number(school.discount_percent) || 0}" required></label></div>
+      </section>
+      <div id="owner-school-edit-feedback" class="form-feedback" role="status" aria-live="polite" hidden></div>
+      <div class="owner-school-edit-actions"><button type="button" class="btn-sm-save" data-school-editor-back>Cancel</button><button type="submit" class="btn-primary">Save school changes</button></div>
+    </form>`;
+
+  host.querySelectorAll('[data-school-editor-back]').forEach(button => button.addEventListener('click', closeSchoolEditor));
+  const form = host.querySelector('#owner-school-edit-form');
+  const colorInput = form.elements.primaryColor;
+  colorInput.addEventListener('input', () => { colorInput.nextElementSibling.textContent = colorInput.value; });
+  const logoInput = form.elements.logoFile;
+  logoInput.addEventListener('change', () => {
+    const file = logoInput.files?.[0];
+    if (!file) return;
+    if (file.type !== 'image/png' || !file.name.toLowerCase().endsWith('.png') || file.size > 15 * 1024 * 1024) {
+      logoInput.value = '';
+      showFormMessage($('owner-school-edit-feedback'), 'Choose a PNG logo no larger than 15 MB.', 'error');
+      return;
+    }
+    const preview = $('owner-edit-logo-preview');
+    $('owner-edit-logo-image').src = URL.createObjectURL(file);
+    preview.hidden = false;
+    preview.querySelector('span').textContent = 'New logo preview';
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const feedback = $('owner-school-edit-feedback');
+    feedback.hidden = true;
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Saving changes…';
+    const groups = [...form.querySelectorAll('input[name="knownGroup"]:checked')].map(input => input.value);
+    const additions = form.elements.newGroups.value.split(',').map(name => name.trim()).filter(Boolean);
+    const groupNames = [...new Set([...groups, ...additions])];
+    const previousPlan = school.plan_code || '';
+    const newPlan = form.querySelector('input[name="planCode"]:checked')?.value;
+    let settingsSaved = false;
+    try {
+      if (previousPlan && newPlan !== previousPlan && !window.confirm('Apply this subscription tier change immediately? The school’s current subscription price will be updated.')) return;
+      await Data.updatePlatformSchool({
+        schoolId, name: form.elements.schoolName.value.trim(),
+        status: form.elements.schoolStatus.value, primaryColor: colorInput.value,
+        planCode: newPlan, prepaidTerms: Number(form.elements.prepaidTerms.value),
+        discountPercent: Number(form.elements.discountPercent.value), groupNames
+      });
+      settingsSaved = true;
+      if (logoInput.files?.[0]) {
+        await Data.uploadPlatformSchoolLogo(schoolId, logoInput.files[0]);
+      }
+      await Data.refreshPlatformSchools();
+      renderSchoolDirectory();
+      closeSchoolEditor();
+    } catch (error) {
+      showFormMessage(feedback, settingsSaved
+        ? `School settings were saved, but a follow-up step failed: ${error.message || 'refresh the directory and check the logo upload.'}`
+        : (error.message || 'Could not save school changes.'), 'error');
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Save school changes';
+    }
+  });
 }
 
 function wireOnboarding() {
