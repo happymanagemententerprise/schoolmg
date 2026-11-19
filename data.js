@@ -787,27 +787,36 @@ function _hydrate(raw) {
 
 // ── Bootstrap — called once from DOMContentLoaded ────────────
 async function loadFromSupabase() {
-  const demoEmail = localStorage.getItem(DEMO_SESSION_KEY);
-  if (demoEmail) {
-    _demoMode = true;
-    _usingSeedFallback = true;
-    _cache.failed = [];
-    _loadDemoSchool();
-    console.info('[HMA] Local demo session restored; Supabase reads and writes are disabled.');
-    return { ready: true, demo: true };
-  }
-
   // A fresh visitor only needs the login shell. Do not query school records
   // with the unauthenticated anon client before an Auth session exists.
   let session = null;
+  let sessionError = null;
   try {
     const { data, error } = await _sb.auth.getSession();
     if (error) throw error;
     session = data?.session || null;
   } catch (err) {
     console.warn('[HMA] could not check the Supabase session:', err?.message || err);
+    sessionError = err;
+  }
+
+  // Prefer a real Auth session over a demo marker left in this browser. This
+  // matters when an invited user opens their link on the SaaS owner's device.
+  const demoEmail = localStorage.getItem(DEMO_SESSION_KEY);
+  if (session && demoEmail) {
+    localStorage.removeItem(DEMO_SESSION_KEY);
+    _demoMode = false;
+    _usingSeedFallback = false;
+  } else if (demoEmail) {
+    _demoMode = true;
+    _usingSeedFallback = true;
+    _cache.failed = [];
+    _loadDemoSchool();
+    console.info('[HMA] Local demo session restored; Supabase reads and writes are disabled.');
+    return { ready: true, demo: true };
+  } else if (sessionError) {
     _cache.failed = Object.keys(_sources);
-    return { ready: false, error: err?.message || 'Could not check the session.' };
+    return { ready: false, error: sessionError?.message || 'Could not check the session.' };
   }
   if (!session) {
     _cache.failed = [];
@@ -3442,6 +3451,11 @@ const Data = {
     return user;
   },
   isDemoMode() { return _demoMode; },
+  clearDemoSession() {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(DEMO_SESSION_KEY);
+    _demoMode = false;
+    _usingSeedFallback = false;
+  },
   async requestPasswordReset(email) {
     const redirectTo = new URL('/?auth=password-recovery', window.location.origin).toString();
     const { error } = await _sb.auth.resetPasswordForEmail(String(email || '').trim().toLowerCase(), { redirectTo });
@@ -3486,6 +3500,13 @@ const Data = {
     _cache.platformSchools = [];
   },
   async getSession() {
+    try {
+      const { data } = await _sb.auth.getSession();
+      if (data?.session) {
+        this.clearDemoSession();
+        return data.session;
+      }
+    } catch {}
     const demoEmail = localStorage.getItem(DEMO_SESSION_KEY);
     if (demoEmail) {
       if (!_demoMode) {
@@ -3495,8 +3516,7 @@ const Data = {
       }
       return { user: { email: demoEmail }, localDemo: true };
     }
-    const { data } = await _sb.auth.getSession();
-    return data?.session || null;
+    return null;
   }
 };
 

@@ -5,7 +5,7 @@
 import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 import './styles.css';
-import { initLogin, login, openPasswordRecovery } from './auth.js';
+import { initLogin, isInviteLink, login, openPasswordRecovery } from './auth.js';
 import { wireGlobals } from './router.js';
 import { Data, DB } from './data/index.js';
 import { initAdminModals } from './views/admin.js';
@@ -26,6 +26,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   initLogin();
   initAdminModals();
   initPWA();
+
+  // An invite can be opened in the same browser where the SaaS owner used
+  // the local demo. Clear that marker so it cannot mask the real Auth session.
+  const inviteLink = isInviteLink();
+  if (inviteLink) Data.clearDemoSession();
 
   // Disable the login button while data is loading and show a subtle
   // status hint inside the form instead of a full-screen overlay.
@@ -51,7 +56,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const session = await Data.getSession();
   if (session?.user?.email) {
     const isPasswordRecovery = new URLSearchParams(window.location.search).get('auth') === 'password-recovery';
-    if (isPasswordRecovery) {
+    if (isPasswordRecovery || inviteLink) {
       openPasswordRecovery(session.user.email);
     } else {
       const fresh = Data.platformUser(session.user) || Data.userByEmail(session.user.email);

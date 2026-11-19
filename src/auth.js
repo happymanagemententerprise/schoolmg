@@ -200,12 +200,24 @@ export function gatedNavForUser(user) {
   });
 }
 
+export function isInviteLink() {
+  if (typeof window === 'undefined') return false;
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  return query.get('type') === 'invite' || hash.get('type') === 'invite';
+}
+
 // ── Login / logout ───────────────────────────────────────────
 export function initLogin() {
   const emailI = $('login-email'), pwI = $('login-password');
 
   Data.onAuthStateChange?.((event, session) => {
     if (event === 'PASSWORD_RECOVERY' && session?.user) {
+      openPasswordRecovery(session.user.email);
+    } else if (event === 'SIGNED_IN' && session?.user && isInviteLink()) {
+      // Invite links create an authenticated session; ask the recipient to
+      // choose a password before allowing the normal app shell to open.
+      Data.clearDemoSession();
       openPasswordRecovery(session.user.email);
     }
   });
