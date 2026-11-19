@@ -44,6 +44,45 @@ function wireOnboarding() {
   let availablePlans = [];
   const submit = $('owner-create-school');
   submit.disabled = true;
+  const logoInput = $('owner-logo-file');
+  const logoPreview = $('owner-logo-preview');
+  const logoPreviewImage = $('owner-logo-preview-image');
+  const logoRemove = $('owner-logo-remove');
+  let logoPreviewUrl = '';
+
+  function clearLogoSelection() {
+    if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    logoPreviewUrl = '';
+    if (logoInput) logoInput.value = '';
+    if (logoPreviewImage) logoPreviewImage.removeAttribute('src');
+    if (logoPreview) logoPreview.hidden = true;
+    if (logoRemove) logoRemove.hidden = true;
+  }
+
+  logoInput?.addEventListener('change', () => {
+    const file = logoInput.files?.[0];
+    feedback.hidden = true;
+    if (!file) {
+      clearLogoSelection();
+      return;
+    }
+    if (file.type !== 'image/png' || !file.name.toLowerCase().endsWith('.png')) {
+      clearLogoSelection();
+      showFormMessage(feedback, 'Choose a PNG image for the school logo.', 'error');
+      return;
+    }
+    if (file.size > 15 * 1024 * 1024) {
+      clearLogoSelection();
+      showFormMessage(feedback, 'The school logo must be 15 MB or smaller.', 'error');
+      return;
+    }
+    if (logoPreviewUrl) URL.revokeObjectURL(logoPreviewUrl);
+    logoPreviewUrl = URL.createObjectURL(file);
+    logoPreviewImage.src = logoPreviewUrl;
+    logoPreview.hidden = false;
+    logoRemove.hidden = false;
+  });
+  logoRemove?.addEventListener('click', clearLogoSelection);
 
   // ── Colour picker wiring ───────────────────────────────────
   const SWATCH_NAMES = {
@@ -142,10 +181,21 @@ function wireOnboarding() {
       discountPercent: Number(fields.get('discountPercent')),
       primaryColor: selectedSwatchColor()
     };
+    const logoFile = logoInput?.files?.[0] || null;
     submit.disabled = true;
     submit.textContent = 'Creating school…';
     try {
       const created = await Data.onboardPlatformSchool(values);
+      let logoMessage = '';
+      if (logoFile) {
+        submit.textContent = 'Uploading school logo…';
+        try {
+          await Data.uploadPlatformSchoolLogo(created.school_id, logoFile);
+          logoMessage = '<span class="owner-logo-result success-note">School logo uploaded.</span>';
+        } catch (logoError) {
+          logoMessage = `<span class="owner-logo-result warn-note">School created, but the logo could not be uploaded: ${esc(logoError.message)}. You can upload it later from School Setup.</span>`;
+        }
+      }
       let refreshMessage = '';
       try {
         await Data.refreshPlatformSchools();
@@ -159,6 +209,7 @@ function wireOnboarding() {
       success.innerHTML = `<strong>${esc(values.schoolName)} is registered.</strong>
         <span>Tier: ${esc(selectedPlan?.name || values.planCode)} · ${money(created.plan_price ?? selectedPlan?.price_per_student_per_term, selectedPlan?.currency)} per student / term</span>
         <span>First school account: ${esc(values.adminName)} · ${esc(values.adminEmail)} · School administrator</span>
+        ${logoMessage}
         <span id="owner-invite-status" class="owner-invite-next">Sending invitation email…</span>
         ${refreshMessage}
         <small>School ID: ${esc(created.school_id)}</small>`;
@@ -186,6 +237,7 @@ function wireOnboarding() {
       }
       success.hidden = false;
       form.reset();
+      clearLogoSelection();
       const selectedRadio = [...form.querySelectorAll('input[name="planCode"]')].find(input => input.value === values.planCode);
       if (selectedRadio) selectedRadio.checked = true;
       updatePriceHint(availablePlans);

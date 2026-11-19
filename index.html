@@ -195,7 +195,7 @@
       <section class="panel owner-onboarding-panel">
         <div class="panel-heading">
           <div><h2>New school setup</h2></div>
-          <span class="owner-step-count">One setup · three essentials</span>
+          <span class="owner-step-count">School, logo, administrator and plan</span>
         </div>
         <p class="subcopy">The administrator is created as the school’s first account. The selected tier and pricing are attached at setup.</p>
         <form id="owner-onboarding-form" class="owner-onboarding-form">
@@ -204,6 +204,24 @@
             <div class="owner-form-grid">
               <label class="form-group"><span>Organization name</span><input name="organizationName" required maxlength="120" autocomplete="organization" placeholder="e.g. Happy Education Group"></label>
               <label class="form-group"><span>School name</span><input name="schoolName" required maxlength="120" autocomplete="organization-title" placeholder="e.g. Happy Man Academy"></label>
+            </div>
+          </section>
+          <section class="owner-onboarding-section" aria-labelledby="owner-logo-heading">
+            <div class="owner-section-heading"><div><h3 id="owner-logo-heading">School logo</h3><p>Add the school's PNG logo now. It will appear across the school's branded experience.</p></div></div>
+            <div class="owner-logo-picker">
+              <div class="owner-logo-preview" id="owner-logo-preview" hidden>
+                <img id="owner-logo-preview-image" alt="Preview of the selected school logo">
+                <span>Logo preview</span>
+              </div>
+              <div class="owner-logo-controls">
+                <label class="owner-logo-select" for="owner-logo-file">
+                  <span class="owner-logo-select-icon" aria-hidden="true">↑</span>
+                  <span><strong>Choose a logo</strong><small>PNG format · up to 15 MB</small></span>
+                  <input id="owner-logo-file" name="schoolLogo" type="file" accept="image/png,.png" aria-describedby="owner-logo-help">
+                </label>
+                <button type="button" class="text-button owner-logo-remove" id="owner-logo-remove" hidden>Remove selection</button>
+              </div>
+              <small id="owner-logo-help" class="owner-logo-help">You can continue without a logo and add one later from School Setup.</small>
             </div>
           </section>
           <section class="owner-onboarding-section" aria-labelledby="owner-admin-heading">

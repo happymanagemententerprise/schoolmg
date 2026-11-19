@@ -2196,6 +2196,24 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .owner-prepaid-grid { max-width: 600px; }
 .owner-onboarding-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
 
+/* School logo selection during platform onboarding */
+.owner-logo-picker { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px 20px; }
+.owner-logo-controls { display: flex; align-items: center; gap: 14px; }
+.owner-logo-select { position: relative; display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 14px 16px; border: 1px dashed #aab8b0; border-radius: 12px; background: #fbfcfb; cursor: pointer; }
+.owner-logo-select:hover { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 4%, white); }
+.owner-logo-select:focus-within { outline: 2px solid color-mix(in srgb, var(--teal) 30%, transparent); outline-offset: 2px; }
+.owner-logo-select-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: color-mix(in srgb, var(--teal) 10%, white); color: var(--teal); font-size: 22px; font-weight: 700; }
+.owner-logo-select > span:last-of-type { display: grid; gap: 4px; }
+.owner-logo-select strong { color: var(--ink); font-size: 13px; }
+.owner-logo-select small, .owner-logo-help { color: var(--muted); font-size: 11px; font-weight: 500; }
+.owner-logo-select input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
+.owner-logo-preview { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 11px; }
+.owner-logo-preview img { width: 64px; height: 64px; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: #fff; object-fit: contain; }
+.owner-logo-remove { white-space: nowrap; }
+.owner-logo-help { grid-column: 1 / -1; }
+.owner-logo-result { font-size: 12px; }
+@media (max-width: 640px) { .owner-logo-picker, .owner-logo-controls { grid-template-columns: 1fr; flex-wrap: wrap; align-items: stretch; } .owner-logo-select { min-width: 0; } }
+
 /* ── School colour picker ─── */
 .owner-color-picker { display: flex; flex-direction: column; gap: 14px; }
 .owner-color-swatches { display: flex; flex-wrap: wrap; gap: 10px; }

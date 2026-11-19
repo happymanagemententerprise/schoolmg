@@ -926,6 +926,51 @@ app.post('/api/platform/invite-admin', asyncRoute(async (req, res) => {
   res.json({ ok: true, status: 'invited', message: `Invitation sent to ${email}.` });
 }));
 
+// ── Platform: upload a school's onboarding logo ─────────────
+// SaaS owners upload the logo after the onboarding RPC creates the school.
+app.post('/api/platform/schools/:schoolId/logo', asyncRoute(async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return res.status(401).json({ error: 'Sign in required.' });
+
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
+  const { data: membership, error: membershipError } = await rawFrom('platform_memberships')
+    .select('platform_role, is_active')
+    .eq('auth_user_id', authData.user.id)
+    .eq('platform_role', 'saas_owner')
+    .eq('is_active', true)
+    .maybeSingle();
+  if (membershipError) throw membershipError;
+  if (!membership) return res.status(403).json({ error: 'SaaS-owner access required.' });
+
+  const schoolId = String(req.params.schoolId || '');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schoolId)) {
+    return res.status(400).json({ error: 'Invalid school ID.' });
+  }
+  const { data: school, error: schoolError } = await rawFrom('schools').select('id').eq('id', schoolId).maybeSingle();
+  if (schoolError) throw schoolError;
+  if (!school) return res.status(404).json({ error: 'School not found.' });
+
+  const form = await req.formData();
+  const logoFile = form.get('logo');
+  if (!logoFile || typeof logoFile.arrayBuffer !== 'function') return res.status(400).json({ error: 'Logo file is required.' });
+  if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
+  if (logoFile.size <= 0 || logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Logo must be between 1 byte and 15 MB.' });
+
+  const logoPath = `schools/${schoolId}/logo.png`;
+  const { error: uploadError } = await db.storage.from('tenant-assets').upload(
+    logoPath, Buffer.from(await logoFile.arrayBuffer()), { upsert: true, contentType: 'image/png' }
+  );
+  if (uploadError) throw uploadError;
+  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(logoPath);
+  const logoUrl = urlData?.publicUrl;
+  if (!logoUrl) throw new Error('Could not generate logo URL.');
+  const { error: updateError } = await rawFrom('schools').update({ logo_url: logoUrl }).eq('id', schoolId);
+  if (updateError) throw updateError;
+
+  res.json({ ok: true, logo_url: logoUrl });
+}));
+
 app.use((err, _req, res, _next) => {
   console.error('[school-api]', err?.message || err);
   res.status(500).json({ error: 'The request could not be completed.' });

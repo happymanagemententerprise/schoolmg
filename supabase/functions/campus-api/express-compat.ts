@@ -19,6 +19,13 @@ export function createApp() {
 
 export function jsonBody(_options: { limit?: string } = {}): Handler {
   return async (req, _res, next) => {
+    // Leave multipart bodies untouched so route handlers can read them with
+    // Request.formData() (for example, school-logo uploads).
+    const contentType = req.raw.headers.get('content-type') || '';
+    if (/^multipart\/form-data\b/i.test(contentType)) {
+      req.body = {};
+      return next();
+    }
     const text = await req.raw.text();
     if (text.length > 65_536) return req.res.status(413).json({ error: 'Request body is too large.' });
     if (!text) req.body = {};
@@ -68,6 +75,7 @@ async function dispatch(request: Request, middleware: Handler[], routes: { metho
     raw: request, method: request.method, url: request.url, path: url.pathname,
     headers: Object.fromEntries(request.headers.entries()), params, query: Object.fromEntries(url.searchParams.entries()),
     ip: request.headers.get('cf-connecting-ip') || request.headers.get('x-real-ip') || 'unknown',
+    formData: () => request.formData(),
     body: {}, res,
   };
   const errorHandlers = middleware.filter(handler => handler.length === 4) as any[];

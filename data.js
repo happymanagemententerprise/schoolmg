@@ -1638,6 +1638,22 @@ const Data = {
     if (!result?.school_id) throw new Error('School creation returned no school record.');
     return result;
   },
+  async uploadPlatformSchoolLogo(schoolId, file) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    if (!base) throw new Error('VITE_CAMPUS_API_URL is not configured.');
+    const token = await this.getAccessToken();
+    const form = new FormData();
+    form.append('logo', file);
+    const res = await fetch(`${base}/api/platform/schools/${encodeURIComponent(schoolId)}/logo`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: form
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Could not upload the school logo.');
+    return json;
+  },
   async inviteSchoolAdmin({ email, name, redirectTo = '' }) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
     const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
