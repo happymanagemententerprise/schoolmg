@@ -32,7 +32,10 @@ function renderSchoolDirectory() {
     <td>${school.planName ? esc(school.planName) : '<span class="muted-cell">Not subscribed</span>'}</td>
     <td>${money(school.price)}</td>
     <td>${school.subscriptionStatus ? esc(school.subscriptionStatus.replace('_', ' ')) : '—'}</td>
-    <td><button type="button" class="btn-sm-save" data-manage-school="${esc(school.id)}">Manage</button></td>
+    <td><div class="owner-school-actions">
+      <button type="button" class="btn-sm-save" data-edit-tier="${esc(school.id)}">Edit tier</button>
+      <button type="button" class="btn-sm-save" data-manage-school="${esc(school.id)}">Manage</button>
+    </div></td>
   </tr>`).join('');
 }
 
@@ -42,24 +45,55 @@ function wireSchoolEditor() {
   if (table.dataset.editorWired) return;
   table.dataset.editorWired = 'true';
   table.addEventListener('click', async event => {
-    const button = event.target.closest('[data-manage-school]');
-    if (!button) return;
-    const school = Data.platformSchools().find(row => row.id === button.dataset.manageSchool);
-    if (!school) return;
-    $('owner-schools-table').closest('.owner-schools-panel').hidden = true;
-    editor.hidden = false;
-    editor.innerHTML = '<div class="owner-editor-loading" role="status">Loading school settings…</div>';
-    try {
-      const [details, plans] = await Promise.all([
-        Data.platformSchoolDetails(school.id), Data.platformPlans()
-      ]);
-      if (!details) throw new Error('School details were not returned.');
-      renderSchoolEditor(editor, school.id, details, plans);
-    } catch (error) {
-      editor.innerHTML = `<p class="form-feedback error">${esc(error.message || 'Could not load school settings.')}</p><button type="button" class="btn-sm-save" data-school-editor-back>Back to schools</button>`;
-      editor.querySelector('[data-school-editor-back]')?.addEventListener('click', closeSchoolEditor);
+    const tierButton = event.target.closest('[data-edit-tier]');
+    if (tierButton) {
+      await openTierEditor(tierButton.dataset.editTier);
+      return;
     }
+    const manageButton = event.target.closest('[data-manage-school]');
+    if (manageButton) await openSchoolEditor(manageButton.dataset.manageSchool);
   });
+}
+
+async function openSchoolEditor(schoolId) {
+  const school = Data.platformSchools().find(row => row.id === schoolId);
+  if (!school) return;
+  const editor = $('owner-school-editor');
+  $('owner-schools-table').closest('.owner-schools-panel').hidden = true;
+  editor.hidden = false;
+  editor.innerHTML = '<div class="owner-editor-loading" role="status">Loading school settings…</div>';
+  try {
+    const [details, plans] = await Promise.all([
+      Data.platformSchoolDetails(school.id), Data.platformPlans()
+    ]);
+    if (!details) throw new Error('School details were not returned.');
+    renderSchoolEditor(editor, school.id, details, plans);
+  } catch (error) {
+    showEditorError(editor, error);
+  }
+}
+
+async function openTierEditor(schoolId) {
+  const school = Data.platformSchools().find(row => row.id === schoolId);
+  if (!school) return;
+  const editor = $('owner-school-editor');
+  $('owner-schools-table').closest('.owner-schools-panel').hidden = true;
+  editor.hidden = false;
+  editor.innerHTML = '<div class="owner-editor-loading" role="status">Loading subscription tiers…</div>';
+  try {
+    const [details, plans] = await Promise.all([
+      Data.platformSchoolDetails(school.id), Data.platformPlans()
+    ]);
+    if (!details) throw new Error('School details were not returned.');
+    renderTierEditor(editor, school.id, details, plans);
+  } catch (error) {
+    showEditorError(editor, error);
+  }
+}
+
+function showEditorError(host, error) {
+  host.innerHTML = `<p class="form-feedback error">${esc(error.message || 'Could not load school settings.')}</p><button type="button" class="btn-sm-save" data-school-editor-back>Back to schools</button>`;
+  host.querySelector('[data-school-editor-back]')?.addEventListener('click', closeSchoolEditor);
 }
 
 function closeSchoolEditor() {
@@ -67,15 +101,19 @@ function closeSchoolEditor() {
   $('owner-schools-table').closest('.owner-schools-panel').hidden = false;
 }
 
-function renderSchoolEditor(host, schoolId, school, plans) {
-  const selectedGroups = (school.groups || []).map(group => group.name);
-  const currentCode = school.plan_code || plans[0]?.code || '';
-  const planCards = plans.map(plan => `<label class="owner-tier-card">
+function tierCards(plans, currentCode) {
+  return plans.map(plan => `<label class="owner-tier-card">
     <input type="radio" name="planCode" value="${esc(plan.code)}" ${currentCode === plan.code ? 'checked' : ''} required>
     <span class="owner-tier-radio" aria-hidden="true"></span>
     <span class="owner-tier-copy"><strong>${esc(plan.name)}</strong><small>Change applies when you save</small></span>
     <span class="owner-tier-price">${money(plan.price_per_student_per_term, plan.currency)}<small>per student / term</small></span>
   </label>`).join('');
+}
+
+function renderSchoolEditor(host, schoolId, school, plans) {
+  const selectedGroups = (school.groups || []).map(group => group.name);
+  const currentCode = school.plan_code || plans[0]?.code || '';
+  const planCards = tierCards(plans, currentCode);
   const knownGroups = (school.all_groups || []).map(group => group.name);
   host.innerHTML = `<div class="owner-editor-heading">
       <div><button type="button" class="text-button" data-school-editor-back>← All schools</button>
@@ -167,6 +205,75 @@ function renderSchoolEditor(host, schoolId, school, plans) {
     } finally {
       submit.disabled = false;
       submit.textContent = 'Save school changes';
+    }
+  });
+}
+
+function renderTierEditor(host, schoolId, details, plans) {
+  const currentCode = details.plan_code || '';
+  const currentPlan = plans.find(plan => plan.code === currentCode);
+  const currentLabel = currentPlan?.name || details.plan_name || details.plan_code || 'No active plan';
+  const planCards = tierCards(plans, currentCode);
+  host.innerHTML = `<div class="owner-editor-heading">
+      <div><button type="button" class="text-button" data-school-editor-back>← All schools</button>
+        <p class="eyebrow">Subscription tier</p><h2>${esc(details.name)}</h2>
+        <p class="subcopy">Change this school’s plan. The new price applies immediately.</p></div>
+      <span class="owner-school-status-badge">${esc(details.subscription_status || 'no subscription')}</span>
+    </div>
+    <form id="owner-tier-edit-form" class="owner-school-edit-form">
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>Current subscription</h3><p>The tier currently attached to this school.</p></div></div>
+        <p class="owner-admin-note"><strong>${esc(currentLabel)}</strong> · ${money(details.price_per_student_per_term, currentPlan?.currency)} per student / term · ${esc(details.subscription_status || 'no subscription')}</p>
+      </section>
+      <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>Choose a new tier</h3><p>Select an available plan, then save to update this school.</p></div></div>
+        <fieldset class="owner-tier-fieldset"><legend class="sr-only">Subscription tier</legend><div class="owner-tier-options">${planCards || '<span class="muted-cell">No available plans found.</span>'}</div></fieldset>
+      </section>
+      <div id="owner-tier-edit-feedback" class="form-feedback" role="status" aria-live="polite" hidden></div>
+      <div class="owner-school-edit-actions"><button type="button" class="btn-sm-save" data-school-editor-back>Cancel</button><button type="submit" class="btn-primary" ${plans.length ? '' : 'disabled'}>Save tier</button></div>
+    </form>`;
+
+  host.querySelectorAll('[data-school-editor-back]').forEach(button => button.addEventListener('click', closeSchoolEditor));
+  const form = host.querySelector('#owner-tier-edit-form');
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const feedback = $('owner-tier-edit-feedback');
+    feedback.hidden = true;
+    const selectedCode = form.querySelector('input[name="planCode"]:checked')?.value;
+    if (!selectedCode) {
+      showFormMessage(feedback, 'Choose a subscription tier.', 'error');
+      return;
+    }
+    const selectedPlan = plans.find(plan => plan.code === selectedCode);
+    if (selectedCode === currentCode) {
+      closeSchoolEditor();
+      return;
+    }
+    if (!window.confirm(`Change ${details.name} to ${selectedPlan?.name || selectedCode}? The new price applies immediately.`)) return;
+
+    const submit = form.querySelector('[type="submit"]');
+    submit.disabled = true;
+    submit.textContent = 'Saving tier…';
+    const groupNames = (details.groups || []).map(group => group.name).filter(Boolean);
+    try {
+      await Data.updatePlatformSchool({
+        schoolId,
+        name: details.name,
+        status: details.status,
+        primaryColor: details.primary_color || '#254c46',
+        planCode: selectedCode,
+        // Billing fields are hidden in the owner UI; normalise legacy terms so
+        // saving a tier cannot fail the RPC's 1–3 billing check.
+        prepaidTerms: [1, 2, 3].includes(Number(details.prepaid_terms)) ? Number(details.prepaid_terms) : 1,
+        discountPercent: Math.min(100, Math.max(0, Number(details.discount_percent) || 0)),
+        groupNames
+      });
+      await Data.refreshPlatformSchools();
+      renderSchoolDirectory();
+      closeSchoolEditor();
+    } catch (error) {
+      showFormMessage(feedback, error.message || 'Could not change this school’s tier.', 'error');
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Save tier';
     }
   });
 }
