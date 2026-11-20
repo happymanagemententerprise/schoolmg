@@ -103,7 +103,6 @@ function renderSchoolEditor(host, schoolId, school, plans) {
       </section>
       <section class="owner-onboarding-section"><div class="owner-section-heading"><div><h3>Subscription tier</h3><p>Choose an available tier. The updated tier and price apply immediately on save.</p></div></div>
         <fieldset class="owner-tier-fieldset"><legend class="sr-only">Subscription tier</legend><div class="owner-tier-options">${planCards || '<span class="muted-cell">No available plans found.</span>'}</div></fieldset>
-        <div class="owner-form-grid owner-prepaid-grid owner-edit-billing-grid"><label class="form-group"><span>Prepaid terms</span><select name="prepaidTerms"><option value="1" ${Number(school.prepaid_terms) === 1 ? 'selected' : ''}>1 term</option><option value="2" ${Number(school.prepaid_terms) === 2 ? 'selected' : ''}>2 terms</option><option value="3" ${Number(school.prepaid_terms) === 3 ? 'selected' : ''}>3 terms</option></select></label><label class="form-group"><span>Discount (%)</span><input name="discountPercent" type="number" min="0" max="100" step="1" value="${Number(school.discount_percent) || 0}" required></label></div>
       </section>
       <div id="owner-school-edit-feedback" class="form-feedback" role="status" aria-live="polite" hidden></div>
       <div class="owner-school-edit-actions"><button type="button" class="btn-sm-save" data-school-editor-back>Cancel</button><button type="submit" class="btn-primary">Save school changes</button></div>
@@ -145,8 +144,14 @@ function renderSchoolEditor(host, schoolId, school, plans) {
       await Data.updatePlatformSchool({
         schoolId, name: form.elements.schoolName.value.trim(),
         status: form.elements.schoolStatus.value, primaryColor: colorInput.value,
-        planCode: newPlan, prepaidTerms: Number(form.elements.prepaidTerms.value),
-        discountPercent: Number(form.elements.discountPercent.value), groupNames
+        // Billing fields are hidden in the owner UI; keep the school's stored
+        // values unchanged where valid. Legacy values outside the RPC's
+        // 1–3 range are normalised so saving cannot fail on the billing check.
+        planCode: newPlan,
+        prepaidTerms: [1, 2, 3].includes(Number(school.prepaid_terms))
+          ? Number(school.prepaid_terms) : 1,
+        discountPercent: Math.min(100, Math.max(0, Number(school.discount_percent) || 0)),
+        groupNames
       });
       settingsSaved = true;
       if (logoInput.files?.[0]) {
@@ -311,8 +316,6 @@ function wireOnboarding() {
       adminName: String(fields.get('adminName') || '').trim(),
       adminEmail: String(fields.get('adminEmail') || '').trim().toLowerCase(),
       planCode: String(fields.get('planCode') || ''),
-      prepaidTerms: Number(fields.get('prepaidTerms')),
-      discountPercent: Number(fields.get('discountPercent')),
       primaryColor: selectedSwatchColor()
     };
     const logoFile = logoInput?.files?.[0] || null;

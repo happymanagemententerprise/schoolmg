@@ -1655,16 +1655,24 @@ const Data = {
   },
   async onboardPlatformSchool(input) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
-    const { data, error } = await _supabaseRpc('platform_onboard_school', {
+    const payload = {
       p_organization_name: input.organizationName,
       p_school_name: input.schoolName,
       p_admin_name: input.adminName,
       p_admin_email: input.adminEmail,
       p_plan_code: input.planCode,
-      p_prepaid_terms: input.prepaidTerms,
-      p_discount_percent: input.discountPercent,
       p_primary_color: input.primaryColor || null
-    });
+    };
+    // The owner UI no longer exposes billing terms; omit them so the database
+    // defaults (1 term, 0% discount) are used. Explicit values are still sent
+    // when provided by other callers.
+    if (input.prepaidTerms !== undefined && input.prepaidTerms !== null && input.prepaidTerms !== '') {
+      payload.p_prepaid_terms = input.prepaidTerms;
+    }
+    if (input.discountPercent !== undefined && input.discountPercent !== null && input.discountPercent !== '') {
+      payload.p_discount_percent = input.discountPercent;
+    }
+    const { data, error } = await _supabaseRpc('platform_onboard_school', payload);
     if (error) throw new Error(error.message || 'Could not create the school.');
     const result = Array.isArray(data) ? data[0] : data;
     if (!result?.school_id) throw new Error('School creation returned no school record.');
