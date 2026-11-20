@@ -544,6 +544,7 @@ test('Admin Add Person modal controls and student creation', async ({ page }) =>
   await page.locator('#add-user-btn').click();
   await page.selectOption('#nu-role', 'Student');
   await expect(page.locator('#nu-class-group')).toBeVisible();
+  await expect(page.locator('#nu-class option')).toHaveCount(await page.evaluate(() => window.Data.classes().length + 1));
   await expect(page.locator('#nu-gender-group')).toBeVisible();
   await expect(page.locator('#nu-admission-group')).toBeVisible();
   await expect(page.locator('#nu-mentor-group')).toBeVisible();

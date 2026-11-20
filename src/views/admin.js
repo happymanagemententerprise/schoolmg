@@ -331,6 +331,31 @@ export function renderUploadToggles() {
 }
 
 // ── Admin · People ────────────────────────────────────────────
+function refreshStudentClassSelect() {
+  const select = $('nu-class');
+  if (!select) return;
+  const classes = Data.classes();
+  const previous = select.value;
+  select.innerHTML = '<option value="">— Select class —</option>' +
+    (classes.length
+      ? classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')
+      : '<option value="" disabled>No classes yet — add a class first</option>');
+  select.disabled = classes.length === 0;
+  if (classes.some(c => String(c.id) === String(previous))) select.value = previous;
+
+  let hint = $('nu-class-empty-hint');
+  if (!hint) {
+    hint = document.createElement('p');
+    hint.id = 'nu-class-empty-hint';
+    hint.className = 'form-feedback mt8';
+    select.parentElement?.appendChild(hint);
+  }
+  if (hint) {
+    hint.hidden = classes.length > 0;
+    hint.textContent = 'No classes are available for this school yet. Add a class first, then reopen this form.';
+  }
+}
+
 export function renderAdminPeople() {
   // window.renderPeopleTab is assigned at module load so the Alpine @click guard
   // works even before this function has been called the first time.
@@ -344,7 +369,7 @@ export function renderAdminPeople() {
   const addBtn = $('add-user-btn');
   if (addBtn) addBtn.hidden = !canManageUsers(getCurrentUser());
 
-  $('add-user-btn').onclick = () => {
+  $('add-user-btn').onclick = async () => {
     set_editingUserId(null);
     $('nu-modal-title').textContent = 'Add person';
     $('nu-feedback').textContent = '';
@@ -353,8 +378,14 @@ export function renderAdminPeople() {
     $('nu-password').value = ''; $('nu-admission').value = '';
     $('nu-role').value = 'Subject Teacher';
     $('nu-gender').value = 'M';
-    $('nu-class').innerHTML = '<option value="">— Select class —</option>' +
-      Data.classes().map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+
+    // The class list is loaded asynchronously with the rest of the school data.
+    // Retry once on open so a slow/failed first load cannot leave the Student
+    // class picker empty.
+    if (!Data.classes().length && window.loadFromSupabase) {
+      try { await window.loadFromSupabase(); } catch { /* keep the empty-state hint */ }
+    }
+    refreshStudentClassSelect();
     syncPersonForm();
     openModal('add-user-modal');
   };
@@ -464,6 +495,7 @@ export function syncPersonForm() {
   $('nu-gender-group').hidden   = !isStudentRole;
   $('nu-admission-group').hidden = !isStudentRole;
   $('nu-mentor-group').hidden   = !isStudentRole;
+  if (isStudentRole) refreshStudentClassSelect();
   $('nu-mentor-flag-row').hidden = !isTeacherRole;
   $('nu-custom-access-group').hidden = !isCustomStaff;
   if (isCustomStaff) {
