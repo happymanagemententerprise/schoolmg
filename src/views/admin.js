@@ -1589,7 +1589,7 @@ function bindLogoUpload() {
       formData.append('logo', file);
 
       const token = await Data.getAccessToken();
-      const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+      const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
       const res = await fetch(`${base}/api/school/upload-logo`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

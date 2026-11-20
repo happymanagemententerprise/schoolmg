@@ -1680,7 +1680,7 @@ const Data = {
   },
   async uploadPlatformSchoolLogo(schoolId, file) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
-    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     if (!base) throw new Error('VITE_CAMPUS_API_URL is not configured.');
     const token = await this.getAccessToken();
     const form = new FormData();
@@ -1696,7 +1696,7 @@ const Data = {
   },
   async inviteSchoolAdmin({ email, name, redirectTo = '' }) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
-    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     if (!base) throw new Error('VITE_CAMPUS_API_URL is not configured.');
     const token = await this.getAccessToken();
     const res = await fetch(`${base}/api/platform/invite-admin`, {
@@ -2073,7 +2073,7 @@ const Data = {
     }
     if (['Security Guard', 'Hostel Supervisor'].includes(user.role)) {
       const token = await this.getAccessToken();
-      const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+      const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
       const response = await fetch(`${base}/api/users/${encodeURIComponent(userId)}/password`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: newPassword })
@@ -2085,7 +2085,7 @@ const Data = {
       return { ok: true };
     }
     const token = await this.getAccessToken();
-    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     const response = await fetch(`${base}/api/users/${encodeURIComponent(userId)}/password`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: newPassword })
@@ -2099,7 +2099,7 @@ const Data = {
 
   async addUser(u) {
     const token = await this.getAccessToken();
-    const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     const payload = {
       name: u.name, email: u.email,
       role: _unmapRole(u.role), staff_role: ['Class Teacher','Subject Teacher','HOD'].includes(u.role) ? u.role : null,

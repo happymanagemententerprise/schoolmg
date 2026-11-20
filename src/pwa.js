@@ -1,7 +1,7 @@
 import { Data } from './data/index.js';
 import { toast } from './utils.js';
 
-const apiBase = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+const apiBase = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
 let installPrompt = null;
 
 export function initPWA() {

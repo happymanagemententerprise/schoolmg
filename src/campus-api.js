@@ -1,6 +1,6 @@
 import { Data } from './data/index.js';
 
-const base = String(import.meta.env.VITE_CAMPUS_API_URL || '').replace(/\/$/, '');
+const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
 export async function campusApi(path, options = {}) {
   const token = await Data.getAccessToken();
   if (!token) throw new Error('Sign in again to continue.');
