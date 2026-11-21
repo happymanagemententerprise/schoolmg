@@ -75,8 +75,19 @@ function createSchoolDb(schoolId: string) {
 const scryptAsync = promisify(scrypt);
 const campusEventClients = new Set();
 const pickupPinAttempts = new Map();
-const vapidReady = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
-if (vapidReady) webpush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+let vapidReady = false;
+try {
+  const subject = process.env.VAPID_SUBJECT;
+  const publicKey = process.env.VAPID_PUBLIC_KEY;
+  const privateKey = process.env.VAPID_PRIVATE_KEY;
+  if (subject && publicKey && privateKey) {
+    webpush.setVapidDetails(subject, publicKey, privateKey);
+    vapidReady = true;
+  }
+} catch (error: any) {
+  // A bad push key must never take down the whole campus API (including SMS).
+  console.warn('[push] VAPID configuration is invalid; push is disabled:', error?.message || error);
+}
 
 const roleMap = { admin: 'admin', school_admin: 'admin', teacher: 'teacher', hod: 'teacher', security_guard: 'security_guard', hostel_staff: 'hostel_staff', custom_staff: 'custom_staff' };
 const membershipRoleMap = { admin: 'school_admin', school_admin: 'school_admin', teacher: 'teacher', student: 'student', parent: 'parent', custom_staff: 'teacher' };
