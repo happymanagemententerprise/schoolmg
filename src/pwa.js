@@ -45,17 +45,15 @@ async function subscribeToPush() {
     const token = await Data.getAccessToken();
     if (!token) throw new Error('Sign in with your school account again, then enable alerts.');
 
-    // VAPID public key — baked in at build time via VITE_VAPID_PUBLIC_KEY in
-    // .env.production. Falls back to fetching from the campus API if not set.
-    let publicKey = String(import.meta.env.VITE_VAPID_PUBLIC_KEY || '').trim();
-    if (!publicKey) {
-      if (!apiBase) throw new Error('Push is not configured. Set VITE_VAPID_PUBLIC_KEY in .env.production and rebuild.');
-      const keyResponse = await fetch(`${apiBase}/api/push/vapid-public-key`, { headers: { Authorization: `Bearer ${token}` } });
-      const keyResult = await keyResponse.json().catch(() => ({}));
-      if (!keyResponse.ok) throw new Error(keyResult.error || 'Could not load the push public key.');
-      publicKey = keyResult.publicKey;
-    }
-    if (!publicKey) throw new Error('VAPID public key is missing. Set VITE_VAPID_PUBLIC_KEY in .env.production and rebuild.');
+    // Always fetch the current VAPID public key from the campus API so browser
+    // subscriptions use the same key pair as the server, including after a key
+    // rotation. A build-time VITE_VAPID_PUBLIC_KEY would go stale on rotation.
+    if (!apiBase) throw new Error('Push is not configured for this site yet. Set VITE_CAMPUS_API_URL in the site build settings and redeploy.');
+    const keyResponse = await fetch(`${apiBase}/api/push/vapid-public-key`, { headers: { Authorization: `Bearer ${token}` } });
+    const keyResult = await keyResponse.json().catch(() => ({}));
+    if (!keyResponse.ok) throw new Error(keyResult.error || 'Could not load the push public key.');
+    const publicKey = String(keyResult.publicKey || '').trim();
+    if (!publicKey) throw new Error('The push public key is missing from the campus API.');
 
     const registration = await navigator.serviceWorker.ready;
     const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) });
