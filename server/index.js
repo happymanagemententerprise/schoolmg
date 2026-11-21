@@ -228,10 +228,21 @@ function gateEventForClient(event) {
     dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message };
 }
 
+function toE164(value) {
+  const cleaned = String(value || '').replace(/[\s\-()]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  if (/^234\d{10}$/.test(cleaned)) return `+${cleaned}`;
+  if (/^0\d{10}$/.test(cleaned)) return `+234${cleaned.slice(1)}`;
+  if (/^\d{10}$/.test(cleaned)) return `+234${cleaned}`;
+  return cleaned;
+}
+
 async function sendSms(to, message) {
   const sid = process.env.TWILIO_ACCOUNT_SID, secret = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
-  if (!sid || !secret || !from || !to) return { status: 'not_configured' };
-  const form = new URLSearchParams({ To: to, From: from, Body: message });
+  const phone = toE164(to);
+  if (!sid || !secret || !from || !phone) return { status: 'not_configured' };
+  const form = new URLSearchParams({ To: phone, From: from, Body: message });
   try {
     const response = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
       method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${sid}:${secret}`).toString('base64')}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form

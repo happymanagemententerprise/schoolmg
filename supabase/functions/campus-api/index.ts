@@ -320,14 +320,26 @@ function gateEventForClient(event) {
     dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message };
 }
 
+function toE164(value: string): string {
+  const cleaned = String(value || '').replace(/[\s\-()]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('+')) return cleaned;
+  if (/^234\d{10}$/.test(cleaned)) return `+${cleaned}`;
+  // Nigerian local numbers are stored as 080xxxxxxxx (11 digits).
+  if (/^0\d{10}$/.test(cleaned)) return `+234${cleaned.slice(1)}`;
+  if (/^\d{10}$/.test(cleaned)) return `+234${cleaned}`;
+  return cleaned; // let Robase validate anything else
+}
+
 async function sendSms(to: string, message: string): Promise<{ status: string; error?: string }> {
   const apiKey = process.env.ROBASE_API_KEY;
-  if (!apiKey || !to) return { status: 'not_configured' };
+  const phone = toE164(to);
+  if (!apiKey || !phone) return { status: 'not_configured' };
   try {
     const response = await fetch('https://api.robase.dev/v1/sms/send', {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone_number: to, message })
+      body: JSON.stringify({ phone_number: phone, message })
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
