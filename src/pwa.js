@@ -25,8 +25,31 @@ export async function showPWAActions() {
   const button = document.getElementById('push-enable-btn');
   if (!button || !('Notification' in window) || !('PushManager' in window) || !('serviceWorker' in navigator)) { if (button) button.hidden = true; return; }
   const registration = await navigator.serviceWorker.ready.catch(() => null);
-  const subscription = await registration?.pushManager.getSubscription().catch(() => null);
-  button.hidden = Notification.permission === 'granted' && !!subscription;
+  let subscription = await registration?.pushManager.getSubscription().catch(() => null);
+  let renewalFailed = false;
+
+  // A VAPID key rotation leaves existing browser subscriptions unusable.
+  // Renew them on sign-in so staff do not silently stop getting alerts.
+  if (subscription && Notification.permission === 'granted') {
+    try {
+      const token = await Data.getAccessToken();
+      if (token) {
+        const serverKey = await fetchServerPublicKey(token);
+        const currentKey = keyToBase64Url(subscription.toJSON()?.options?.applicationServerKey || subscription.options?.applicationServerKey);
+        if (currentKey && currentKey !== keyToBase64Url(serverKey)) {
+          await subscription.unsubscribe();
+          subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(serverKey) });
+          await saveSubscription(subscription, token);
+          toast('Attendance notifications were refreshed.');
+        }
+      }
+    } catch (err) {
+      renewalFailed = true;
+      console.warn('[PWA] Could not refresh push subscription:', err.message);
+    }
+  }
+
+  button.hidden = !renewalFailed && Notification.permission === 'granted' && !!subscription;
 }
 
 async function subscribeToPush() {
@@ -45,31 +68,14 @@ async function subscribeToPush() {
     const token = await Data.getAccessToken();
     if (!token) throw new Error('Sign in with your school account again, then enable alerts.');
 
-    // Always fetch the current VAPID public key from the campus API so browser
-    // subscriptions use the same key pair as the server, including after a key
-    // rotation. A build-time VITE_VAPID_PUBLIC_KEY would go stale on rotation.
-    if (!apiBase) throw new Error('Push is not configured for this site yet. Set VITE_CAMPUS_API_URL in the site build settings and redeploy.');
-    const keyResponse = await fetch(`${apiBase}/api/push/vapid-public-key`, { headers: { Authorization: `Bearer ${token}` } });
-    const keyResult = await keyResponse.json().catch(() => ({}));
-    if (!keyResponse.ok) throw new Error(keyResult.error || 'Could not load the push public key.');
-    const publicKey = String(keyResult.publicKey || '').trim();
-    if (!publicKey) throw new Error('The push public key is missing from the campus API.');
-
+    // Always read the current public key from the API so the browser
+    // subscription matches the server key pair, including after a rotation.
+    const publicKey = await fetchServerPublicKey(token);
     const registration = await navigator.serviceWorker.ready;
+    const existing = await registration.pushManager.getSubscription().catch(() => null);
+    if (existing) await existing.unsubscribe();
     const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) });
-
-    // Save the subscription — try the Supabase push_subscriptions table directly,
-    // fall back to the campus API /api/push/subscribe if the direct write fails.
-    const school = Data.activeSchool();
-    const saved = school
-      ? await Data.savePushSubscription(subscription.toJSON())
-      : null;
-    if (!saved && apiBase) {
-      const response = await fetch(`${apiBase}/api/push/subscribe`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription })
-      });
-      if (!response.ok) { const result = await response.json().catch(() => ({})); throw new Error(result.error || 'Could not save this device for alerts.'); }
-    }
+    await saveSubscription(subscription, token);
     button.hidden = true; toast('Attendance notifications enabled.');
   } catch (err) { toast(err.message || 'Could not enable notifications.', 'error'); }
   finally {
@@ -77,6 +83,38 @@ async function subscribeToPush() {
     button.removeAttribute('aria-busy');
     if (!button.hidden) button.textContent = originalText;
   }
+}
+
+async function fetchServerPublicKey(token) {
+  const response = await fetch(`${apiBase}/api/push/vapid-public-key`, { headers: { Authorization: `Bearer ${token}` } });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Could not load the push public key.');
+  const key = String(result.publicKey || '').trim();
+  if (!key) throw new Error('The push public key is missing from the campus API.');
+  return key;
+}
+
+async function saveSubscription(subscription, token) {
+  const school = Data.activeSchool();
+  const saved = school ? await Data.savePushSubscription(subscription.toJSON()) : null;
+  if (saved) return;
+  if (!apiBase) throw new Error('Push alerts are not configured for this site yet.');
+  const response = await fetch(`${apiBase}/api/push/subscribe`, {
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription })
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error || 'Could not save this device for alerts.');
+  }
+}
+
+function keyToBase64Url(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const bytes = value instanceof Uint8Array ? value : new Uint8Array(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function decodeKey(value) {
