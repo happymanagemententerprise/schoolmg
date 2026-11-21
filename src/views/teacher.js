@@ -2,8 +2,9 @@
 //  Happy Man Academy — Teacher views
 // ============================================================
 
-import { Data, Academic, Progression } from '../data/index.js';
+import { Data, Academic, Progression, Timetable } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
+import { campusApi } from '../campus-api.js';
 import {
   $, $q, $all, esc, toast, formatDate,
   gradeLabel, toneClass, subjectChip, statusClass, currentTerm, passMark,
@@ -1104,6 +1105,106 @@ export function renderClassFeedback() {
     toast(`Feedback for ${Data.student(sid)?.name} submitted for approval.`);
     renderClassFeedback();
   }));
+}
+
+// ── Teaching timetable + period attendance ───────────────────
+export function renderTeacherTimetable() {
+  const currentUser = getCurrentUser();
+  const feedback = $('teacher-tt-feedback');
+  if (feedback) feedback.hidden = true;
+
+  const term = currentTerm();
+  const assignments = Data.teacherSubjects().filter(ts => String(ts.teacherId) === String(currentUser.id));
+  const taughtPairs = new Set(assignments.map(ts => `${ts.classId}:${ts.subjectId}`));
+  const taughtClasses = new Set(assignments.map(ts => String(ts.classId)));
+  const myClass = myClassRecord(currentUser);
+  if (myClass) taughtClasses.add(String(myClass.id));
+  const departmentSubjects = new Set(myDepartments(currentUser).flatMap(dept => dept.subjectIds.map(String)));
+
+  const isRelevant = (classId, subjectId, teacherId) =>
+    String(teacherId) === String(currentUser.id)
+    || taughtPairs.has(`${classId}:${subjectId}`)
+    || departmentSubjects.has(String(subjectId))
+    || taughtClasses.has(String(classId));
+
+  const slotById = new Map(Data.timeSlots().map(slot => [String(slot.id), slot]));
+  const periods = Data.timetables().filter(period =>
+    Number(period.term) === Number(term)
+    && isRelevant(period.classId, period.subjectId, period.teacherId)
+  ).map(period => ({
+    ...period,
+    slot: slotById.get(String(period.timeSlotId)),
+    cls: Data.cls(period.classId),
+    subject: Data.subject(period.subjectId),
+    teacher: Data.user(period.teacherId)
+  }));
+
+  // Saved rows are authoritative, but a generated draft is still useful
+  // for planning before the administrator publishes the timetable.
+  let usingDraft = false;
+  if (!periods.length) {
+    usingDraft = true;
+    Timetable.generateAll().schedules.forEach(schedule => {
+      schedule.days.forEach(day => {
+        day.periods.forEach(period => {
+          if (period.free || !period.subjectId) return;
+          if (!isRelevant(schedule.classId, period.subjectId, period.teacherId)) return;
+          periods.push({
+            id: `${schedule.classId}:${day.day}:${period.start}`,
+            cls: Data.cls(schedule.classId),
+            subject: Data.subject(period.subjectId),
+            teacher: Data.user(period.teacherId),
+            slot: { day: day.day, start: period.start, end: period.end }
+          });
+        });
+      });
+    });
+  }
+
+  const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
+  const dayLabel = value => {
+    const dayNumber = Number(value);
+    return Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 5
+      ? dayNames[dayNumber - 1]
+      : String(value || '—');
+  };
+  periods.sort((a, b) => {
+    const dayDiff = dayNames.indexOf(dayLabel(a.slot?.day)) - dayNames.indexOf(dayLabel(b.slot?.day));
+    return dayDiff || String(a.slot?.start || '').localeCompare(String(b.slot?.start || ''));
+  });
+
+  const grid = $('teacher-tt-grid');
+  if (grid) {
+    grid.innerHTML = periods.length ? `${usingDraft ? '<p class="muted-cell mt8">Showing a generated planning timetable. Published periods are used for attendance marking.</p>' : ''}<div class="table-wrap"><table><thead><tr><th>Day</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th></tr></thead><tbody>${periods.map(p => `<tr>
+      <td>${esc(dayLabel(p.slot?.day))}</td>
+      <td class="muted-cell">${esc(p.slot?.start || '')}${p.slot?.end ? `–${esc(p.slot.end)}` : ''}</td>
+      <td>${esc(p.cls?.name || 'Class')}</td>
+      <td>${esc(p.subject?.name || 'Subject')}</td>
+      <td class="muted-cell">${esc(p.teacher?.name || 'Unassigned')}</td>
+    </tr>`).join('')}</tbody></table></div>` : '<p class="muted-cell">No periods are assigned to you this term. Ask your administrator to update the timetable or your subject allocations.</p>';
+  }
+
+  const root = $('teacher-tt-attendance');
+  if (!root) return;
+  if (Data.isDemoMode()) {
+    root.innerHTML = '<p class="muted-cell">Period attendance marking is available when you sign in to your school account. The weekly timetable above is available in demo mode.</p>';
+    return;
+  }
+  root.innerHTML = '<p class="muted-cell">Loading today’s periods…</p>';
+  campusApi('/api/teacher/periods').then(today => {
+    root.innerHTML = today.length ? today.map(p => `<div class="mt16"><div class="panel-heading"><h3>${esc(p.subjects?.name || 'Subject')} · ${esc(p.classes?.class_name || 'Class')}</h3><span class="read-only-badge">${esc(p.slot?.start_time || '')}–${esc(p.slot?.end_time || '')}</span></div><div class="table-wrap mt8"><table><thead><tr><th>Student</th><th>Status</th><th>Mark</th></tr></thead><tbody>${p.students.map(s => `<tr><td>${esc(s.name || 'Student')} · ${esc(s.admission_no)}</td><td>${esc(s.status || 'Unmarked')}</td><td>${['present','absent','late','excused'].map(status => `<button type="button" class="btn-sm-save" data-period-mark="${status}" data-period="${esc(p.id)}" data-student="${esc(s.id)}">${status[0].toUpperCase()}${status.slice(1)}</button>`).join(' ')}</td></tr>`).join('')}</tbody></table></div></div>`).join('') : '<p class="muted-cell">No periods are assigned to you today.</p>';
+    root.querySelectorAll('[data-period-mark]').forEach(button => button.addEventListener('click', async () => {
+      try {
+        await campusApi('/api/period-attendance', { method: 'POST', body: JSON.stringify({ timetableId: button.dataset.period, studentId: button.dataset.student, status: button.dataset.periodMark }) });
+        toast('Period attendance saved.');
+        renderTeacherTimetable();
+      } catch (err) {
+        if (feedback) showFormMessage(feedback, err.message || 'Could not save attendance.', 'error');
+      }
+    }));
+  }).catch(err => {
+    root.innerHTML = `<p class="form-feedback error">${esc(err.message || 'Could not load today’s periods.')}</p>`;
+  });
 }
 
 // ── HOD dashboard ─────────────────────────────────────────────

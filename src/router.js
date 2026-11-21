@@ -19,7 +19,7 @@ import {
   renderSubjectDashboard, renderSubjectScores,
   renderClassOverview, renderClassReport, renderClassAttendance,
   renderClassFeedback, renderHODDashboard,
-  renderTeacherLessons, renderTeacherQuizzes, renderTeacherDiscussions
+  renderTeacherTimetable, renderTeacherLessons, renderTeacherQuizzes, renderTeacherDiscussions
 } from './views/teacher.js';
 
 import {
@@ -127,6 +127,7 @@ export function renderView(pageId) {
     'view-class-attendance':  renderClassAttendance,
     'view-class-feedback':    renderClassFeedback,
     'view-hod-dashboard':     renderHODDashboard,
+    'view-teacher-timetable':  renderTeacherTimetable,
     'view-teacher-lessons':     renderTeacherLessons,
     'view-teacher-quizzes':     renderTeacherQuizzes,
     'view-teacher-discussions': renderTeacherDiscussions,

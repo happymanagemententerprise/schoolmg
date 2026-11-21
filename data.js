@@ -3641,6 +3641,7 @@ const Academic = {
     const student = Data.student(studentId);
     const subs    = student ? this.classSubjects(student.classId) : Data.subjects();
     const sc      = Data.studentScores(studentId);
+    const level   = student ? Data.cls(student.classId)?.level : null;
 
     // Build per-subject session overall (avg across all terms with data, up to the given term)
     const termsToCheck = [1, 2, 3].filter(t => t <= term);

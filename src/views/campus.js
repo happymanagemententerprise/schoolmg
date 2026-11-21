@@ -2,7 +2,7 @@ import { Data } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
 import { $, $q, esc, toast } from '../utils.js';
 import { campusApi, watchCampusEvents } from '../campus-api.js';
-import { isAdmin } from '../auth.js';
+import { isAdmin, isTeacher } from '../auth.js';
 
 const userRole = () => getCurrentUser()?.role;
 const isGuard = () => userRole() === 'Security Guard';
@@ -88,55 +88,34 @@ function renderLocalCampusDemo() {
 
 function renderLocalGateRoster(roster) {
   activeGateRoster = roster;
-  wireGateStudentPicker();
   drawGateRoster(roster.map(student => ({ ...student, last_gate_event: demoGateEvents.get(String(student.id)) || null })));
   wireGateForm(async payload => {
-    const student = activeGateRoster.find(row => String(row.id) === String(payload.studentId));
-    if (!student) throw new Error('Choose a day student from the list.');
-    const guardian = (student.guardians || []).find(parent => String(parent.id) === String(payload.parentId));
-    if (!guardian) throw new Error('Choose a parent linked to this student.');
-    const demoPin = localStorage.getItem('hma_demo_pickup_pin') || '123456';
-    if (payload.dropoffByType === 'non_parent' && payload.pickupPin !== demoPin) throw new Error('The local demo pickup PIN is incorrect. A parent can set it in the parent dashboard (default: 123456).');
+    const student = activeGateRoster.find(row =>
+      String(row.admission_no).trim().toLowerCase() === payload.admissionNumber.toLowerCase());
+    if (!student) throw new Error('No student found with that admission number.');
+    const storedName = String(student.users?.name || '').toLowerCase();
+    const enteredName = payload.studentName.toLowerCase();
+    if (storedName && !storedName.includes(enteredName) && !enteredName.includes(storedName)) {
+      throw new Error('The student name does not match that admission number.');
+    }
     const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const who = payload.dropoffByType === 'parent' ? guardian.name : `${payload.caregiverName} on behalf of ${guardian.name}`;
-    const message = `${student.users?.name || 'Student'} ${payload.eventType === 'arrival' ? 'dropped off' : 'picked up'} by ${who} in ${payload.vehicleColor} ${payload.vehicleModel} with number plate ${payload.vehiclePlate} at ${time}.`;
-    const event = { type: payload.eventType, time, vehicle_color: payload.vehicleColor, vehicle_model: payload.vehicleModel, vehicle_plate: payload.vehiclePlate, dropoff_by_name: payload.dropoffByType === 'parent' ? guardian.name : payload.caregiverName, notification_message: message, parent_sms_status: 'demo' };
+    const message = `${student.users?.name || payload.studentName} checked in at ${time}.`;
+    const event = { event_type: 'arrival', time, notification_message: message, parent_sms_status: 'demo' };
     demoGateEvents.set(String(student.id), event);
     drawGateRoster(activeGateRoster.map(row => ({ ...row, last_gate_event: demoGateEvents.get(String(row.id)) || null })));
-    toast('Local demo event recorded. No SMS was sent.');
+    toast('Local demo check-in recorded. No SMS was sent.');
   });
 }
 
 function drawGateRoster(roster) {
   const root = $('gate-roster');
   if (!root) return;
-  root.innerHTML = roster.length ? `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Last gate event</th></tr></thead><tbody>${roster.map(student => {
+  root.innerHTML = roster.length ? `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Last check-in</th></tr></thead><tbody>${roster.map(student => {
     const event = student.last_gate_event;
-    const details = event ? `${event.event_type === 'arrival' || event.type === 'arrival' ? 'Dropped off' : 'Picked up'} · ${event.dropoff_person_name || event.dropoff_by_name || '—'} · ${[event.vehicle_color, event.vehicle_model, event.vehicle_plate].filter(Boolean).join(' ')} · ${event.event_at ? new Date(event.event_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : event.time || ''} · ${event.parent_sms_status || ''}` : '—';
-    return `<tr><td>${esc(student.users?.name || 'Student')}</td><td>${esc(student.classes?.class_name || '—')}</td><td>${esc(student.admission_no)}</td><td>${esc(details)}</td></tr>`;
-  }).join('')}</tbody></table></div>` : '<p class="muted-cell">No day students are available in the roster.</p>';
-}
-
-function wireGateStudentPicker() {
-  const list = $('gate-student-list');
-  const options = activeGateRoster.map(student => `<option value="${esc(student.admission_no)}" label="${esc(student.users?.name || 'Student')} · ${esc(student.classes?.class_name || '—')} · ID ${esc(student.id)}"></option>`).join('');
-  if (list) list.innerHTML = options;
-  const parentSelect = $('gate-parent-id');
-  const syncGuardians = () => {
-    const value = $('gate-student-query')?.value.trim().toLowerCase();
-    const student = activeGateRoster.find(row => [String(row.id), String(row.admission_no || '').toLowerCase()].includes(value));
-    if (parentSelect) parentSelect.innerHTML = '<option value="">Choose linked parent</option>' + (student?.guardians || []).map(parent => `<option value="${esc(parent.id)}">${esc(parent.name)}</option>`).join('');
-    if ($('gate-selected-student')) $('gate-selected-student').textContent = student ? `${student.users?.name || 'Student'} · ${student.classes?.class_name || 'Class'}` : '';
-  };
-  $('gate-student-query')?.addEventListener('input', syncGuardians);
-  $('gate-dropoff-type')?.addEventListener('change', () => {
-    const nonParent = $('gate-dropoff-type').querySelector('input:checked')?.value === 'non_parent';
-    $('gate-caregiver-fields').hidden = !nonParent;
-    $('gate-caregiver-name').required = nonParent;
-    $('gate-pickup-pin').required = nonParent;
-    $('gate-actor-label').textContent = nonParent ? 'Parent authorizing this adult' : 'Parent dropping off';
-  });
-  syncGuardians();
+    const when = event?.event_at ? new Date(event.event_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : event?.time || '';
+    const details = event ? [esc(event.notification_message || 'Check-in recorded'), when, event.parent_sms_status ? esc(event.parent_sms_status) : ''].filter(Boolean).join(' · ') : '—';
+    return `<tr><td>${esc(student.users?.name || 'Student')}</td><td>${esc(student.classes?.class_name || '—')}</td><td>${esc(student.admission_no)}</td><td>${details}</td></tr>`;
+  }).join('')}</tbody></table></div>` : '<p class="muted-cell">No students are available in the roster.</p>';
 }
 
 function wireGateForm(onSave) {
@@ -146,25 +125,15 @@ function wireGateForm(onSave) {
     event.preventDefault();
     if (gateSubmitting) return;
     const submit = $('gate-record-btn');
-    const payload = {
-      studentId: activeGateRoster.find(row => String(row.admission_no).toLowerCase() === $('gate-student-query').value.trim().toLowerCase() || String(row.id) === $('gate-student-query').value.trim())?.id,
-      eventType: $('gate-event-type').value,
-      method: $('gate-method').value,
-      dropoffByType: $('gate-dropoff-type').querySelector('input:checked')?.value || 'parent',
-      parentId: $('gate-parent-id').value,
-      caregiverName: $('gate-caregiver-name').value.trim(),
-      pickupPin: $('gate-pickup-pin').value,
-      vehicleColor: $('gate-vehicle-color').value,
-      vehicleModel: $('gate-vehicle-model').value.trim(),
-      vehiclePlate: $('gate-vehicle-plate').value.trim().toUpperCase(),
-      idempotencyKey: crypto.randomUUID()
-    };
-    if (!payload.studentId) return feedback('Choose a listed student by admission number.', true);
-    if (!payload.parentId) return feedback('Choose the linked parent.', true);
+    const studentName = $('gate-student-name').value.trim();
+    const admissionNumber = $('gate-admission-number').value.trim();
+    if (!studentName) return feedback('Enter the student’s name.', true);
+    if (!admissionNumber) return feedback('Enter the admission number.', true);
+    const payload = { studentName, admissionNumber, idempotencyKey: crypto.randomUUID() };
     gateSubmitting = true;
     if (submit) { submit.disabled = true; submit.textContent = 'Saving check-in…'; }
-    try { await onSave(payload); form.reset(); $('gate-caregiver-fields').hidden = true; $('gate-caregiver-name').required = false; $('gate-pickup-pin').required = false; $('gate-dropoff-type').dispatchEvent(new Event('change')); $('gate-student-query').dispatchEvent(new Event('input')); feedback(''); }
-    catch (error) { feedback(error.message || 'Could not save the gate event.', true); }
+    try { await onSave(payload); form.reset(); feedback(''); }
+    catch (error) { feedback(error.message || 'Could not save the check-in.', true); }
     finally { gateSubmitting = false; if (submit) { submit.disabled = false; submit.textContent = 'Check in and notify parent'; } }
   });
 }
@@ -189,15 +158,12 @@ function renderLocalHostelRoster(roster) {
 
 function renderGateSection() {
   return `<section class="panel mt16">
-    <div class="panel-heading"><div><h2>Vehicle check-in</h2><p class="muted-cell">Confirm the student and vehicle. Linked guardians receive the event details by SMS when messaging is configured.</p></div><span class="read-only-badge">Gate staff</span></div>
+    <div class="panel-heading"><div><h2>Student check-in</h2><p class="muted-cell">Enter the student’s name and admission number. Linked parents receive a check-in SMS when messaging is configured.</p></div><span class="read-only-badge">Gate staff</span></div>
     <form id="gate-checkin-form" class="gate-checkin-form mt16">
-      <div class="form-row"><label>Student ID / admission number<input id="gate-student-query" type="search" list="gate-student-list" autocomplete="off" required placeholder="Scan or enter admission number"><datalist id="gate-student-list"></datalist><small id="gate-selected-student" class="muted-cell"></small></label><label>Gate action<select id="gate-event-type"><option value="arrival">Check-in (drop-off)</option><option value="pickup">Check-out (pick-up)</option></select></label><label>Capture method<select id="gate-method"><option value="manual">Manual</option><option value="qr">QR code</option><option value="rfid">RFID</option></select></label></div>
-      <div class="form-row mt16"><fieldset id="gate-dropoff-type" class="gate-actor-toggle"><legend>Drop-off by</legend><label><input type="radio" name="gate-dropoff-type" value="parent" checked> Parent</label><label><input type="radio" name="gate-dropoff-type" value="non_parent"> Non-parent / authorized adult</label></fieldset><label id="gate-actor-label">Parent dropping off<select id="gate-parent-id" required><option value="">Choose linked parent</option></select></label></div>
-      <div id="gate-caregiver-fields" class="form-row mt16" hidden><label>Adult's full name<input id="gate-caregiver-name" maxlength="100" autocomplete="name" placeholder="Name of person bringing student"></label><label>Parent pickup PIN<input id="gate-pickup-pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit PIN"></label></div>
-      <h3 class="mt16">Vehicle entry</h3><div class="form-row mt8"><label>Vehicle color<select id="gate-vehicle-color" required><option value="">Choose color</option>${['Black','White','Silver','Grey','Blue','Red','Green','Brown','Other'].map(color => `<option>${color}</option>`).join('')}</select></label><label>Vehicle make / model<input id="gate-vehicle-model" maxlength="80" required placeholder="e.g. Toyota Corolla"></label><label>Number plate<input id="gate-vehicle-plate" maxlength="20" required autocomplete="off" placeholder="e.g. ABC-123-DE"></label></div>
-      <div class="mt16"><button class="btn-primary gate-submit" id="gate-record-btn" type="submit">Check in and notify parent</button></div><div class="form-feedback mt8" id="campus-feedback" role="status" hidden></div>
+      <div class="form-row"><label>Student name<input id="gate-student-name" type="text" maxlength="100" autocomplete="off" required placeholder="Student’s full name"></label><label>Admission number<input id="gate-admission-number" type="text" maxlength="40" autocomplete="off" required placeholder="Admission number"></label></div>
+      <div class="mt16"><button class="btn-primary gate-submit" id="gate-record-btn" type="submit">Check in and notify parent</button></div>
     </form>
-    <div class="mt24"><h3>Recent day-student gate events</h3><div class="mt8" id="gate-roster"><p class="muted-cell">Loading student roster…</p></div></div>
+    <div class="mt24"><h3>Recent check-ins</h3><div class="mt8" id="gate-roster"><p class="muted-cell">Loading student roster…</p></div></div>
   </section>`;
 }
 
@@ -260,21 +226,19 @@ async function loadGateRoster() {
   try {
     const roster = await campusApi('/api/campus/roster');
     activeGateRoster = roster;
-    wireGateStudentPicker();
     drawGateRoster(roster);
     wireGateForm(recordGate);
   } catch (err) { $('gate-roster').innerHTML = `<p class="form-feedback error">${esc(err.message)}</p>`; }
 }
 
 async function recordGate(payload) {
-  try {
-    const event = await campusApi('/api/gate/events', { method: 'POST', body: JSON.stringify(payload) });
-    const student = activeGateRoster.find(row => String(row.id) === String(payload.studentId));
-    if (student) student.last_gate_event = event;
-    drawGateRoster(activeGateRoster);
-    toast(`Gate event saved · guardian SMS ${event.parent_sms_status}.`);
-    window.dispatchEvent(new CustomEvent('hma:gate-event', { detail: event }));
-  } catch (err) { throw err; }
+  const event = await campusApi('/api/gate/checkin', { method: 'POST', body: JSON.stringify(payload) });
+  const student = activeGateRoster.find(row =>
+    String(row.admission_no).trim().toLowerCase() === payload.admissionNumber.toLowerCase());
+  if (student) student.last_gate_event = event;
+  drawGateRoster(activeGateRoster);
+  toast(`Check-in saved · parent SMS ${event.parent_sms_status}.`);
+  window.dispatchEvent(new CustomEvent('hma:gate-event', { detail: event }));
 }
 
 async function loadHostelDashboard() {
@@ -297,7 +261,7 @@ async function loadPeriodsAndSwaps() {
     const periods = await campusApi('/api/teacher/periods');
     const root = $('period-attendance');
     root.innerHTML = periods.length ? periods.map(p => `<div class="mt16"><div class="panel-heading"><h3>${esc(p.subjects?.name || 'Subject')} · ${esc(p.classes?.class_name || 'Class')}</h3><span class="read-only-badge">${esc(p.slot.start_time)}–${esc(p.slot.end_time)}</span></div><div class="table-wrap mt8"><table><thead><tr><th>Student</th><th>Status</th><th>Mark</th></tr></thead><tbody>${p.students.map(s => `<tr><td>${esc(s.name || 'Student')} · ${esc(s.admission_no)}</td><td>${esc(s.status || 'Unmarked')}</td><td>${['present','absent','late','excused'].map(status => `<button type="button" class="btn-sm-save" data-period-mark="${status}" data-period="${p.id}" data-student="${s.id}">${status[0].toUpperCase()}${status.slice(1)}</button>`).join(' ')}</td></tr>`).join('')}</tbody></table></div></div>`).join('') : '<p class="muted-cell">No periods are assigned to you today.</p>';
-    $all('[data-period-mark]').forEach(button => button.addEventListener('click', async () => {
+    root.querySelectorAll('[data-period-mark]').forEach(button => button.addEventListener('click', async () => {
       try { await campusApi('/api/period-attendance', { method: 'POST', body: JSON.stringify({ timetableId: button.dataset.period, studentId: button.dataset.student, status: button.dataset.periodMark }) }); toast('Period attendance saved.'); await loadPeriodsAndSwaps(); }
       catch (err) { feedback(err.message, true); }
     }));

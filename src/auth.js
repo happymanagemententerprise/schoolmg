@@ -85,6 +85,7 @@ export function buildTeacherCapabilities(user) {
     { page: 'view-subject-scores',    label: 'Scores',    icon: '✎' }
   ];
   nav.push(
+    { page: 'view-teacher-timetable',   label: 'Teaching timetable', icon: 'T' },
     { page: 'view-teacher-lessons',     label: 'Lessons',     icon: 'L' },
     { page: 'view-teacher-quizzes',     label: 'Quizzes',     icon: 'Q' },
     { page: 'view-teacher-discussions', label: 'Discussions', icon: '◇' }

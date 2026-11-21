@@ -75,24 +75,83 @@ async function authenticate(req, res, next) {
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
+const requireFeature = feature => asyncRoute(async (req, res, next) => {
+  if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
+  if (req._planFeatures === null || req._planFeatures.includes(feature)) return next();
+  return res.status(403).json({ error: 'This feature requires a higher subscription plan. Contact your school owner to upgrade.' });
+});
 const requireModuleAccess = (feature, access, ...roles) => asyncRoute(async (req, res, next) => {
-  const features = await getSchoolPlanFeatures(req.schoolId);
-  if (features !== null && !features.includes(feature)) return res.status(403).json({ error: 'This module is not included in the school plan.' });
+  if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
+  const features = req._planFeatures;
+  const required = Array.isArray(feature) ? feature : [feature];
+  if (features !== null && !required.some(key => features.includes(key))) return res.status(403).json({ error: 'This module is not included in the school plan.' });
   if (roles.includes(req.schoolUser?.role)) return next();
-  const grant = req.schoolUser?.role === 'custom_staff' ? req.schoolUser.custom_features?.[feature] : null;
-  const allowed = access === 'view' ? ['view', 'manage', true].includes(grant) : ['manage', true].includes(grant);
+  const grants = req.schoolUser?.role === 'custom_staff' ? required.map(key => req.schoolUser.custom_features?.[key]) : [];
+  const allowed = access === 'view' ? grants.some(grant => ['view', 'manage', true].includes(grant)) : grants.some(grant => ['manage', true].includes(grant));
   return allowed ? next() : res.status(403).json({ error: 'Your custom role does not have access to this module.' });
 });
 const auth = [authenticate];
 
-async function linkedParents(studentId) {
-  const { data: links, error } = await db.from('parent_students').select('parent_id').eq('student_id', studentId);
+async function linkedParents(studentId, schoolId = null) {
+  const linksQuery = db.from('parent_students').select('parent_id').eq('student_id', studentId);
+  if (schoolId) linksQuery.eq('school_id', schoolId);
+  const { data: links, error } = await linksQuery;
   if (error) throw error;
   const ids = (links || []).map(row => row.parent_id);
   if (!ids.length) return [];
-  const { data: parents, error: parentError } = await db.from('users').select('id,name,phone').in('id', ids);
+  const parentsQuery = db.from('users').select('id,name,phone').in('id', ids);
+  if (schoolId) parentsQuery.eq('school_id', schoolId);
+  const { data: parents, error: parentError } = await parentsQuery;
   if (parentError) throw parentError;
   return parents || [];
+}
+
+function nameTokens(value) {
+  return String(value || '').toLowerCase().normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, ' ')
+    .trim().split(/\s+/).filter(Boolean);
+}
+
+function namesMatch(a, b) {
+  const left = nameTokens(a), right = nameTokens(b);
+  if (!left.length || !right.length) return false;
+  return left.every(token => right.includes(token)) || right.every(token => left.includes(token));
+}
+
+async function teacherPeriodScope(req) {
+  const scope = {
+    isAdmin: req.schoolUser.role === 'admin',
+    teacherId: Number(req.schoolUser.id),
+    classIds: new Set(),
+    subjectIdsByClass: new Map(),
+    departmentSubjectIds: new Set()
+  };
+  if (scope.isAdmin) return scope;
+  const { data: assignments, error: assignmentError } = await db.from('teacher_subjects').select('class_id,subject_id').eq('teacher_id', scope.teacherId);
+  if (assignmentError) throw assignmentError;
+  for (const row of assignments || []) {
+    const classId = Number(row.class_id);
+    if (!scope.subjectIdsByClass.has(classId)) scope.subjectIdsByClass.set(classId, new Set());
+    scope.subjectIdsByClass.get(classId).add(Number(row.subject_id));
+  }
+  const { data: classes, error: classError } = await db.from('teacher_classes').select('class_id').eq('teacher_id', scope.teacherId);
+  if (classError) throw classError;
+  for (const row of classes || []) scope.classIds.add(Number(row.class_id));
+  if (req.schoolUser.staff_role === 'HOD') {
+    const { data: departments, error: deptError } = await db.from('departments').select('subject_ids').eq('hod_id', scope.teacherId);
+    if (deptError) throw deptError;
+    for (const dept of departments || []) for (const id of dept.subject_ids || []) scope.departmentSubjectIds.add(Number(id));
+  }
+  return scope;
+}
+
+function canMarkPeriod(period, scope, effectiveTeacherId) {
+  if (scope.isAdmin) return true;
+  const classId = Number(period.class_id), subjectId = Number(period.subject_id);
+  if (scope.teacherId === Number(period.teacher_id) || scope.teacherId === effectiveTeacherId) return true;
+  if (scope.classIds.has(classId)) return true;
+  if (scope.subjectIdsByClass.get(classId)?.has(subjectId)) return true;
+  return scope.departmentSubjectIds.has(subjectId);
 }
 
 async function makePickupPinHash(pin) {
@@ -438,13 +497,14 @@ app.get('/api/teacher/periods', ...auth, requireRoles('admin', 'teacher'), async
   const { data: slots, error: slotError } = await db.from('time_slots').select('id,start_time,end_time').eq('day_of_week', weekday).order('start_time');
   if (slotError) throw slotError;
   if (!(slots || []).length) return res.json([]);
+  const scope = await teacherPeriodScope(req);
   const { data: periods, error } = await db.from('timetables').select('id,class_id,subject_id,teacher_id,time_slot_id,subjects(name),classes(class_name)').eq('term_id', termId).in('time_slot_id', slots.map(s => s.id));
   if (error) throw error;
   const results = [];
   for (const period of periods || []) {
     const { data: swap } = await db.from('timetable_swaps').select('covering_teacher_id,status').eq('timetable_id', period.id).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
     const effectiveTeacherId = Number(swap?.covering_teacher_id || period.teacher_id);
-    if (req.schoolUser.role !== 'admin' && effectiveTeacherId !== Number(req.schoolUser.id)) continue;
+    if (!canMarkPeriod(period, scope, effectiveTeacherId)) continue;
     const { data: students, error: studentsError } = await db.from('students').select('id,admission_no,users!students_user_id_fkey(name)').eq('class_id', period.class_id).neq('status', 'archived').order('admission_no');
     if (studentsError) throw studentsError;
     const { data: attendance, error: attendanceError } = await db.from('class_period_attendance').select('student_id,status').eq('timetable_id', period.id).eq('attendance_date', date);
@@ -471,7 +531,46 @@ app.post('/api/gate/pickup-pin', ...auth, requireRoles('admin', 'parent'), async
   res.status(204).end();
 }));
 
-app.post('/api/gate/events', ...auth, requireModuleAccess('campus_gate', 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
+app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
+  const studentName = String(req.body?.studentName || '').trim().slice(0, 100);
+  const admissionNumber = String(req.body?.admissionNumber || '').trim().slice(0, 40);
+  const idempotencyKey = String(req.body?.idempotencyKey || '');
+  if (!studentName || !admissionNumber) return res.status(400).json({ error: 'Enter the student name and admission number.' });
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return res.status(400).json({ error: 'Refresh the form and try again.' });
+  const { data: duplicate, error: duplicateError } = await db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).eq('school_id', req.schoolId).maybeSingle();
+  if (duplicateError) throw duplicateError;
+  if (duplicate) return res.status(200).json(gateEventForClient(duplicate));
+  const { data: matches, error: studentError } = await db.from('students').select('id,admission_no,status,residence_status,users!students_user_id_fkey(name)').eq('admission_no', admissionNumber).eq('school_id', req.schoolId).limit(5);
+  if (studentError) throw studentError;
+  const student = (matches || []).find(row => String(row.admission_no).trim() === admissionNumber);
+  if (!student || student.status === 'archived') return res.status(404).json({ error: 'Active student not found for that admission number.' });
+  if (student.residence_status !== 'DAY_STUDENT') return res.status(409).json({ error: 'Gate check-in is only for day students.' });
+  const storedName = student.users?.name || '';
+  if (storedName && !namesMatch(storedName, studentName)) return res.status(400).json({ error: 'The student name does not match that admission number.' });
+  const { data: event, error } = await db.from('gate_events').insert({
+    student_id: student.id, event_type: 'arrival', method: 'manual', recorded_by: req.schoolUser.id,
+    idempotency_key: idempotencyKey, school_id: req.schoolId
+  }).select().single();
+  if (error?.code === '23505') {
+    const { data: existing } = await db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).eq('school_id', req.schoolId).maybeSingle();
+    if (existing) return res.status(200).json(gateEventForClient(existing));
+  }
+  if (error) throw error;
+  const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
+  const message = `${storedName || studentName} checked in at ${time}.`;
+  const parents = await linkedParents(student.id, req.schoolId);
+  const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
+  const statuses = sends.map(result => result.status);
+  const smsStatus = !statuses.length ? 'not_configured' : statuses.includes('failed') ? 'failed' : 'sent';
+  const smsError = sends.find(result => result.error)?.error || null;
+  const { data: updated } = await db.from('gate_events').update({
+    notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError
+  }).eq('id', event.id).eq('school_id', req.schoolId).select().single();
+  await Promise.all(parents.map(parent => deliverPush(parent.id, { title: 'School gate update', body: message, url: '/' }).catch(() => {})));
+  res.status(201).json(gateEventForClient(updated));
+}));
+
+app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
   const body = req.body || {};
   const studentId = Number(body.studentId), eventType = body.eventType, method = body.method || 'manual';
   const actorType = body.dropoffByType, parentId = Number(body.parentId);
@@ -493,7 +592,7 @@ app.post('/api/gate/events', ...auth, requireModuleAccess('campus_gate', 'manage
   if (studentError) throw studentError;
   if (!student || student.status === 'archived') return res.status(404).json({ error: 'Active student not found.' });
   if (student.residence_status !== 'DAY_STUDENT') return res.status(409).json({ error: 'Vehicle gate check-in is only for day students.' });
-  const parents = await linkedParents(studentId);
+  const parents = await linkedParents(studentId, req.schoolId);
   const selectedParent = parents.find(parent => Number(parent.id) === parentId);
   if (!selectedParent) return res.status(403).json({ error: 'That parent is not linked to this student.' });
   if (actorType === 'non_parent') {
@@ -509,7 +608,7 @@ app.post('/api/gate/events', ...auth, requireModuleAccess('campus_gate', 'manage
     idempotency_key: idempotencyKey
   }).select().single();
   if (error?.code === '23505') {
-    const { data: existing } = await db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
+    const { data: existing } = await db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).eq('school_id', req.schoolId).maybeSingle();
     if (existing) return res.status(200).json(gateEventForClient(existing));
   }
   if (error) throw error;
@@ -525,7 +624,7 @@ app.post('/api/gate/events', ...auth, requireModuleAccess('campus_gate', 'manage
   const smsError = sends.find(result => result.error)?.error || null;
   const { data: updated, error: updateError } = await db.from('gate_events').update({
     notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError
-  }).eq('id', event.id).select().single();
+  }).eq('id', event.id).eq('school_id', req.schoolId).select().single();
   if (updateError) throw updateError;
   await Promise.all(parents.map(parent => deliverPush(parent.id, { title: 'School gate update', body: message, url: '/' }).catch(() => {})));
   res.status(201).json(gateEventForClient(updated));
@@ -604,14 +703,15 @@ app.post('/api/timetable-swaps/:id/decision', ...auth, requireRoles('admin'), as
 app.post('/api/period-attendance', ...auth, requireRoles('admin', 'teacher'), asyncRoute(async (req, res) => {
   const timetableId = Number(req.body?.timetableId), studentId = Number(req.body?.studentId), status = req.body?.status, date = req.body?.date || dayKey(new Date());
   if (![timetableId, studentId].every(Number.isInteger) || !['present', 'absent', 'late', 'excused'].includes(status) || date !== dayKey(new Date())) return res.status(400).json({ error: 'Valid period, student, status and current school date are required.' });
-  const { data: period, error } = await db.from('timetables').select('id,class_id,teacher_id').eq('id', timetableId).maybeSingle();
+  const { data: period, error } = await db.from('timetables').select('id,class_id,subject_id,teacher_id').eq('id', timetableId).maybeSingle();
   if (error) throw error;
   if (!period) return res.status(404).json({ error: 'Period not found.' });
   let effectiveTeacher = Number(period.teacher_id);
   const { data: swap, error: swapError } = await db.from('timetable_swaps').select('covering_teacher_id').eq('timetable_id', timetableId).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
   if (swapError) throw swapError;
   if (swap) effectiveTeacher = Number(swap.covering_teacher_id);
-  if (req.schoolUser.role !== 'admin' && Number(req.schoolUser.id) !== effectiveTeacher) return res.status(403).json({ error: 'Only the assigned or approved covering teacher can mark this period.' });
+  const scope = await teacherPeriodScope(req);
+  if (!canMarkPeriod(period, scope, effectiveTeacher)) return res.status(403).json({ error: 'You can only mark attendance for classes and subjects you teach.' });
   const { data: student, error: studentError } = await db.from('students').select('id,class_id').eq('id', studentId).maybeSingle();
   if (studentError) throw studentError;
   if (!student || Number(student.class_id) !== Number(period.class_id)) return res.status(400).json({ error: 'Student is not in this period’s class.' });

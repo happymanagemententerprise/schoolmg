@@ -23,12 +23,17 @@ const CREDS = {
 
 /** Log in with email+password and wait for the sidebar to appear */
 async function login(page, email, pw) {
-  const password = pw || CREDS[email];
-  if (!password) throw new Error(`No password known for ${email}`);
-  await page.goto(BASE, { waitUntil: 'networkidle' });
-  await page.fill('#login-email', email);
-  await page.fill('#login-password', password);
-  await page.click('.login-btn');
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  const demoBtn = page.locator(`.demo-btn[data-email="${email}"]`);
+  if (await demoBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await demoBtn.click();
+  } else {
+    const password = pw || CREDS[email];
+    if (!password) throw new Error(`No password known for ${email}`);
+    await page.fill('#login-email', email);
+    await page.fill('#login-password', password);
+    await page.click('.login-btn');
+  }
   await page.waitForSelector('#logout-btn', { timeout: 12000 });
   // Wait for data layer to be ready
   await waitForData(page);
@@ -208,6 +213,15 @@ test('Administrator — all views', async ({ page }) => {
   await auditButton(page, 'button[data-nav="view-admin-setup"]',     'Overview → Manage calendar', results, errors);
   await auditButton(page, '#notif-btn',   'Notifications bell', results, errors);
 
+  // Campus check-in form is limited to student name + admission number
+  if (await goView(page, 'view-campus')) {
+    await expect(page.locator('#gate-student-name')).toBeVisible();
+    await expect(page.locator('#gate-admission-number')).toBeVisible();
+    expect(await page.locator('#gate-checkin-form input').count()).toBe(2);
+    expect(await page.locator('#gate-checkin-form select').count()).toBe(0);
+    results.push({ label: 'Campus → check-in form has only name + admission number', status: 'PASS' });
+  }
+
   // People
   await goView(page, 'view-admin-people');
   await auditButton(page, '#add-user-btn', 'People → + Add person (opens modal)', results, errors);
@@ -273,6 +287,11 @@ test('Class Teacher — all views', async ({ page }) => {
 
   await login(page, 'class@happyman.edu');
 
+  // Every teacher gets a teaching timetable with subject attendance
+  expect(await goView(page, 'view-teacher-timetable')).toBe(true);
+  await expect(page.locator('#teacher-tt-grid')).toBeVisible();
+  await expect(page.locator('#teacher-tt-grid')).not.toContainText('Loading your timetable');
+
   // My Class (React: ClassOverview)
   await goView(page, 'view-class-overview');
   await page.waitForTimeout(1000);
@@ -325,6 +344,10 @@ test('Subject Teacher — all views', async ({ page }) => {
 
   await login(page, 'subject@happyman.edu');
 
+  expect(await goView(page, 'view-teacher-timetable')).toBe(true);
+  await expect(page.locator('#teacher-tt-grid')).toBeVisible();
+  await expect(page.locator('#teacher-tt-grid')).not.toContainText('Loading your timetable');
+
   // Subject Dashboard
   await goView(page, 'view-subject-dashboard');
   await page.waitForTimeout(500);
@@ -370,6 +393,10 @@ test('HOD — all views', async ({ page }) => {
   const results = [];
 
   await login(page, 'hod@happyman.edu');
+
+  expect(await goView(page, 'view-teacher-timetable')).toBe(true);
+  await expect(page.locator('#teacher-tt-grid')).toBeVisible();
+  await expect(page.locator('#teacher-tt-grid')).not.toContainText('Loading your timetable');
 
   await goView(page, 'view-hod-dashboard');
   await page.waitForTimeout(500);

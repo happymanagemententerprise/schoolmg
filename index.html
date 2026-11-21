@@ -877,6 +877,22 @@
       <div id="ct-feedback-list" class="feedback-grid mt16"></div>
     </div>
 
+    <!-- Shared teacher page: weekly teaching timetable + today's registers -->
+    <div class="page-wrap" id="view-teacher-timetable" hidden>
+      <section class="welcome-row role-welcome">
+        <div><p class="eyebrow">My schedule</p><h1>Teaching timetable</h1><p class="subcopy">Classes and subjects you teach this term. Mark today&rsquo;s subject attendance below.</p></div>
+      </section>
+      <section class="panel mt16">
+        <div class="panel-heading"><div><p class="eyebrow">Weekly schedule</p><h2>My periods</h2></div><span class="read-only-badge">Current term</span></div>
+        <div id="teacher-tt-grid" class="mt16"><p class="muted-cell">Loading your timetable&hellip;</p></div>
+      </section>
+      <section class="panel mt16">
+        <div class="panel-heading"><div><p class="eyebrow">Today</p><h2>Subject attendance</h2></div></div>
+        <div id="teacher-tt-attendance" class="mt16"><p class="muted-cell">Loading today&rsquo;s periods&hellip;</p></div>
+        <div id="teacher-tt-feedback" class="form-feedback mt8" role="status" hidden></div>
+      </section>
+    </div>
+
     <!-- ┌─────────────────────────────────────────────────────┐ -->
     <!-- │  SUBJECT TEACHER VIEWS                              │ -->
     <!-- └─────────────────────────────────────────────────────┘ -->
