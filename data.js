@@ -1144,10 +1144,12 @@ function _loadDemoSchool() {
     ['Grade 7','JSS',null,7], ['Grade 8','JSS',null,8], ['Grade 9','JSS',null,9],
     ['Grade 10 Science','SS','Science',10], ['Grade 10 Commercial','SS','Commercial',10], ['Grade 10 Arts','SS','Arts',10],
     ['Grade 11 Science','SS','Science',11], ['Grade 11 Commercial','SS','Commercial',11], ['Grade 11 Arts','SS','Arts',11],
-    ['Grade 12 Science','SS','Science',12], ['Grade 12 Commercial','SS','Commercial',12], ['Grade 12 Arts','SS','Arts',12]
+    ['Grade 12 Science','SS','Science',12], ['Grade 12 Commercial','SS','Commercial',12], ['Grade 12 Arts','SS','Arts',12],
+    ['Grade 10 Pool','SS',null,10,'pool']
   ];
   const classes = CLASSES.map((c, i) => ({
     id: i + 1, class_name: c[0], level: c[1], stream: c[2], year: c[3],
+    selection_mode: c[4] || 'normal',
     teacher_classes: []
   }));
   const classByName = new Map(classes.map(c => [c.class_name, c]));

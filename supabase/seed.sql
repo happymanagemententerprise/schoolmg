@@ -159,24 +159,26 @@ on conflict (name) do update
 -- ---------------------------------------------------------------------
 -- Classes — Grade 7-9 (junior) and Grade 10-12 x Science/Commercial/Arts
 -- ---------------------------------------------------------------------
-insert into classes (class_name, level, stream, year)
+insert into classes (class_name, level, stream, year, selection_mode)
 values
-  ('Grade 7',            'JSS', null,         7),
-  ('Grade 8',            'JSS', null,         8),
-  ('Grade 9',            'JSS', null,         9),
-  ('Grade 10 Science',    'SS', 'Science',    10),
-  ('Grade 10 Commercial', 'SS', 'Commercial', 10),
-  ('Grade 10 Arts',       'SS', 'Arts',       10),
-  ('Grade 11 Science',    'SS', 'Science',    11),
-  ('Grade 11 Commercial', 'SS', 'Commercial', 11),
-  ('Grade 11 Arts',       'SS', 'Arts',       11),
-  ('Grade 12 Science',    'SS', 'Science',    12),
-  ('Grade 12 Commercial', 'SS', 'Commercial', 12),
-  ('Grade 12 Arts',       'SS', 'Arts',       12)
+  ('Grade 7',            'JSS', null,         7, 'chain'),
+  ('Grade 8',            'JSS', null,         8, 'chain'),
+  ('Grade 9',            'JSS', null,         9, 'chain'),
+  ('Grade 10 Pool',       'SS', null,         10, 'pool'),
+  ('Grade 10 Science',    'SS', 'Science',    10, 'chain'),
+  ('Grade 10 Commercial', 'SS', 'Commercial', 10, 'chain'),
+  ('Grade 10 Arts',       'SS', 'Arts',       10, 'chain'),
+  ('Grade 11 Science',    'SS', 'Science',    11, 'chain'),
+  ('Grade 11 Commercial', 'SS', 'Commercial', 11, 'chain'),
+  ('Grade 11 Arts',       'SS', 'Arts',       11, 'chain'),
+  ('Grade 12 Science',    'SS', 'Science',    12, 'graduate'),
+  ('Grade 12 Commercial', 'SS', 'Commercial', 12, 'graduate'),
+  ('Grade 12 Arts',       'SS', 'Arts',       12, 'graduate')
 on conflict (class_name) do update
-  set level  = excluded.level,
-      stream = excluded.stream,
-      year   = excluded.year;
+  set level          = excluded.level,
+      stream         = excluded.stream,
+      year           = excluded.year,
+      selection_mode = excluded.selection_mode;
 
 -- ---------------------------------------------------------------------
 -- Class teachers — one teacher owns one class

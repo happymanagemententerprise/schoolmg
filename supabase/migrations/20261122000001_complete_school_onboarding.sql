@@ -224,9 +224,9 @@ BEGIN
     (v_school_id, 'Grade 11 Science',    'SS', 'Science',    11, 'chain'),
     (v_school_id, 'Grade 11 Commercial', 'SS', 'Commercial', 11, 'chain'),
     (v_school_id, 'Grade 11 Arts',       'SS', 'Arts',       11, 'chain'),
-    (v_school_id, 'Grade 12 Science',    'SS', 'Science',    12, 'chain'),
-    (v_school_id, 'Grade 12 Commercial', 'SS', 'Commercial', 12, 'chain'),
-    (v_school_id, 'Grade 12 Arts',       'SS', 'Arts',       12, 'chain');
+    (v_school_id, 'Grade 12 Science',    'SS', 'Science',    12, 'graduate'),
+    (v_school_id, 'Grade 12 Commercial', 'SS', 'Commercial', 12, 'graduate'),
+    (v_school_id, 'Grade 12 Arts',       'SS', 'Arts',       12, 'graduate');
 
   -- Standard curriculum subjects.
   INSERT INTO public.subjects (school_id, name, code, is_core, level, group_name, color)

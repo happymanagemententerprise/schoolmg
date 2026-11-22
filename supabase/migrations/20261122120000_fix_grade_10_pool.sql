@@ -32,7 +32,13 @@ UPDATE public.classes
          OR (year = 10 AND stream IN ('Science', 'Commercial', 'Arts'))
        );
 
--- 3. One holding class per school --------------------------------
+-- 3. Grade 12 leaves school; it is not a source for a promotion ---
+UPDATE public.classes
+   SET selection_mode = 'graduate',
+       next_class_id  = NULL
+ WHERE year = 12;
+
+-- 4. One holding class per school --------------------------------
 INSERT INTO public.classes (school_id, class_name, level, year, stream, selection_mode)
 SELECT DISTINCT c.school_id, 'Grade 10 Pool', 'SS', 10, NULL, 'pool'
   FROM public.classes c
