@@ -75,7 +75,8 @@ export function renderSubjectDashboard() {
     if (subcopy) subcopy.textContent = 'Review and manage assignments across the school.';
     page?.querySelector('.stat-grid')?.setAttribute('hidden', '');
     page?.querySelectorAll('.role-grid > .panel').forEach((panel, index) => { panel.hidden = index !== 2; });
-    page?.querySelector('.panel.mt16')?.setAttribute('hidden', '');
+    $('st-week-panel')?.setAttribute('hidden', '');
+    $('st-weekly-topics-panel')?.setAttribute('hidden', '');
     const createButton = $('st-create-assign-btn');
     if (createButton) createButton.hidden = !canManageAssignments;
     const upload = $('st-upload-btn');
@@ -128,6 +129,15 @@ export function renderSubjectDashboard() {
   $('st-report-link').onclick = hasClass(currentUser)
     ? () => { showView('view-class-report'); renderClassReport(); }
     : () => { showView('view-subject-scores'); renderSubjectScores(); };
+
+  if (!customAssignments) {
+    renderTeacherWeekSchedule();
+    const weekButton = $('st-week-timetable-btn');
+    if (weekButton) weekButton.onclick = () => {
+      showView('view-teacher-timetable');
+      renderView('view-teacher-timetable');
+    };
+  }
 
   initWeeklyTopicsComposer();
 }
@@ -1108,24 +1118,36 @@ export function renderClassFeedback() {
 }
 
 // ── Teaching timetable + period attendance ───────────────────
-export function renderTeacherTimetable() {
-  const currentUser = getCurrentUser();
-  const feedback = $('teacher-tt-feedback');
-  if (feedback) feedback.hidden = true;
+const WEEK_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 
+const shortTime = value => {
+  const text = String(value || '');
+  return /^\d{1,2}:\d{2}/.test(text) ? text.slice(0, 5) : text;
+};
+
+const weekDayLabel = value => {
+  const dayNumber = Number(value);
+  return Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 5
+    ? WEEK_DAYS[dayNumber - 1]
+    : String(value || '—');
+};
+
+export function teacherWeeklyPeriods(user = getCurrentUser(), { mineOnly = false } = {}) {
   const term = currentTerm();
-  const assignments = Data.teacherSubjects().filter(ts => String(ts.teacherId) === String(currentUser.id));
+  const assignments = Data.teacherSubjects().filter(ts => String(ts.teacherId) === String(user.id));
   const taughtPairs = new Set(assignments.map(ts => `${ts.classId}:${ts.subjectId}`));
   const taughtClasses = new Set(assignments.map(ts => String(ts.classId)));
-  const myClass = myClassRecord(currentUser);
+  const myClass = myClassRecord(user);
   if (myClass) taughtClasses.add(String(myClass.id));
-  const departmentSubjects = new Set(myDepartments(currentUser).flatMap(dept => dept.subjectIds.map(String)));
+  const departmentSubjects = new Set(myDepartments(user).flatMap(dept => dept.subjectIds.map(String)));
 
-  const isRelevant = (classId, subjectId, teacherId) =>
-    String(teacherId) === String(currentUser.id)
-    || taughtPairs.has(`${classId}:${subjectId}`)
-    || departmentSubjects.has(String(subjectId))
-    || taughtClasses.has(String(classId));
+  const isRelevant = (classId, subjectId, teacherId) => {
+    if (String(teacherId) === String(user.id)) return true;
+    if (mineOnly) return false;
+    return taughtPairs.has(`${classId}:${subjectId}`)
+      || departmentSubjects.has(String(subjectId))
+      || taughtClasses.has(String(classId));
+  };
 
   const slotById = new Map(Data.timeSlots().map(slot => [String(slot.id), slot]));
   const periods = Data.timetables().filter(period =>
@@ -1161,23 +1183,90 @@ export function renderTeacherTimetable() {
     });
   }
 
-  const dayNames = ['Monday','Tuesday','Wednesday','Thursday','Friday'];
-  const dayLabel = value => {
-    const dayNumber = Number(value);
-    return Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 5
-      ? dayNames[dayNumber - 1]
-      : String(value || '—');
-  };
   periods.sort((a, b) => {
-    const dayDiff = dayNames.indexOf(dayLabel(a.slot?.day)) - dayNames.indexOf(dayLabel(b.slot?.day));
-    return dayDiff || String(a.slot?.start || '').localeCompare(String(b.slot?.start || ''));
+    const dayDiff = WEEK_DAYS.indexOf(weekDayLabel(a.slot?.day)) - WEEK_DAYS.indexOf(weekDayLabel(b.slot?.day));
+    return dayDiff || shortTime(a.slot?.start).localeCompare(shortTime(b.slot?.start));
   });
 
+  return { periods, usingDraft, term };
+}
+
+// ── Dashboard weekly period grid ─────────────────────────────
+export function renderTeacherWeekSchedule() {
+  const root = $('st-week-schedule');
+  if (!root) return;
+
+  const { periods, usingDraft, term } = teacherWeeklyPeriods(getCurrentUser(), { mineOnly: true });
+  const eyebrow = $('st-week-eyebrow');
+  if (eyebrow) eyebrow.textContent = `Term ${term} · Weekly rotation`;
+
+  if (!periods.length) {
+    root.innerHTML = '<p class="muted-cell">No periods are assigned to you this term. Ask your administrator to update the timetable or your subject allocations.</p>';
+    return;
+  }
+
+  const times = new Map();
+  const cells = new Map();
+  periods.forEach(period => {
+    const start = shortTime(period.slot?.start);
+    const end   = shortTime(period.slot?.end);
+    if (!start) return;
+    const timeKey = `${start}|${end}`;
+    if (!times.has(timeKey)) times.set(timeKey, { start, end });
+    const dayIndex = WEEK_DAYS.indexOf(weekDayLabel(period.slot?.day));
+    if (dayIndex < 0) return;
+    const cellKey = `${timeKey}|${dayIndex}`;
+    if (!cells.has(cellKey)) cells.set(cellKey, []);
+    cells.get(cellKey).push(period);
+  });
+
+  const sortedTimes = [...times.entries()].sort((a, b) =>
+    a[1].start.localeCompare(b[1].start) || a[1].end.localeCompare(b[1].end)
+  );
+  if (!sortedTimes.length) {
+    root.innerHTML = '<p class="muted-cell">Your periods are assigned, but their time slots are not available yet.</p>';
+    return;
+  }
+
+  const jsDay  = new Date().getDay();
+  const today  = jsDay >= 1 && jsDay <= 5 ? jsDay - 1 : -1;
+  const cellHTML = (timeKey, dayIndex) => {
+    const list = cells.get(`${timeKey}|${dayIndex}`) || [];
+    const todayClass = dayIndex === today ? ' is-today' : '';
+    if (!list.length) {
+      return `<td><div class="teacher-week-cell${todayClass}"><span class="teacher-week-empty">&mdash;</span></div></td>`;
+    }
+    return `<td><div class="teacher-week-cell has-period${todayClass}">${list.map(p => `
+      <div class="teacher-week-period" title="${esc(`${p.subject?.name || 'Subject'} · ${p.cls?.name || 'Class'}`)}">
+        ${subjectChip(p.subject)}
+        <div class="teacher-week-detail">
+          <strong>${esc(p.subject?.name || 'Subject')}</strong>
+          <small>${esc(p.cls?.name || 'Class')}</small>
+        </div>
+      </div>`).join('')}</div></td>`;
+  };
+
+  root.innerHTML = `<div class="teacher-week-scroll"><table class="teacher-week-table">
+    <thead><tr><th scope="col">Time</th>${WEEK_DAYS.map((day, i) => `<th scope="col" class="${i === today ? 'is-today' : ''}">${day.slice(0, 3)}</th>`).join('')}</tr></thead>
+    <tbody>${sortedTimes.map(([timeKey, time]) => `
+      <tr>
+        <th scope="row">${esc(time.start)}${time.end ? `<small>${esc(time.end)}</small>` : ''}</th>
+        ${WEEK_DAYS.map((_, dayIndex) => cellHTML(timeKey, dayIndex)).join('')}
+      </tr>`).join('')}</tbody>
+  </table></div>${usingDraft ? '<p class="teacher-week-note">Planning preview — your administrator has not published this term’s timetable yet.</p>' : ''}`;
+}
+
+export function renderTeacherTimetable() {
+  const currentUser = getCurrentUser();
+  const feedback = $('teacher-tt-feedback');
+  if (feedback) feedback.hidden = true;
+
+  const { periods, usingDraft } = teacherWeeklyPeriods(currentUser);
   const grid = $('teacher-tt-grid');
   if (grid) {
     grid.innerHTML = periods.length ? `${usingDraft ? '<p class="muted-cell mt8">Showing a generated planning timetable. Published periods are used for attendance marking.</p>' : ''}<div class="table-wrap"><table><thead><tr><th>Day</th><th>Time</th><th>Class</th><th>Subject</th><th>Teacher</th></tr></thead><tbody>${periods.map(p => `<tr>
-      <td>${esc(dayLabel(p.slot?.day))}</td>
-      <td class="muted-cell">${esc(p.slot?.start || '')}${p.slot?.end ? `–${esc(p.slot.end)}` : ''}</td>
+      <td>${esc(weekDayLabel(p.slot?.day))}</td>
+      <td class="muted-cell">${esc(shortTime(p.slot?.start))}${p.slot?.end ? `–${esc(shortTime(p.slot.end))}` : ''}</td>
       <td>${esc(p.cls?.name || 'Class')}</td>
       <td>${esc(p.subject?.name || 'Subject')}</td>
       <td class="muted-cell">${esc(p.teacher?.name || 'Unassigned')}</td>

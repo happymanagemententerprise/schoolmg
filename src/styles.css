@@ -816,6 +816,43 @@ tr:last-child td { border-bottom: 0; }
 .tt-period { font-weight: 700; font-size: 11px; color: var(--muted); }
 .tt-time   { font-size: 10px; white-space: nowrap; }
 
+/* ── Teacher dashboard weekly period grid ───────────────────── */
+.teacher-week-scroll { overflow-x: auto; padding: 0 4px 4px; }
+.teacher-week-table { width: 100%; min-width: 620px; table-layout: fixed; border-collapse: separate; border-spacing: 4px; }
+.teacher-week-table th:first-child { width: 78px; }
+.teacher-week-table th {
+  padding: 0 4px 6px; text-align: left; color: var(--muted);
+  font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+}
+.teacher-week-table thead th.is-today { color: var(--academy); }
+.teacher-week-table tbody th {
+  padding-top: 12px; color: var(--ink); white-space: nowrap; vertical-align: top;
+  font-variant-numeric: tabular-nums; letter-spacing: 0; text-transform: none;
+}
+.teacher-week-table tbody th small { display: block; color: var(--muted); font-weight: 500; font-size: 10px; }
+.teacher-week-table td { padding: 0; vertical-align: top; }
+.teacher-week-cell {
+  min-height: 64px; padding: 8px; border: 1px dashed var(--line);
+  border-radius: 10px; background: var(--paper);
+  display: flex; flex-direction: column; gap: 7px;
+}
+.teacher-week-cell.has-period {
+  border-style: solid; border-color: #dce5e1; background: var(--white);
+  box-shadow: 0 3px 10px rgba(37,43,56,.07);
+}
+.teacher-week-cell.is-today { background: var(--academy-soft); border-color: #cfe0da; }
+.teacher-week-cell.has-period.is-today { background: var(--white); border-color: #a9c9bf; }
+.teacher-week-empty { color: #b6bdca; }
+.teacher-week-period { display: flex; align-items: flex-start; gap: 7px; min-width: 0; }
+.teacher-week-cell .subject-chip { width: 24px; height: 24px; border-radius: 6px; font-size: 8px; }
+.teacher-week-detail { min-width: 0; }
+.teacher-week-detail strong, .teacher-week-detail small {
+  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.teacher-week-detail strong { font-size: 11px; line-height: 1.25; color: var(--ink); }
+.teacher-week-detail small { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.teacher-week-note { margin-top: 10px; color: var(--muted); font-size: 11px; }
+
 /* ── Event dot ─────────────────────────────────────────────── */
 .event-mini-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid #f0f0ec; }
 .event-mini-row:first-child { border-top: 0; padding-top: 0; }
