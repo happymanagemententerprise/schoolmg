@@ -1035,7 +1035,8 @@ app.post('/api/platform/invite-admin', asyncRoute(async (req, res) => {
       const { data: existing } = await db.auth.admin.listUsers();
       const existingUser = existing?.users?.find((u: any) => u.email === email);
       if (existingUser) {
-        await rawFrom('users').update({ auth_user_id: existingUser.id }).eq('id', profile.id);
+        const { error: linkError } = await rawFrom('users').update({ auth_user_id: existingUser.id }).eq('id', profile.id);
+        if (linkError) throw new Error(`Auth account exists but could not be linked: ${linkError.message || linkError}`);
         return res.json({ ok: true, status: 'linked_existing', message: 'Existing Auth account linked to school profile.' });
       }
     }
@@ -1043,7 +1044,8 @@ app.post('/api/platform/invite-admin', asyncRoute(async (req, res) => {
   }
 
   if (invited?.user?.id) {
-    await rawFrom('users').update({ auth_user_id: invited.user.id }).eq('id', profile.id);
+    const { error: linkError } = await rawFrom('users').update({ auth_user_id: invited.user.id }).eq('id', profile.id);
+    if (linkError) throw new Error(`Invitation sent but the profile could not be linked: ${linkError.message || linkError}`);
   }
 
   res.json({ ok: true, status: 'invited', message: `Invitation sent to ${email}.` });
@@ -1055,36 +1057,69 @@ app.post('/api/platform/schools/:schoolId/logo', asyncRoute(async (req, res) => 
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Sign in required.' });
 
-  const { data: authData, error: authError } = await db.auth.getUser(token);
-  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
-  const { data: membership, error: membershipError } = await rawFrom('platform_memberships')
-    .select('platform_role, is_active')
-    .eq('auth_user_id', authData.user.id)
-    .eq('platform_role', 'saas_owner')
-    .eq('is_active', true)
-    .maybeSingle();
-  if (membershipError) throw membershipError;
+  let authData;
+  try {
+    const authResult = await db.auth.getUser(token);
+    if (authResult.error || !authResult.data?.user) return res.status(401).json({ error: 'Invalid session.' });
+    authData = authResult.data;
+  } catch (authError: any) {
+    return res.status(500).json({ error: `Session check failed: ${authError?.message || authError}` });
+  }
+  let membership;
+  try {
+    const membershipResult = await rawFrom('platform_memberships')
+      .select('platform_role, is_active')
+      .eq('auth_user_id', authData.user.id)
+      .eq('platform_role', 'saas_owner')
+      .eq('is_active', true)
+      .maybeSingle();
+    if (membershipResult.error) throw membershipResult.error;
+    membership = membershipResult.data;
+  } catch (membershipError: any) {
+    return res.status(500).json({ error: `Owner access check failed: ${membershipError?.message || membershipError}` });
+  }
   if (!membership) return res.status(403).json({ error: 'SaaS-owner access required.' });
 
   const schoolId = String(req.params.schoolId || '');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(schoolId)) {
     return res.status(400).json({ error: 'Invalid school ID.' });
   }
-  const { data: school, error: schoolError } = await rawFrom('schools').select('id').eq('id', schoolId).maybeSingle();
-  if (schoolError) throw schoolError;
+  let school;
+  try {
+    const schoolResult = await rawFrom('schools').select('id').eq('id', schoolId).maybeSingle();
+    if (schoolResult.error) throw schoolResult.error;
+    school = schoolResult.data;
+  } catch (schoolError: any) {
+    return res.status(500).json({ error: `School lookup failed: ${schoolError?.message || schoolError}` });
+  }
   if (!school) return res.status(404).json({ error: 'School not found.' });
 
-  const form = await req.formData();
+  let form;
+  try {
+    form = await req.formData();
+  } catch (formError: any) {
+    return res.status(400).json({ error: `Could not read the uploaded file: ${formError?.message || formError}` });
+  }
   const logoFile = form.get('logo');
   if (!logoFile || typeof logoFile.arrayBuffer !== 'function') return res.status(400).json({ error: 'Logo file is required.' });
   if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
   if (logoFile.size <= 0 || logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Logo must be between 1 byte and 15 MB.' });
 
   const logoPath = `schools/${schoolId}/logo.png`;
-  const { error: uploadError } = await db.storage.from('tenant-assets').upload(
-    logoPath, Buffer.from(await logoFile.arrayBuffer()), { upsert: true, contentType: 'image/png' }
-  );
-  if (uploadError) throw uploadError;
+  let uploadResult;
+  try {
+    // Deno's fetch does not accept a Node Buffer as multipart form data for the
+    // storage client. A real Blob makes storage-js build the body correctly.
+    const logoBody = new Blob([await logoFile.arrayBuffer()], { type: 'image/png' });
+    uploadResult = await db.storage.from('tenant-assets').upload(
+      logoPath, logoBody, { upsert: true, contentType: 'image/png', cacheControl: '3600' }
+    );
+  } catch (uploadError: any) {
+    throw new Error(`Logo upload failed: ${uploadError?.message || uploadError}`);
+  }
+  if (uploadResult.error) {
+    throw new Error(`Logo upload failed: ${uploadResult.error.message || JSON.stringify(uploadResult.error)}`);
+  }
   const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(logoPath);
   const logoUrl = urlData?.publicUrl;
   if (!logoUrl) throw new Error('Could not generate logo URL.');
@@ -1132,13 +1167,14 @@ app.post('/api/school/upload-logo', asyncRoute(async (req, res) => {
   if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
   if (logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Max 15MB.' });
 
-  const buffer = Buffer.from(await logoFile.arrayBuffer());
   const logoPath = `schools/${user.school_id}/logo.png`;
 
-  // Upload to tenant-assets bucket (uses service role key)
+  // Upload to tenant-assets bucket (uses service role key). Deno needs a Blob
+  // here; a Node Buffer is not accepted as multipart form data by storage-js.
+  const logoBody = new Blob([await logoFile.arrayBuffer()], { type: 'image/png' });
   const { data: uploaded, error: uploadError } = await db.storage
     .from('tenant-assets')
-    .upload(logoPath, buffer, { upsert: true, contentType: 'image/png' });
+    .upload(logoPath, logoBody, { upsert: true, contentType: 'image/png', cacheControl: '3600' });
   if (uploadError) return res.status(500).json({ error: uploadError.message || 'Upload failed.' });
 
   // Generate public URL

@@ -176,7 +176,6 @@ function renderSchoolEditor(host, schoolId, school, plans) {
     const groupNames = [...new Set([...groups, ...additions])];
     const previousPlan = school.plan_code || '';
     const newPlan = form.querySelector('input[name="planCode"]:checked')?.value;
-    let settingsSaved = false;
     try {
       if (previousPlan && newPlan !== previousPlan && !window.confirm('Apply this subscription tier change immediately? The school’s current subscription price will be updated.')) return;
       await Data.updatePlatformSchool({
@@ -191,17 +190,31 @@ function renderSchoolEditor(host, schoolId, school, plans) {
         discountPercent: Math.min(100, Math.max(0, Number(school.discount_percent) || 0)),
         groupNames
       });
-      settingsSaved = true;
+
+      // Settings, group membership and subscription are committed at this
+      // point. Logo upload and directory refresh are independent follow-ups:
+      // report them specifically instead of hiding them behind a vague error.
+      const problems = [];
       if (logoInput.files?.[0]) {
-        await Data.uploadPlatformSchoolLogo(schoolId, logoInput.files[0]);
+        try {
+          await Data.uploadPlatformSchoolLogo(schoolId, logoInput.files[0]);
+        } catch (logoError) {
+          problems.push(`the logo could not be uploaded (${logoError.message || 'unknown error'})`);
+        }
       }
-      await Data.refreshPlatformSchools();
-      renderSchoolDirectory();
+      try {
+        await Data.refreshPlatformSchools();
+        renderSchoolDirectory();
+      } catch (refreshError) {
+        problems.push(`the directory could not be refreshed (${refreshError.message || 'unknown error'})`);
+      }
+      if (problems.length) {
+        showFormMessage(feedback, `School settings and groups were saved, but ${problems.join('; ')}. You can retry from this form.`, 'error');
+        return;
+      }
       closeSchoolEditor();
     } catch (error) {
-      showFormMessage(feedback, settingsSaved
-        ? `School settings were saved, but a follow-up step failed: ${error.message || 'refresh the directory and check the logo upload.'}`
-        : (error.message || 'Could not save school changes.'), 'error');
+      showFormMessage(feedback, error.message || 'Could not save school changes.', 'error');
     } finally {
       submit.disabled = false;
       submit.textContent = 'Save school changes';
