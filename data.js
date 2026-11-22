@@ -4310,9 +4310,9 @@ const Progression = {
       console.warn('[HMA] elective groups not loaded for path sync:', err?.message || err);
     }
 
-    const offered = this.subjectsForClass(classId);
+    const offered = Data.subjectsForClass(classId);
     const offeredIds = new Set(offered.map(s => String(s.id)));
-    const coreIds = this.coreSubjectsForClass(classId)
+    const coreIds = Data.coreSubjectsForClass(classId)
       .map(s => String(s.id))
       .filter(id => !groupedIds.has(id));
     const previous = (this.selectionFor(studentId)?.subjectIds || []).map(String);
