@@ -603,12 +603,17 @@ export function applyTenantBranding() {
     root.style.setProperty('--tenant-accent-2', accent2);
   }
 
-  // Favicon: use school logo if available
+  // Favicon and top-bar logo: use the school logo if available
+  const topLogo = document.getElementById('topbar-school-logo');
   if (school.logoUrl) {
     let icon = document.querySelector('link[rel="icon"]');
     if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.appendChild(icon); }
     icon.href = school.logoUrl;
     root.style.setProperty('--tenant-logo-url', `url("${school.logoUrl}")`);
+    if (topLogo) { topLogo.src = school.logoUrl; topLogo.alt = `${school.name} logo`; topLogo.hidden = false; }
+  } else if (topLogo) {
+    topLogo.hidden = true;
+    topLogo.removeAttribute('src');
   }
 
   // Watermark (print only)

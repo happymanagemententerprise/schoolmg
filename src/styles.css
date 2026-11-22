@@ -442,6 +442,8 @@ hidden, [hidden] { display: none !important; }
 .crumb b { font-weight: 400; color: #d2d1cb; }
 .crumb strong { color: var(--ink); }
 .top-actions { display: flex; align-items: center; gap: 18px; }
+.topbar-school-logo { height: 30px; max-width: 120px; object-fit: contain; }
+.topbar-school-logo[hidden] { display: none; }
 .icon-button { position: relative; color: #747b84; font-size: 18px; }
 .icon-button i { position: absolute; top: 1px; right: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--coral); }
 .topbar-user { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; }
@@ -1111,6 +1113,12 @@ tr.att-focused { background: var(--blue-soft); }
   font-size: 12px; cursor: pointer; background: var(--white);
 }
 .dept-check:hover { background: var(--paper); }
+.choice-group {
+  border: 1px solid var(--line); border-radius: 10px;
+  margin: 12px 0 0; padding: 10px 12px 12px;
+}
+.choice-group legend { padding: 0 6px; font-size: 12px; }
+.choice-group legend .status { margin-left: 6px; }
 .dept-check input { width: auto; flex-shrink: 0; margin: 0; accent-color: var(--blue); }
 
 /* ── Weekly topic rows ───────────────────────────────────────── */
@@ -1155,6 +1163,32 @@ tr.att-focused { background: var(--blue-soft); }
 
 /* ── Wide modal (register / class students) ─────────────────── */
 .modal-wide { width: min(1080px, 94vw); }
+
+/* ── Branded result card header / footer ─────────────────────── */
+.report-card-head {
+  display: flex; align-items: center; gap: 12px;
+  margin: 4px 0 14px; padding-bottom: 12px;
+  border-bottom: 2px solid var(--academy, var(--blue));
+}
+.report-card-logo { width: 56px; height: 56px; object-fit: contain; flex: 0 0 auto; }
+.report-card-logo-fallback {
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--academy, var(--blue)); border-radius: 8px;
+  font-weight: 800; color: var(--academy, var(--blue));
+  background: var(--academy-soft, #eef3f5);
+}
+.report-card-heading { min-width: 0; }
+.report-card-school {
+  margin: 0; font-size: 18px; line-height: 1.2;
+  color: var(--academy, var(--navy));
+}
+.report-card-heading .eyebrow { margin: 2px 0 0; }
+.report-card-footer {
+  margin-top: 18px; padding-top: 10px;
+  border-top: 1px solid #dcdcd6;
+  display: flex; justify-content: center;
+}
+.report-card-footer img { max-width: 240px; max-height: 90px; object-fit: contain; }
 
 /* ── Printing ───────────────────────────────────────────────────
    Reports print through the browser's own print dialog, so "Save as

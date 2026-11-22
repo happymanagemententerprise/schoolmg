@@ -1069,6 +1069,91 @@ export function renderAdminSubjects() {
     toast(`Subject ${name} added.`);
     draw();
   };
+
+  // ── Elective choice groups ────────────────────────────────
+  async function drawGroups() {
+    const body = $('elective-groups-body');
+    if (!body) return;
+    const groups = await Data.subjectChoiceGroups();
+    body.innerHTML = groups.map(g => {
+      const names = g.subjectIds.map(id => Data.subject(id)?.name).filter(Boolean);
+      const rule = g.minPicks === g.maxPicks ? `Pick ${g.maxPicks}` : `Pick ${g.minPicks}–${g.maxPicks}`;
+      return `<tr>
+        <td><strong>${esc(g.name)}</strong></td>
+        <td><span class="status review">${esc(rule)}</span></td>
+        <td class="muted-cell">${names.length ? esc(names.join(', ')) : '—'}</td>
+        <td class="role-row-actions">
+          <button type="button" class="text-button" data-edit-eg="${esc(g.id)}">Edit</button>
+          <button type="button" class="text-button" data-delete-eg="${esc(g.id)}">Delete</button>
+        </td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="4" class="muted-cell">No choice groups yet. Add one to let Year 10–12 students pick from sets of subjects.</td></tr>';
+
+    body.querySelectorAll('[data-edit-eg]').forEach(btn => {
+      btn.onclick = () => {
+        const g = groups.find(x => x.id === btn.dataset.editEg);
+        if (!g) return;
+        $('eg-id').value = g.id;
+        $('eg-name').value = g.name;
+        $('eg-min').value = g.minPicks;
+        $('eg-max').value = g.maxPicks;
+        renderGroupSubjects(g.subjectIds);
+        $('eg-feedback').textContent = '';
+        openModal('elective-group-modal');
+      };
+    });
+    body.querySelectorAll('[data-delete-eg]').forEach(btn => {
+      btn.onclick = async () => {
+        const g = groups.find(x => x.id === btn.dataset.deleteEg);
+        if (!g || !window.confirm(`Delete the choice group “${g.name}”?`)) return;
+        await Data.deleteSubjectChoiceGroup(g.id);
+        toast('Choice group deleted.');
+        await drawGroups();
+      };
+    });
+  }
+
+  function renderGroupSubjects(selected = []) {
+    const box = $('eg-subjects');
+    if (!box) return;
+    const senior = Data.subjects().filter(s => s.level !== 'JSS' && s.type !== 'core');
+    box.innerHTML = senior.map(s => `<label class="dept-check">
+      <input type="checkbox" value="${esc(s.id)}" ${selected.map(String).includes(String(s.id)) ? 'checked' : ''}>
+      <span>${subjectChip(s)}${esc(s.name)}</span>
+      <small class="muted-cell" style="margin-left:auto">${esc(s.group)}</small>
+    </label>`).join('') || '<p class="role-muted">Add some senior elective subjects first.</p>';
+  }
+
+  $('add-elective-group-btn')?.addEventListener('click', () => {
+    $('eg-id').value = '';
+    $('eg-name').value = '';
+    $('eg-min').value = '1';
+    $('eg-max').value = '1';
+    $('eg-feedback').textContent = '';
+    renderGroupSubjects();
+    openModal('elective-group-modal');
+  });
+  $('save-elective-group-btn')?.addEventListener('click', async () => {
+    const fb = $('eg-feedback');
+    const name = $('eg-name').value.trim();
+    const minPicks = Number($('eg-min').value);
+    const maxPicks = Number($('eg-max').value);
+    const subjectIds = [...$all('#eg-subjects input:checked')].map(i => i.value);
+    if (!name) { fb.textContent = 'Enter a group name.'; return; }
+    if (!Number.isFinite(minPicks) || minPicks < 1) { fb.textContent = 'Minimum picks must be at least 1.'; return; }
+    if (!Number.isFinite(maxPicks) || maxPicks < minPicks) { fb.textContent = 'Maximum picks must be at least the minimum.'; return; }
+    if (subjectIds.length < maxPicks) { fb.textContent = `Add at least ${maxPicks} subjects to this group.`; return; }
+    try {
+      await Data.saveSubjectChoiceGroup({
+        id: $('eg-id').value || null, name, minPicks, maxPicks, subjectIds
+      });
+      closeModal('elective-group-modal');
+      toast('Choice group saved.');
+      await drawGroups();
+    } catch (err) { fb.textContent = err.message || 'Could not save this group.'; }
+  });
+
+  drawGroups();
 }
 
 export function syncSubjectForm() {

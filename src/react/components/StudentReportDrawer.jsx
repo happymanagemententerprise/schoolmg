@@ -11,11 +11,13 @@ import {
 import { openDrawer } from '../../router.js';
 import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
+import resultFooter from '../../../assets/result-footer.png';
 
 export default function StudentReportDrawer({ studentId, term: termProp = null }) {
   const currentUser = getCurrentUser();
   const s = Data.student(studentId);
   if (!s) return null;
+  const school = Data.activeSchool();
 
   const [reportTerm, setReportTerm] = useState(termProp || currentTerm());
   const [selectedSessionId, setSelectedSessionId] = useState(null);
@@ -56,8 +58,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
         {selectedSessionId !== null ? (
           <PreviousSessionPanel studentId={studentId} sessionId={selectedSessionId} sessionName={selectedSessionName} />
         ) : <>
-        <p className="eyebrow">{`Term ${term} report · ${Data.session().name}`}</p>
-        
+        <ReportCardHead school={school} term={term} />
         <h2>{s.name}</h2>
         <p className="drawer-meta">{`${cl?.name || '—'} · ${esc(s.admissionNo || '—')}`}</p>
         <div className="report-score">
@@ -76,6 +77,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           </div>
         </div>
         {mentor && <MentorChip mentor={mentor} />}
+        <ReportCardFooter />
         <div className="drawer-actions">
           <button className="btn-primary" disabled>Download report ↓</button>
           <button className="outline-button" disabled>Print / PDF ↗</button>
@@ -205,7 +207,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
               <option key={t.term} value={t.term}>{t.name}</option>
             ))}
           </select>
-          <p className="eyebrow">{`Term ${term} report · ${Data.session().name}`}</p>
+          <ReportCardHead school={school} term={term} />
           <h2>{s.name}</h2>
           <p className="drawer-meta">{`${cl?.name || '—'} · ${s.admissionNo || '—'}`}</p>
           <div className="report-score">
@@ -291,6 +293,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
             </div>
           </div>
           {mentor && <MentorChip mentor={mentor} />}
+          <ReportCardFooter />
           <div className="drawer-actions">
             <button className="btn-primary" onClick={handleDownload}>Download report ↓</button>
             <button className="outline-button" onClick={printReportPdf}>Print / PDF ↗</button>
@@ -312,6 +315,29 @@ function MentorChip({ mentor }) {
         {mentor.name} · {mentor.subject || 'Mentor'}
         {mentor.phone ? ` · ${mentor.phone}` : ''}
       </span>
+    </div>
+  );
+}
+
+function ReportCardHead({ school, term }) {
+  const name = school?.name || 'School';
+  return (
+    <div className="report-card-head">
+      {school?.logoUrl
+        ? <img className="report-card-logo" src={school.logoUrl} alt={`${name} logo`} />
+        : <span className="report-card-logo report-card-logo-fallback">{name.slice(0, 2).toUpperCase()}</span>}
+      <div className="report-card-heading">
+        <h3 className="report-card-school">{name}</h3>
+        <p className="eyebrow">{`Term ${term} report · ${Data.session().name}`}</p>
+      </div>
+    </div>
+  );
+}
+
+function ReportCardFooter() {
+  return (
+    <div className="report-card-footer" aria-hidden="true">
+      <img src={resultFooter} alt="" />
     </div>
   );
 }

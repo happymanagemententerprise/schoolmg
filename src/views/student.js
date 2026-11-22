@@ -216,7 +216,7 @@ export function renderStudentSubjectsPanel() {
   btn.onclick = openChooseSubjectsModal;
 }
 
-export function openChooseSubjectsModal() {
+export async function openChooseSubjectsModal() {
   const currentUser = getCurrentUser();
   const sid = currentUser.studentId;
   const st  = Data.student(sid);
@@ -226,15 +226,18 @@ export function openChooseSubjectsModal() {
   const subs   = Academic.classSubjects(cl.id);
   const counts = Progression.selectionCounts() || { minTotal: 8, general: 1, stream: 5 };
   const sel    = Progression.selectionFor(sid);
-  const cur    = (sel && sel.status !== 'pending') ? (sel.subjectIds || []) : [];
-  set_csState({ sid, year, previous: cur });
+  const cur    = (sel && sel.status !== 'pending') ? (sel.subjectIds || []).map(String) : [];
+  const groups = year >= 10 ? await Data.subjectChoiceGroups() : [];
+  const groupedIds = new Set(groups.flatMap(g => g.subjectIds.map(String)));
+  set_csState({ sid, year, previous: cur, groups });
 
   $('cs-eyebrow').textContent =
     `${st.name.split(' ')[0]}, choose from the subjects offered in the ${cl.stream ? cl.stream : cl.level} track. ` +
     `You need at least ${counts.minTotal} subjects (${counts.general} general + ${counts.stream} stream/electives).`;
   $('cs-rules').innerHTML = `<p class="role-muted" style="margin:0">Core subjects stay, this choice decides your remaining subjects. ` +
+    (groups.length ? 'Each choice group has its own pick rule. ' : '') +
     (year >= 11 ? 'Changes above this are reviewed by your class teacher before they take effect.' : 'Your choice is effective immediately.') + '</p>';
-  $('cs-list').innerHTML = subs.map(sub => {
+  const regular = subs.filter(sub => !groupedIds.has(String(sub.id))).map(sub => {
     const locked = sub.type === 'core' || sub.group === 'General' || (cl.stream && sub.group === cl.stream);
     return `<label class="dept-check">
       <input type="checkbox" value="${sub.id}" ${cur.includes(String(sub.id)) ? 'checked' : ''}>
@@ -242,6 +245,20 @@ export function openChooseSubjectsModal() {
       <small class="muted-cell" style="margin-left:auto">${locked ? (sub.type === 'core' ? 'core' : sub.group) : 'elective'}</small>
     </label>`;
   }).join('');
+  const groupHtml = groups.map(g => {
+    const options = g.subjectIds.map(id => Data.subject(id)).filter(Boolean);
+    if (!options.length) return '';
+    const rule = g.minPicks === g.maxPicks ? `Choose ${g.maxPicks}` : `Choose ${g.minPicks}–${g.maxPicks}`;
+    const single = g.maxPicks === 1;
+    return `<fieldset class="choice-group" data-eg-id="${esc(g.id)}" data-eg-min="${g.minPicks}" data-eg-max="${g.maxPicks}">
+      <legend><strong>${esc(g.name)}</strong> <span class="status review">${esc(rule)}</span></legend>
+      ${options.map(sub => `<label class="dept-check">
+        <input type="${single ? 'radio' : 'checkbox'}" name="eg-${esc(g.id)}" value="${esc(sub.id)}" ${cur.includes(String(sub.id)) ? 'checked' : ''}>
+        <span>${subjectChip(sub)}${esc(sub.name)}</span>
+      </label>`).join('')}
+    </fieldset>`;
+  }).join('');
+  $('cs-list').innerHTML = regular + groupHtml;
   $('cs-feedback').hidden = true;
   $('cs-save-btn').onclick = saveChooseSubjects;
   openModal('choose-subjects-modal');
@@ -256,6 +273,17 @@ export async function saveChooseSubjects() {
   if (!checked.length)  { fail('Select at least one subject.'); return; }
   if (checked.length < counts.minTotal) { fail(`Pick at least ${counts.minTotal} subjects (${checked.length} chosen so far).`); return; }
   if (!_csState) return;
+
+  for (const group of $all('#cs-list .choice-group')) {
+    const min = Number(group.dataset.egMin), max = Number(group.dataset.egMax);
+    const picked = [...group.querySelectorAll('input:checked')].map(i => i.value);
+    const label = group.querySelector('legend strong')?.textContent || 'Choice group';
+    if (picked.length < min || picked.length > max) {
+      const rule = min === max ? `${min}` : `${min}–${max}`;
+      fail(`${label}: choose ${rule} subject${max === 1 ? '' : 's'}.`);
+      return;
+    }
+  }
 
   if (_csState.year >= 11) {
     await Progression.chooseSubjects(_csState.sid, checked, { status: 'pending', userId: currentUser.id });

@@ -131,6 +131,7 @@
         <strong id="page-title">Overview</strong>
       </div>
       <div class="top-actions">
+        <img id="topbar-school-logo" class="topbar-school-logo" alt="" hidden>
         <label class="active-school-control" id="active-school-control" for="active-school-select" hidden>
           <span>School</span>
           <select id="active-school-select" aria-label="Active school"></select>
@@ -450,6 +451,20 @@
           <table>
             <thead><tr><th>Subject</th><th>Level</th><th>Track</th><th>Type</th><th>Teachers</th><th>Classes</th></tr></thead>
             <tbody id="admin-subjects-table"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel mt16">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Year 10–12</p><h2>Elective choice groups</h2>
+            <p class="subcopy">Subjects a student must choose from, for example pick 1 of Physics, Chemistry or Biology.</p></div>
+          <button class="btn-primary" id="add-elective-group-btn">+ New group</button>
+        </div>
+        <div class="table-wrap mt16">
+          <table>
+            <thead><tr><th>Group</th><th>Pick rule</th><th>Subjects</th><th></th></tr></thead>
+            <tbody id="elective-groups-body"></tbody>
           </table>
         </div>
       </div>
@@ -1862,6 +1877,28 @@
     <div class="modal-footer">
       <button class="outline-button" data-modal="add-subject-modal" style="width:auto;margin:0">Cancel</button>
       <button class="btn-primary" id="save-subject-btn" style="width:auto;margin:0">Add subject</button>
+    </div>
+  </div>
+</div>
+
+<!-- Elective choice group modal -->
+<div class="modal-overlay" hidden id="elective-group-modal" aria-hidden="true"
+     x-data x-show="$store.modals['elective-group-modal']">
+  <div class="modal">
+    <div class="modal-header"><h3>Elective choice group</h3><button type="button" class="close-modal" data-modal="elective-group-modal">&times;</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="eg-id">
+      <div class="form-group"><label for="eg-name">Group name</label><input id="eg-name" type="text" placeholder="e.g. Science electives"></div>
+      <div class="form-row tight">
+        <div class="form-group"><label for="eg-min">Minimum picks</label><input id="eg-min" type="number" min="1" value="1"></div>
+        <div class="form-group"><label for="eg-max">Maximum picks</label><input id="eg-max" type="number" min="1" value="1"></div>
+      </div>
+      <div class="form-group"><label>Subjects in this group</label><div id="eg-subjects" class="dept-check-grid"></div></div>
+      <div id="eg-feedback" class="form-feedback mt8"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="outline-button" data-modal="elective-group-modal" style="width:auto;margin:0">Cancel</button>
+      <button class="btn-primary" id="save-elective-group-btn" style="width:auto;margin:0">Save group</button>
     </div>
   </div>
 </div>

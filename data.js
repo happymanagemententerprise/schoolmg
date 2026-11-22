@@ -41,7 +41,8 @@ const SCHOOL_SCOPED_TABLES = new Set([
   'lms_quizzes', 'notification_dispatches', 'parent_engagements', 'parent_pickup_pins',
   'parent_students', 'path_requests', 'portfolio_artifacts', 'promotion_overrides', 'promotions',
   'push_subscriptions', 'remarks', 'rooms', 'score_uploads', 'sessions', 'student_transfers',
-  'students', 'subject_selection_rules', 'subject_selections', 'subjects', 'teacher_classes',
+  'students', 'subject_choice_group_items', 'subject_choice_groups', 'subject_selection_rules',
+  'subject_selections', 'subjects', 'teacher_classes',
   'teacher_recognitions', 'teacher_subjects', 'terms', 'time_slots', 'timetable_settings',
   'timetable_swaps', 'timetables', 'users', 'weekly_topics',
   'grading_structures', 'fee_structures', 'student_fees', 'payment_transactions',
@@ -2075,7 +2076,7 @@ const Data = {
       const token = await this.getAccessToken();
       const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
       const response = await fetch(`${base}/api/users/${encodeURIComponent(userId)}/password`, {
-        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(_activeSchoolId || this.activeSchool()?.id || ''), 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: newPassword })
       });
       if (!response.ok) {
@@ -2087,7 +2088,7 @@ const Data = {
     const token = await this.getAccessToken();
     const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     const response = await fetch(`${base}/api/users/${encodeURIComponent(userId)}/password`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(_activeSchoolId || this.activeSchool()?.id || ''), 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: newPassword })
     });
     if (!response.ok) {
@@ -2099,6 +2100,8 @@ const Data = {
 
   async addUser(u) {
     const token = await this.getAccessToken();
+    const schoolId = _activeSchoolId || this.activeSchool()?.id;
+    if (!schoolId) throw new Error('Select an active school and try again.');
     const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
     const payload = {
       name: u.name, email: u.email,
@@ -2119,7 +2122,7 @@ const Data = {
     _cache.users.push(record);
     DB.set('users', _cache.users);
     const response = await fetch(`${base}/api/users`, {
-      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(schoolId), 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...payload, password: u.password })
     });
     const saved = await response.json().catch(() => ({}));
@@ -4305,6 +4308,49 @@ const Progression = {
       general:  Number(r.general_count) ?? 1,
       stream:   Number(r.stream_count) ?? 5
     } : { minTotal: 8, general: 1, stream: 5 };
+  },
+
+  // ── Elective choice groups ────────────────────────────────
+  async subjectChoiceGroups() {
+    if (_demoMode) return [];
+    const { data: groups, error } = await _sb.from('subject_choice_groups')
+      .select('id,name,min_picks,max_picks').order('name');
+    if (error || !groups?.length) return [];
+    const { data: items } = await _sb.from('subject_choice_group_items')
+      .select('group_id,subject_id').in('group_id', groups.map(g => g.id));
+    return groups.map(g => ({
+      id: String(g.id),
+      name: g.name,
+      minPicks: Number(g.min_picks),
+      maxPicks: Number(g.max_picks),
+      subjectIds: (items || []).filter(i => String(i.group_id) === String(g.id))
+        .map(i => String(i.subject_id))
+    }));
+  },
+  async saveSubjectChoiceGroup({ id, name, minPicks, maxPicks, subjectIds }) {
+    if (_demoMode) throw new Error('Local demo mode cannot save elective groups.');
+    const { data: group, error } = await _sb.from('subject_choice_groups')
+      .upsert({
+        ...(id ? { id: Number(id) } : {}),
+        name: String(name || '').trim(),
+        min_picks: Number(minPicks),
+        max_picks: Number(maxPicks)
+      }, { onConflict: 'id' }).select().single();
+    if (error) throw new Error(error.message);
+    await _sb.from('subject_choice_group_items').delete().eq('group_id', group.id);
+    if (subjectIds?.length) {
+      const { error: itemError } = await _sb.from('subject_choice_group_items').insert(
+        subjectIds.map(sid => ({ group_id: group.id, subject_id: Number(sid) }))
+      );
+      if (itemError) throw new Error(itemError.message);
+    }
+    return { id: String(group.id) };
+  },
+  async deleteSubjectChoiceGroup(id) {
+    if (_demoMode) throw new Error('Local demo mode cannot delete elective groups.');
+    const { error } = await _sb.from('subject_choice_groups').delete().eq('id', Number(id));
+    if (error) throw new Error(error.message);
+    return true;
   },
 
   // ── Approvals (VP proposes, principal disposes) ───────────
