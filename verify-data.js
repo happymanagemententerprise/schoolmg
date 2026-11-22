@@ -364,6 +364,12 @@ const harness = `
   eq('upsert clears note',    pr2.note, '');
   eq('one row per student',   Data.pathRequests().filter(r => r.studentId === '4').length, 1);
 
+  // Placement closes the request and rebuilds the subject bundle.
+  await Progression.assignClass('4', '13', { reason: 'stream_placement', userId: 1002 });
+  eq('placement approves request', Progression.pathRequest('4').status, 'approved');
+  eq('placement sets stream',      Progression.pathRequest('4').stream, 'Science');
+  eq('placement keeps core subjects', Progression.effectiveSubjects('4')?.sort(), ['1', '2', '3']);
+
   // ── daily attendance (migration 20260930_attendance_daily.sql) ──
   eq('dayStatus present',   Data.dayStatus('1', 1, 0, 1), 'present');
   eq('dayStatus late',      Data.dayStatus('1', 1, 2, 1), 'late');

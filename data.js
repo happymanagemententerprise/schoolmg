@@ -577,6 +577,7 @@ function _hydrate(raw) {
     status:     r.status || 'pending',
     requestedBy: r.requested_by ? String(r.requested_by) : null,
     decidedBy:  r.decided_by ? String(r.decided_by) : null,
+    decidedAt:  r.decided_at || null,
     note:       r.note || '',
     at:         r.created_at || null
   }));
@@ -2352,6 +2353,12 @@ const Data = {
       const groupOk = !cl.stream || s.group === 'General' || s.group === cl.stream;
       return levelOk && groupOk;
     });
+  },
+  // The subjects that must follow a student's class/path automatically.
+  // Stream electives are deliberately excluded: they are the student's pick.
+  coreSubjectsForClass(classId) {
+    return this.subjectsForClass(classId).filter(s =>
+      s.type === 'core' || !s.group || s.group === 'General');
   },
 
   async addSubject({ name, code, type = 'additional', color = 'blue', level = 'BOTH', group = 'General' }) {
@@ -4240,7 +4247,7 @@ const Progression = {
     const fromClassId = st.classId;
     const fromCls = Data.cls(fromClassId);
     const toCls   = Data.cls(toClassId);
-    const movedStream = !!fromCls?.stream && !!toCls?.stream && fromCls.stream !== toCls.stream;
+    const movedStream = (fromCls?.stream || null) !== (toCls?.stream || null);
 
     _cache.students = _cache.students.map(s => s.id === String(studentId)
       ? { ...s, classId: String(toClassId), className: toCls?.name || s.className } : s);
@@ -4274,13 +4281,70 @@ const Progression = {
       console.warn('[HMA] class assignment not saved:', err?.message || err);
     }
 
-    // A stream change makes the old subject registration meaningless.
+    // A path/stream change moves the student to a different subject bundle:
+    // keep the new path's core subjects, drop old-stream electives, and make
+    // any recorded path request show as decided.
     if (movedStream) {
+      await this.syncPathSubjects(studentId, toClassId, userId);
+      await this.approvePathRequest(studentId, toCls?.stream || null, toClassId, userId);
+    }
+    return true;
+  },
+
+  // Rebuild a student's subject list after a stream change. Core/general
+  // subjects follow the new class; stream electives are cleared so they can
+  // be chosen again for the new path.
+  async syncPathSubjects(studentId, classId, userId) {
+    const cl = Data.cls(classId);
+    if (!cl || Number(cl.year) < 10) {
       delete _cache.subjectSelections[String(studentId)];
       try { await _sb.from('subject_selections').delete().eq('student_id', Number(studentId)); }
       catch (err) { console.warn('[HMA] selections not cleared:', err?.message || err); }
+      return;
     }
-    return true;
+
+    let groupedIds = new Set();
+    try {
+      groupedIds = new Set((await this.subjectChoiceGroups()).flatMap(g => g.subjectIds.map(String)));
+    } catch (err) {
+      console.warn('[HMA] elective groups not loaded for path sync:', err?.message || err);
+    }
+
+    const offered = this.subjectsForClass(classId);
+    const offeredIds = new Set(offered.map(s => String(s.id)));
+    const coreIds = this.coreSubjectsForClass(classId)
+      .map(s => String(s.id))
+      .filter(id => !groupedIds.has(id));
+    const previous = (this.selectionFor(studentId)?.subjectIds || []).map(String);
+    const kept = previous.filter(id => offeredIds.has(id) && !groupedIds.has(id));
+    const ids = [...new Set([...coreIds, ...kept])];
+    await this.chooseSubjects(studentId, ids, { status: 'effective', userId });
+  },
+
+  // Admin placement is the school's decision: close the loop on the student's
+  // saved path request and record the class that was actually assigned.
+  async approvePathRequest(studentId, stream, classId, userId) {
+    if (!stream) return;
+    const sid = String(studentId);
+    const sessionId = Data.session()._id;
+    const decidedAt = new Date().toISOString();
+    _cache.pathRequests = (_cache.pathRequests || []).map(r =>
+      String(r.studentId) === sid && (!sessionId || String(r.sessionId) === String(sessionId))
+        ? { ...r, stream, status: 'approved', targetClassId: String(classId),
+            decidedBy: userId ? String(userId) : null, decidedAt }
+        : r);
+    if (!sessionId) return;
+    try {
+      await _sb.from('path_requests').update({
+        requested_stream: stream,
+        target_class_id: Number(classId),
+        status: 'approved',
+        decided_by: userId ? Number(userId) : null,
+        decided_at: decidedAt
+      }).eq('student_id', Number(studentId)).eq('session_id', Number(sessionId));
+    } catch (err) {
+      console.warn('[HMA] path decision not saved:', err?.message || err);
+    }
   },
 
   // ── Subject registration ─────────────────────────────────
