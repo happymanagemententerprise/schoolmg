@@ -354,7 +354,7 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
             }) : (
               <tr>
                 <td colSpan={3} className="muted-cell">
-                  {poolClass ? 'No entrants in the pool right now.' : 'No pool class configured yet (set one class to selection mode "pool").'}
+                  {poolClass ? 'No entrants in the pool right now.' : 'No Grade 10 Pool class configured yet.'}
                 </td>
               </tr>
             )}

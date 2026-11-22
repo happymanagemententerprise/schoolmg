@@ -75,7 +75,8 @@ function section(title) { console.log(`\n${title}`); }
 
   const byId = new Map(classes.map(c => [c.id, c]));
   const chainYears = [7, 8, 10, 11];
-  const chainRows = classes.filter(c => chainYears.includes(c.year));
+  const chainRows = classes.filter(c =>
+    chainYears.includes(c.year) && c.class_name !== 'Grade 10 Pool');
   check('Chain years are present', chainRows.length > 0, `found ${chainRows.length}`);
 
   for (const c of chainRows) {
@@ -93,8 +94,14 @@ function section(title) { console.log(`\n${title}`); }
       `selection_mode=${c.selection_mode}`);
   }
 
+  const wrongPools = classes.filter(c =>
+    c.selection_mode === 'pool' &&
+    (c.year === 9 || (c.year === 10 && c.stream)));
+  check('Checkpoint and track classes are not pools', wrongPools.length === 0,
+    wrongPools.map(c => `${c.class_name} (year ${c.year}, ${c.stream})`).join(', '));
+
   const grade9 = classes.filter(c => c.year === 9);
-  check('Grade 9 is a pool', grade9.every(c => c.selection_mode === 'pool'),
+  check('Grade 9 is a chain/checkpoint', grade9.every(c => c.selection_mode === 'chain'),
     grade9.map(c => `${c.class_name}=${c.selection_mode}`).join(', '));
   check('Grade 9 has no single next class', grade9.every(c => c.next_class_id === null));
 

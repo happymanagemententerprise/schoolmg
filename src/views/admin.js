@@ -2146,7 +2146,7 @@ export function renderProgressionPool() {
       <td>${esc(s.admissionNo || '—')}</td>
       <td><button class="outline-button" data-place="${s.id}">Place in track</button></td>
     </tr>`).join('')
-    : `<tr><td colspan="3" class="muted-cell">${Progression.poolClass() ? 'No entrants in the pool right now.' : 'No pool class configured yet (set one class to selection mode "pool").'}</td></tr>`;
+    : `<tr><td colspan="3" class="muted-cell">${Progression.poolClass() ? 'No entrants in the pool right now.' : 'No Grade 10 Pool class configured yet.'}</td></tr>`;
   $all('#pr-pool-table [data-place]').forEach(btn => btn.addEventListener('click', () => openPlacementModal(btn.dataset.place)));
   const closeBtn = $('pr-close-pool-btn');
   closeBtn.disabled = !entrants.length;

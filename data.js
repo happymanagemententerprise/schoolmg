@@ -4011,7 +4011,21 @@ const Progression = {
   },
 
   // ── Grade 10 Pool ────────────────────────────────────────
-  poolClass()     { return Data.classes().find(c => c.selectionMode === 'pool') || null; },
+  // The holding class is identified by its role, not by whichever class
+  // happens to be marked `pool`. Grade 9 is a checkpoint and the Grade 10
+  // tracks are placement targets; neither is a pool.
+  isPoolClass(c) {
+    if (!c || c.level !== 'SS' || Number(c.year) !== 10 || !!c.stream) return false;
+    const name = String(c.name || '').trim().toLowerCase();
+    return name === 'grade 10 pool' || c.selectionMode === 'pool';
+  },
+  poolClass() {
+    const classes = Data.classes() || [];
+    return classes.find(c => this.isPoolClass(c) &&
+             String(c.name || '').trim().toLowerCase() === 'grade 10 pool')
+        || classes.find(c => this.isPoolClass(c))
+        || null;
+  },
   poolClassName() { return this.poolClass()?.name || 'Grade 10 Pool'; },
   isPoolEntrant(studentId) {
     const st = Data.student(studentId);
