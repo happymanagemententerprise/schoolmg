@@ -6,6 +6,7 @@ import { Data, DB } from './data/index.js';
 import { clearPrevSessionCache } from './data/prevSessionCache.js';
 import { getCurrentUser, setCurrentUser } from './state.js';
 import { $, $q, $all, toast, avatarInitials } from './utils.js';
+import { openModal, closeModal } from './modals.js';
 
 // ── Capability helpers ───────────────────────────────────────
 export function isTeacher(user) {
@@ -276,7 +277,7 @@ export function initLogin() {
       const session = await Data.getSession();
       const email = session?.user?.email || emailI.value.trim().toLowerCase();
       await Data.signOut();
-      $('auth-recovery-modal').hidden = true;
+      closeModal('auth-recovery-modal');
       $('password-recovery-form').reset();
       window.history.replaceState(null, '', window.location.pathname);
       $('app-shell').hidden = true;
@@ -339,7 +340,7 @@ export function openPasswordRecovery(email = '') {
   if (email) $('login-email').value = email;
   $('login-screen').hidden = false;
   $('app-shell').hidden = true;
-  $('auth-recovery-modal').hidden = false;
+  openModal('auth-recovery-modal');
   $('recovery-password').focus();
 }
 

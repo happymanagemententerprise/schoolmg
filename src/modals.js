@@ -21,6 +21,7 @@ export function openModal(id) {
   if (modalStore) modalStore[id] = true;
   if (m) {
     m.hidden = false;
+    m.classList.add('modal-open');
     m.setAttribute('aria-hidden', 'false');
   }
 }
@@ -31,6 +32,20 @@ export function closeModal(id) {
   if (modalStore) modalStore[id] = false;
   if (m) {
     m.hidden = true;
+    m.classList.remove('modal-open');
     m.setAttribute('aria-hidden', 'true');
   }
+}
+
+// Modals must be closed before any view code runs. The HTML `hidden`
+// attribute is kept as a first line of defence, but older cached HTML can
+// lack it, so enforce the same state from JavaScript on every page load.
+export function initModals() {
+  const modalStore = window.Alpine?.store?.('modals');
+  document.querySelectorAll('.modal-overlay').forEach(m => {
+    if (modalStore && m.id) modalStore[m.id] = false;
+    m.hidden = true;
+    m.classList.remove('modal-open');
+    m.setAttribute('aria-hidden', 'true');
+  });
 }
