@@ -896,8 +896,9 @@ tr:last-child td { border-bottom: 0; }
   padding: 20px;
 }
 /* Only an explicitly opened modal is laid out. This keeps every overlay
-   invisible before Alpine/JS starts, including on cached HTML. */
-.modal-overlay.modal-open { display: flex; }
+   invisible before Alpine/JS starts, including on cached HTML. `!important`
+   lets the class win over any stale inline style left by Alpine's x-show. */
+.modal-overlay.modal-open { display: flex !important; }
 .modal {
   background: var(--white); border-radius: 10px;
   width: min(480px, 100%); box-shadow: 0 24px 60px rgba(0,0,0,.2);
@@ -1403,6 +1404,16 @@ tr.att-focused { background: var(--blue-soft); }
 .leaderboard-toggle:hover { border-color: var(--blue); color: var(--blue); }
 .leaderboard-toggle.active { border-color: var(--blue); background: var(--blue); color: #fff; }
 .leaderboard-toggle:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+/* Top 3 heading doubles as a grouping toggle. */
+.leaderboard-heading-toggle {
+  appearance: none; background: none; border: 0; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.leaderboard-heading-toggle:hover { color: var(--blue); }
+.leaderboard-heading-toggle:focus-visible { outline: 2px solid var(--brass); outline-offset: 4px; border-radius: 4px; }
+.leaderboard-toggle-icon { font-size: 15px; color: var(--muted); }
+.leaderboard-heading-toggle[aria-pressed="true"] .leaderboard-toggle-icon { color: var(--blue); }
 @media (max-width: 640px) {
   .results-panel-heading { flex-direction: column; }
   .results-panel-heading .select-inline { width: 100%; }

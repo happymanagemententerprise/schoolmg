@@ -213,17 +213,29 @@ export function studentRowMenu(sid) {
   </div>`;
 }
 
+// Several render paths call bindStudentRowMenus(), and some of them bind every
+// row menu in the document. Track elements so a button is never wired twice —
+// duplicate listeners made the row menu open and immediately close again.
+const boundStudentMenuButtons = new WeakSet();
+function bindStudentMenuOnce(selector, handler) {
+  $all(selector).forEach(btn => {
+    if (boundStudentMenuButtons.has(btn)) return;
+    boundStudentMenuButtons.add(btn);
+    btn.addEventListener('click', handler);
+  });
+}
+
 export function bindStudentRowMenus() {
   const currentUser = getCurrentUser();
-  $all('[data-menu-toggle]').forEach(btn => btn.addEventListener('click', e => {
+  bindStudentMenuOnce('[data-menu-toggle]', e => {
     e.stopPropagation();
-    const list = btn.nextElementSibling;
+    const list = e.currentTarget.nextElementSibling;
     const open = list.hidden;
     closeMenus();
     if (open) {
       list.hidden = false;
       list.classList.add('row-menu-floating');
-      const anchor = btn.getBoundingClientRect();
+      const anchor = e.currentTarget.getBoundingClientRect();
       const menu = list.getBoundingClientRect();
       const left = Math.max(8, Math.min(anchor.right - menu.width, window.innerWidth - menu.width - 8));
       const below = anchor.bottom + menu.height + 8 <= window.innerHeight;
@@ -233,24 +245,24 @@ export function bindStudentRowMenus() {
       list.style.left = `${left}px`;
       list.style.top = `${top}px`;
     }
-  }));
-  $all('[data-student]').forEach(btn => btn.addEventListener('click', () => {
-    closeMenus(); openStudentReport(btn.dataset.student);
-  }));
-  $all('[data-student-mentor]').forEach(btn => btn.addEventListener('click', () => {
+  });
+  bindStudentMenuOnce('[data-student]', e => {
+    closeMenus(); openStudentReport(e.currentTarget.dataset.student);
+  });
+  bindStudentMenuOnce('[data-student-mentor]', e => {
     closeMenus();
-    import('./teacher.js').then(({ openMentorModal }) => openMentorModal(btn.dataset.studentMentor));
-  }));
-  $all('[data-student-reset]').forEach(btn => btn.addEventListener('click', () => {
-    closeMenus(); openResetPasswordModal(btn.dataset.studentReset);
-  }));
-  $all('[data-student-stream]').forEach(btn => btn.addEventListener('click', () => {
+    import('./teacher.js').then(({ openMentorModal }) => openMentorModal(e.currentTarget.dataset.studentMentor));
+  });
+  bindStudentMenuOnce('[data-student-reset]', e => {
+    closeMenus(); openResetPasswordModal(e.currentTarget.dataset.studentReset);
+  });
+  bindStudentMenuOnce('[data-student-stream]', e => {
     closeMenus();
-    openChangeStreamModal(btn.dataset.studentStream);
-  }));
-  $all('[data-student-archive]').forEach(btn => btn.addEventListener('click', () => {
+    openChangeStreamModal(e.currentTarget.dataset.studentStream);
+  });
+  bindStudentMenuOnce('[data-student-archive]', e => {
     closeMenus();
-    const sid = btn.dataset.studentArchive;
+    const sid = e.currentTarget.dataset.studentArchive;
     const s = Data.student(sid);
     const archived = !!(s && s.status === 'archived');
     askSensitiveConfirm(
@@ -263,7 +275,7 @@ export function bindStudentRowMenus() {
         renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
         toast(archived ? `${s.name} restored.` : `${s.name} archived.`);
       });
-  }));
+  });
 }
 
 export function openChangeStreamModal(sid) {
@@ -1395,6 +1407,10 @@ export function renderAdminAnalytics() {
 }
 
 // ── Admin · Leaderboard ───────────────────────────────────────
+// Remember whether the Top 3 cards are grouped by class or by subject
+// across re-renders (term changes, leaving and returning to the page).
+let top3GroupBySubject = false;
+
 export function renderAdminLeaderboard() {
   const term = currentTerm();
   const topN = 10;
@@ -1505,30 +1521,72 @@ export function renderAdminLeaderboard() {
     };
   });
 
-  $('leaderboard-subjects').innerHTML = classes.map(cl => {
-    const classStudents = Data.studentsByClass(cl.id).filter(s => s.status !== 'archived');
-    const subjectCards = Data.subjectsForClass(cl.id).map(subject => {
-      const ranked = classStudents.map(student => ({
-        student,
-        score: Academic.subjectScore(student.id, subject.id, term)
-      })).filter(row => row.score !== null && row.score !== undefined)
-        .sort((a, b) => b.score - a.score || a.student.name.localeCompare(b.student.name))
-        .slice(0, 3);
-      if (!ranked.length) return '';
-      return `<article class="panel">
-        <div class="panel-heading"><h3>${esc(subject.name)}</h3><span class="read-only-badge">Top ${ranked.length}</span></div>
-        <div class="table-wrap mt16"><table>
-          <thead><tr><th>#</th><th>Student</th><th>${esc(termNameOf(term))}</th></tr></thead>
-          <tbody>${ranked.map((row, i) => `<tr>
-            <td><strong class="leaderboard-rank ${i < 3 ? 'top-' + (i + 1) : ''}">${i + 1}</strong></td>
-            <td><div class="student"><span class="student-avatar ${toneClass(row.student.tone)}">${row.student.initials}</span>${esc(row.student.name)}</div></td>
-            <td><span class="score">${row.score}%</span></td>
-          </tr>`).join('')}</tbody>
-        </table></div>
-      </article>`;
-    }).filter(Boolean).join('');
-    return subjectCards ? `<section><h3 class="mb8">${esc(cl.name)}</h3><div style="display:grid;gap:12px">${subjectCards}</div></section>` : '';
-  }).filter(Boolean).join('') || '<p class="muted-cell">No subject scores recorded for this term.</p>';
+  const rankFor = (students, subject) => students.map(student => ({
+    student,
+    score: Academic.subjectScore(student.id, subject.id, term)
+  })).filter(row => row.score !== null && row.score !== undefined)
+    .sort((a, b) => b.score - a.score || a.student.name.localeCompare(b.student.name))
+    .slice(0, 3);
+
+  const top3Card = (label, ranked) => !ranked.length ? '' : `<article class="panel">
+    <div class="panel-heading"><h3>${esc(label)}</h3><span class="read-only-badge">Top ${ranked.length}</span></div>
+    <div class="table-wrap mt16"><table>
+      <thead><tr><th>#</th><th>Student</th><th>${esc(termNameOf(term))}</th></tr></thead>
+      <tbody>${ranked.map((row, i) => `<tr>
+        <td><strong class="leaderboard-rank ${i < 3 ? 'top-' + (i + 1) : ''}">${i + 1}</strong></td>
+        <td><div class="student"><span class="student-avatar ${toneClass(row.student.tone)}">${row.student.initials}</span>${esc(row.student.name)}</div></td>
+        <td><span class="score">${row.score}%</span></td>
+      </tr>`).join('')}</tbody>
+    </table></div>
+  </article>`;
+
+  const top3Group = (title, cards) => cards
+    ? `<section><h3 class="mb8">${esc(title)}</h3><div style="display:grid;gap:12px">${cards}</div></section>`
+    : '';
+
+  const renderTop3 = () => {
+    const groups = top3GroupBySubject
+      ? (() => {
+          const bySubject = new Map();
+          classes.forEach(cl => {
+            const classStudents = Data.studentsByClass(cl.id).filter(s => s.status !== 'archived');
+            Data.subjectsForClass(cl.id).forEach(subject => {
+              const ranked = rankFor(classStudents, subject);
+              if (!ranked.length) return;
+              if (!bySubject.has(subject.id)) bySubject.set(subject.id, { name: subject.name, cards: [] });
+              bySubject.get(subject.id).cards.push(top3Card(cl.name, ranked));
+            });
+          });
+          return [...bySubject.values()]
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .map(group => top3Group(group.name, group.cards.join('')));
+        })()
+      : classes.map(cl => {
+          const classStudents = Data.studentsByClass(cl.id).filter(s => s.status !== 'archived');
+          const cards = Data.subjectsForClass(cl.id)
+            .map(subject => top3Card(subject.name, rankFor(classStudents, subject)))
+            .join('');
+          return top3Group(cl.name, cards);
+        });
+
+    $('leaderboard-subjects').innerHTML = groups.filter(Boolean).join('')
+      || '<p class="muted-cell">No subject scores recorded for this term.</p>';
+
+    const label = $('leaderboard-top3-label');
+    if (label) label.textContent = top3GroupBySubject
+      ? 'Top 3 by Class and Subject'
+      : 'Top 3 by Subject and Class';
+    const toggle = $('leaderboard-top3-toggle');
+    if (toggle) toggle.setAttribute('aria-pressed', String(top3GroupBySubject));
+    const subcopy = $('leaderboard-top3-subcopy');
+    if (subcopy) subcopy.textContent = top3GroupBySubject
+      ? 'Highest current-term scores in each subject and class'
+      : 'Highest current-term scores in each class and subject';
+  };
+
+  const top3Toggle = $('leaderboard-top3-toggle');
+  if (top3Toggle) top3Toggle.onclick = () => { top3GroupBySubject = !top3GroupBySubject; renderTop3(); };
+  renderTop3();
 }
 
 // ── Admin · Setup ─────────────────────────────────────────────

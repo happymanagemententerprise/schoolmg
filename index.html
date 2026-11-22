@@ -623,7 +623,10 @@
         <div id="leaderboard-classes" class="table-wrap mt16"></div>
       </div>
       <section class="welcome-row mt16">
-        <div><h2>Top 3 by Subject and Class</h2><p class="subcopy">Highest current-term scores in each class and subject</p></div>
+        <div>
+          <h2><button type="button" id="leaderboard-top3-toggle" class="leaderboard-heading-toggle" aria-pressed="false" aria-label="Toggle Top 3 grouping"><span id="leaderboard-top3-label">Top 3 by Subject and Class</span><span class="leaderboard-toggle-icon" aria-hidden="true">⇄</span></button></h2>
+          <p class="subcopy" id="leaderboard-top3-subcopy">Highest current-term scores in each class and subject</p>
+        </div>
       </section>
       <div id="leaderboard-subjects" class="mt16" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(420px,1fr))"></div>
     </div>
