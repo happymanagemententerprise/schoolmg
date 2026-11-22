@@ -1626,6 +1626,12 @@ const Data = {
     if (error) throw new Error(error.message || 'Could not load subscription plans.');
     return data || [];
   },
+  async platformSchoolGroups() {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const { data, error } = await _supabaseRpc('platform_school_groups');
+    if (error) throw new Error(error.message || 'Could not load school groups.');
+    return (data || []).map(group => group.name).filter(Boolean);
+  },
   async refreshPlatformSchools() {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
     const { data, error } = await _supabaseFrom('platform_school_dashboard').select('*').order('school_name');
@@ -1662,7 +1668,8 @@ const Data = {
       p_admin_name: input.adminName,
       p_admin_email: input.adminEmail,
       p_plan_code: input.planCode,
-      p_primary_color: input.primaryColor || null
+      p_primary_color: input.primaryColor || null,
+      p_group_names: input.groupNames || []
     };
     // The owner UI no longer exposes billing terms; omit them so the database
     // defaults (1 term, 0% discount) are used. Explicit values are still sent

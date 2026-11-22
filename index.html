@@ -191,7 +191,7 @@
 
     <div class="page-wrap" id="view-owner-onboarding" hidden>
       <section class="welcome-row">
-        <div><h1>Onboard a school</h1><p class="subcopy">Create a school, its first account, and its subscription together.</p></div>
+        <div><h1>Onboard a school</h1><p class="subcopy">Create a school with its groups, administrator, subscription and academic setup together.</p></div>
         <button type="button" class="btn-sm-save" data-nav="view-owner-schools">Back to schools</button>
       </section>
       <section class="panel owner-onboarding-panel">
@@ -199,7 +199,7 @@
           <div><h2>New school setup</h2></div>
           <span class="owner-step-count">School, logo, administrator and plan</span>
         </div>
-        <p class="subcopy">The administrator is created as the school’s first account. The selected tier and pricing are attached at setup.</p>
+        <p class="subcopy">The administrator is created as the school’s first account. Setup also attaches the selected groups and tier, and creates the current session, terms, classes, subjects, grading and configuration.</p>
         <form id="owner-onboarding-form" class="owner-onboarding-form">
           <section class="owner-onboarding-section" aria-labelledby="owner-school-details-heading">
             <div class="owner-section-heading"><div><h3 id="owner-school-details-heading">School details</h3><p>Set the school’s organization and display name.</p></div></div>
@@ -207,6 +207,11 @@
               <label class="form-group"><span>Organization name</span><input name="organizationName" required maxlength="120" autocomplete="organization" placeholder="e.g. Happy Education Group"></label>
               <label class="form-group"><span>School name</span><input name="schoolName" required maxlength="120" autocomplete="organization-title" placeholder="e.g. Happy Man Academy"></label>
             </div>
+          </section>
+          <section class="owner-onboarding-section" aria-labelledby="owner-onboarding-groups-heading">
+            <div class="owner-section-heading"><div><h3 id="owner-onboarding-groups-heading">School groups</h3><p>Add the new school to reusable groups. Group names are shared across your schools.</p></div></div>
+            <div id="owner-onboarding-group-options" class="owner-group-options" aria-busy="true"><span class="muted-cell">Loading groups…</span></div>
+            <label class="form-group owner-new-groups"><span>Add to groups</span><input name="newGroups" maxlength="500" list="owner-onboarding-group-suggestions" placeholder="For example: North Region, Secondary Schools"><datalist id="owner-onboarding-group-suggestions"></datalist><small>Separate multiple names with commas. Matching names join an existing group.</small></label>
           </section>
           <section class="owner-onboarding-section" aria-labelledby="owner-logo-heading">
             <div class="owner-section-heading"><div><h3 id="owner-logo-heading">School logo</h3><p>Add the school's PNG logo now. It will appear across the school's branded experience.</p></div></div>

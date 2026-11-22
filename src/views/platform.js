@@ -288,6 +288,8 @@ function wireOnboarding() {
   tiers.innerHTML = '<span class="muted-cell">Loading tiers…</span>';
   tiers.setAttribute('aria-busy', 'true');
   let availablePlans = [];
+  const groupHost = $('owner-onboarding-group-options');
+  const groupSuggestions = $('owner-onboarding-group-suggestions');
   const submit = $('owner-create-school');
   submit.disabled = true;
   const logoInput = $('owner-logo-file');
@@ -388,6 +390,26 @@ function wireOnboarding() {
 
   // Init preview bar with the default checked swatch
   updateColorPreview(selectedSwatchColor());
+
+  // Existing school groups can be selected for the new school.
+  Data.platformSchoolGroups().then(names => {
+    const groups = Array.isArray(names) ? names : [];
+    if (groupHost) {
+      groupHost.setAttribute('aria-busy', 'false');
+      groupHost.innerHTML = groups.length
+        ? groups.map(name => `<label><input type="checkbox" name="knownGroup" value="${esc(name)}"><span>${esc(name)}</span></label>`).join('')
+        : '<span class="muted-cell">No groups yet. Add one below.</span>';
+    }
+    if (groupSuggestions) {
+      groupSuggestions.innerHTML = groups.map(name => `<option value="${esc(name)}">`).join('');
+    }
+  }).catch(() => {
+    if (groupHost) {
+      groupHost.setAttribute('aria-busy', 'false');
+      groupHost.innerHTML = '<span class="muted-cell">Groups could not be loaded. You can type group names below.</span>';
+    }
+  });
+
   Data.platformPlans().then(plans => {
     availablePlans = Array.isArray(plans) ? plans : [];
     tiers.innerHTML = availablePlans.length
@@ -417,13 +439,16 @@ function wireOnboarding() {
     feedback.hidden = true;
     success.hidden = true;
     const fields = new FormData(form);
+    const selectedGroups = [...form.querySelectorAll('input[name="knownGroup"]:checked')].map(input => input.value);
+    const newGroups = String(fields.get('newGroups') || '').split(',').map(name => name.trim()).filter(Boolean);
     const values = {
       organizationName: String(fields.get('organizationName') || '').trim(),
       schoolName: String(fields.get('schoolName') || '').trim(),
       adminName: String(fields.get('adminName') || '').trim(),
       adminEmail: String(fields.get('adminEmail') || '').trim().toLowerCase(),
       planCode: String(fields.get('planCode') || ''),
-      primaryColor: selectedSwatchColor()
+      primaryColor: selectedSwatchColor(),
+      groupNames: [...new Set([...selectedGroups, ...newGroups])]
     };
     const logoFile = logoInput?.files?.[0] || null;
     submit.disabled = true;
@@ -452,6 +477,8 @@ function wireOnboarding() {
       // Render success panel first so the status span exists in the DOM.
       success.innerHTML = `<strong>${esc(values.schoolName)} is registered.</strong>
         <span>Tier: ${esc(selectedPlan?.name || values.planCode)} · ${money(created.plan_price ?? selectedPlan?.price_per_student_per_term, selectedPlan?.currency)} per student / term</span>
+        ${values.groupNames.length ? `<span>Groups: ${esc(values.groupNames.join(', '))}</span>` : ''}
+        <span>Academic year, terms, classes, subjects, grading and configuration created.</span>
         <span>First school account: ${esc(values.adminName)} · ${esc(values.adminEmail)} · School administrator</span>
         ${logoMessage}
         <span id="owner-invite-status" class="owner-invite-next">Sending invitation email…</span>
