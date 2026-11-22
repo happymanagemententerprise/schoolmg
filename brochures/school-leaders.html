@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Happy Campus gives every school role the right view of one connected record — from attendance and scores to reports and families.">
+<title>Happy Campus — One school, six desks, one record</title>
+<link rel="icon" href="assets/hma.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/brochure.css">
+<script src="assets/brochure.js" defer></script>
+</head>
+<body>
+
+<div class="toolbar">
+  <a class="toolbar-brand" href="index.html">
+    <img src="assets/hma.svg" alt="" width="28" height="28">
+    <span>Happy Management <em>School leaders</em></span>
+  </a>
+  <div class="toolbar-actions">
+    <div class="view-switch" role="group" aria-label="Brochure view">
+      <button type="button" data-view="web" aria-pressed="true">Web</button>
+      <button type="button" data-view="proof" aria-pressed="false">Print proof</button>
+    </div>
+    <button class="print-action" type="button" data-print>Print / PDF</button>
+  </div>
+</div>
+
+<main>
+  <header class="masthead">
+    <div class="masthead-grid">
+      <div>
+        <div class="brand-line">
+          <img src="assets/hma.svg" alt="" width="40" height="40">
+          <span>Happy Campus <i>/</i> <em>by Happy Management</em></span>
+        </div>
+        <div class="rule" aria-hidden="true"></div>
+        <h1>One school. Six desks. One record.</h1>
+        <p class="dek">Administrators, teachers, students, parents, security and hostel staff each get a workspace built for their job. A platform operator manages the schools behind the system — seven role boundaries, one connected school day.</p>
+        <a class="btn btn-primary mobile-cta" href="../index.html">Open the app</a>
+      </div>
+      <div class="masthead-action">
+        <div class="action-card">
+          <p>See how the same record changes shape for each person who needs it.</p>
+          <a class="btn btn-primary btn-block" href="../index.html">Open the app</a>
+          <a class="btn btn-ghost btn-block" href="platform-owners.html" style="margin-top:10px">The layer behind it</a>
+          <span class="fine">A local demo school is available. Demo changes stay in your browser.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hero-map" aria-label="The six school roles around one shared record">
+      <div class="role-column">
+        <button class="role-button" type="button" data-role="administrator" aria-pressed="true">
+          <span class="role-index">01</span><span><strong>Administrator</strong><small>People, classes, reports</small></span>
+        </button>
+        <button class="role-button" type="button" data-role="teacher" aria-pressed="false">
+          <span class="role-index">02</span><span><strong>Teacher</strong><small>Marks, lessons, attendance</small></span>
+        </button>
+        <button class="role-button" type="button" data-role="student" aria-pressed="false">
+          <span class="role-index">03</span><span><strong>Student</strong><small>Results, work, timetable</small></span>
+        </button>
+      </div>
+      <div class="connector" aria-hidden="true"></div>
+      <div class="record-spine" id="role-panel" aria-live="polite">
+        <span class="spine-label">The shared record</span>
+        <p class="spine-core" id="role-panel-title">Administrator · the whole school</p>
+        <ul class="spine-views" id="role-panel-list">
+          <li>People, classes and subjects</li>
+          <li>Timetables, attendance and reports</li>
+          <li>Progression and analytics</li>
+        </ul>
+        <p class="spine-note" id="role-panel-note">Illustrative local demo data</p>
+      </div>
+      <div class="connector" aria-hidden="true"></div>
+      <div class="role-column">
+        <button class="role-button" type="button" data-role="parent" aria-pressed="false">
+          <span class="role-index">04</span><span><strong>Parent</strong><small>Linked children, updates</small></span>
+        </button>
+        <button class="role-button" type="button" data-role="security" aria-pressed="false">
+          <span class="role-index">05</span><span><strong>Security guard</strong><small>Gate and pickup</small></span>
+        </button>
+        <button class="role-button" type="button" data-role="hostel" aria-pressed="false">
+          <span class="role-index">06</span><span><strong>Hostel supervisor</strong><small>Residence register</small></span>
+        </button>
+      </div>
+      <div class="operator-band">
+        <span class="op-dot" aria-hidden="true"></span>
+        <b>Behind the school:</b> the platform operator onboards schools, sets the plan and keeps the boundaries intact. It is a back-end role, not a seventh desk in the staff room.
+      </div>
+    </div>
+  </header>
+
+  <section class="section" id="one-entry">
+    <div class="section-inner">
+      <h2>A mark entered once travels everywhere it matters.</h2>
+      <p class="section-lead">The academic workflow is the spine of the school day. Attendance, continuous assessment, exams, reports and family access draw from the same records instead of separate registers.</p>
+      <div class="flow">
+        <div class="flow-step">
+          <span class="step-n">01</span>
+          <h3>Attendance is taken</h3>
+          <p>Class and subject attendance is recorded against the school day.</p>
+        </div>
+        <div class="flow-step">
+          <span class="step-n">02</span>
+          <h3>CA and exam scores land</h3>
+          <p>Teachers enter continuous assessment and exam components for their assigned subjects.</p>
+        </div>
+        <div class="flow-step">
+          <span class="step-n">03</span>
+          <h3>Reports assemble</h3>
+          <p>Averages, grades and positions are drawn from those marks for the class, level and track.</p>
+        </div>
+        <div class="flow-step">
+          <span class="step-n">04</span>
+          <h3>Families see progress</h3>
+          <p>The linked student and parent portals show results, attendance and school updates.</p>
+        </div>
+      </div>
+      <div class="note">
+        <span class="note-mark" aria-hidden="true"></span>
+        <div><h3>No invented outcomes</h3><p>This brochure describes product behaviour, not unverified results. There are no customer testimonials, performance figures or pricing claims. Any sample values in the app come from the local demo school and are not written to a school database.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="six-desks">
+    <div class="section-inner">
+      <h2>Every desk sees its own work.</h2>
+      <p class="section-lead">Role-scoped navigation in the app and database policies behind it work together. People see the records appropriate to their role — not a shared all-access view.</p>
+      <table class="ledger">
+        <caption>Role boundaries as implemented in Happy Campus</caption>
+        <thead>
+          <tr><th scope="col">Desk</th><th scope="col">Daily work</th><th scope="col">What it is for</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Administrator</td><td>People, classes, subjects, timetables, grading, fees, reports, analytics, progression</td><td>Running the school and publishing its records.</td></tr>
+          <tr><td>Teacher</td><td>Assigned classes and subjects, attendance, scores, assignments, lessons, quizzes, discussions</td><td>Teaching and assessment without another teacher's classes.</td></tr>
+          <tr><td>Student</td><td>Own results, attendance, assignments, timetable</td><td>Finding today's work and own progress.</td></tr>
+          <tr><td>Parent</td><td>Linked children's results, attendance, assignments, timetable, school updates</td><td>Staying informed without entering another family's records.</td></tr>
+          <tr><td>Security guard</td><td>Gate check-in, pickup alerts, campus safety register</td><td>The front gate and campus movement.</td></tr>
+          <tr><td>Hostel supervisor</td><td>Separately named hostel register, check-in and checkout</td><td>Residence life — kept distinct from campus safety.</td></tr>
+        </tbody>
+      </table>
+      <div class="note note--green">
+        <span class="note-mark" aria-hidden="true"></span>
+        <div><h3>On a phone or a laptop</h3><p>The workspace is built for the school day: compact summaries and clear next actions on a phone, denser tables and lists on a laptop. The navigation follows the role wherever it is used.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="operator">
+    <div class="section-inner">
+      <h2>The operator is the back end, not another inbox.</h2>
+      <p class="section-lead">Happy Management runs the platform layer. School administrators run their own school. Those two jobs are deliberately separate.</p>
+      <div class="split">
+        <div>
+          <h3>What the operator does</h3>
+          <p>Onboards a school and its first administrator, associates a subscription tier, and sets the school's logo and colour. It manages plan features and the platform account that holds the schools.</p>
+        </div>
+        <div>
+          <h3>What stays with the school</h3>
+          <p>People, classes, marks, timetables, reports and campus registers. School-scoped authorization and row-level security are part of that boundary — not a setting a school administrator has to get right by hand.</p>
+        </div>
+      </div>
+      <div class="note note--brass">
+        <span class="note-mark" aria-hidden="true"></span>
+        <div><h3>Honest about what is live</h3><p>Active-school switching is not yet exposed in the interface, and push alerts depend on server-side provider configuration. This brochure does not claim either is complete. See the technical brochure for the current release posture.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="try-it">
+    <div class="section-inner">
+      <h2>Try the school day before connecting a database.</h2>
+      <p class="section-lead">The bundled local demo school lets you explore the interface without saving anything to a school database. It is a way to understand the workflow, not a live school.</p>
+      <div class="paper-panel">
+        <div class="split" style="margin-top:0">
+          <div><h3>What the demo shows</h3><p>Role dashboards, attendance, scores, reports, timetables and the campus registers with sample records.</p></div>
+          <div><h3>What the demo does not do</h3><p>Changes stay in the browser. No alerts are sent, no parent is notified and no school record is written.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="closing">
+    <div class="closing-inner">
+      <div>
+        <h2>From the gate to the report card, one connected school.</h2>
+        <p>Start with the six desks. Then look at the operator layer that makes them possible, or read the internal map of how the product is built.</p>
+      </div>
+      <nav class="closing-links" aria-label="More brochures">
+        <a href="platform-owners.html">The layer behind every school <span>→</span></a>
+        <a href="internal-overview.html">Happy Campus, from the inside <span>→</span></a>
+        <a href="../index.html">Open the app <span>→</span></a>
+      </nav>
+    </div>
+    <p class="colophon">Happy Campus by Happy Management · Product behaviour described from the current app and product record. No customer metrics, testimonials or pricing claims are included.</p>
+  </footer>
+</main>
+
+</body>
+</html>

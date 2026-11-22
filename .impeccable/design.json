@@ -1,0 +1,483 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-22T21:35:28Z",
+  "title": "Design System: Happy Campus / Happy Management",
+  "extensions": {
+    "colorMeta": {
+      "navy": {
+        "role": "primary",
+        "displayName": "Navy Field",
+        "canonical": "#252b38",
+        "tonalRamp": [
+          "#07080a",
+          "#0d0f14",
+          "#151920",
+          "#1e222d",
+          "#252b38",
+          "#5c606a",
+          "#92959c",
+          "#c2c4c7"
+        ]
+      },
+      "navy-deep": {
+        "role": "primary",
+        "displayName": "Deep Navy",
+        "canonical": "#1c212b",
+        "tonalRamp": [
+          "#050608",
+          "#0a0c0f",
+          "#101319",
+          "#161a22",
+          "#1c212b",
+          "#555960",
+          "#8e9095",
+          "#bfc1c4"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#20242b",
+        "tonalRamp": [
+          "#060608",
+          "#0c0d0f",
+          "#131519",
+          "#1a1d22",
+          "#20242b",
+          "#585b60",
+          "#909295",
+          "#c1c2c4"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate",
+        "canonical": "#5f6b73",
+        "tonalRamp": [
+          "#111315",
+          "#222729",
+          "#373e43",
+          "#4c565c",
+          "#5f6b73",
+          "#879096",
+          "#afb5b9",
+          "#d2d6d8"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e2e1db",
+        "tonalRamp": [
+          "#292927",
+          "#51514f",
+          "#83837f",
+          "#b5b4af",
+          "#e2e1db",
+          "#e9e9e4",
+          "#f1f0ed",
+          "#f7f7f5"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#f7f7f4",
+        "tonalRamp": [
+          "#2c2c2c",
+          "#595958",
+          "#8f8f8e",
+          "#c6c6c3",
+          "#f7f7f4",
+          "#f9f9f7",
+          "#fbfbfa",
+          "#fdfdfc"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#2e2e2e",
+          "#5c5c5c",
+          "#949494",
+          "#cccccc",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "coral": {
+        "role": "secondary",
+        "displayName": "Coral Action",
+        "canonical": "#ee715e",
+        "tonalRamp": [
+          "#2b1411",
+          "#562922",
+          "#8a4237",
+          "#be5a4b",
+          "#ee715e",
+          "#f29586",
+          "#f7b8af",
+          "#fad7d2"
+        ]
+      },
+      "coral-deep": {
+        "role": "secondary",
+        "displayName": "Action Coral Deep",
+        "canonical": "#b84a38",
+        "tonalRamp": [
+          "#210d0a",
+          "#421b14",
+          "#6b2b20",
+          "#933b2d",
+          "#b84a38",
+          "#ca776a",
+          "#dca59c",
+          "#ebccc7"
+        ]
+      },
+      "coral-text": {
+        "role": "secondary",
+        "displayName": "Coral Ink",
+        "canonical": "#a9483b",
+        "tonalRamp": [
+          "#1e0d0b",
+          "#3d1a15",
+          "#622a22",
+          "#873a2f",
+          "#a9483b",
+          "#bf766c",
+          "#d4a49d",
+          "#e7ccc8"
+        ]
+      },
+      "coral-soft": {
+        "role": "secondary",
+        "displayName": "Coral Wash",
+        "canonical": "#fff0ed",
+        "tonalRamp": [
+          "#2e2b2b",
+          "#5c5655",
+          "#948b89",
+          "#ccc0be",
+          "#fff0ed",
+          "#fff4f2",
+          "#fff8f6",
+          "#fffbfa"
+        ]
+      },
+      "green": {
+        "role": "secondary",
+        "displayName": "Protected Green",
+        "canonical": "#48a879",
+        "tonalRamp": [
+          "#0d1e16",
+          "#1a3c2c",
+          "#2a6146",
+          "#3a8661",
+          "#48a879",
+          "#76be9b",
+          "#a4d4bc",
+          "#cce7d9"
+        ]
+      },
+      "green-soft": {
+        "role": "secondary",
+        "displayName": "Soft Green",
+        "canonical": "#e9f7f0",
+        "tonalRamp": [
+          "#2a2c2b",
+          "#545956",
+          "#878f8b",
+          "#bac6c0",
+          "#e9f7f0",
+          "#eff9f4",
+          "#f4fbf8",
+          "#f9fdfb"
+        ]
+      },
+      "brass": {
+        "role": "tertiary",
+        "displayName": "Brass",
+        "canonical": "#c5a35c",
+        "tonalRamp": [
+          "#231d11",
+          "#473b21",
+          "#725f35",
+          "#9e824a",
+          "#c5a35c",
+          "#d4ba85",
+          "#e2d1ae",
+          "#efe5d1"
+        ]
+      },
+      "brass-bright": {
+        "role": "tertiary",
+        "displayName": "Bright Brass",
+        "canonical": "#d9b968",
+        "tonalRamp": [
+          "#272113",
+          "#4e4325",
+          "#7e6b3c",
+          "#ae9453",
+          "#d9b968",
+          "#e3cb8e",
+          "#ecdcb4",
+          "#f4ebd5"
+        ]
+      },
+      "brass-dark": {
+        "role": "tertiary",
+        "displayName": "Brass Dark",
+        "canonical": "#7a5d1f",
+        "tonalRamp": [
+          "#161106",
+          "#2c210b",
+          "#473612",
+          "#624a19",
+          "#7a5d1f",
+          "#9b8657",
+          "#bdae8f",
+          "#dad2c0"
+        ]
+      },
+      "brass-soft": {
+        "role": "tertiary",
+        "displayName": "Brass Cream",
+        "canonical": "#fbf4e6",
+        "tonalRamp": [
+          "#2d2c29",
+          "#5a5853",
+          "#928e85",
+          "#c9c3b8",
+          "#fbf4e6",
+          "#fcf7ec",
+          "#fdfaf3",
+          "#fefcf8"
+        ]
+      },
+      "academy": {
+        "role": "secondary",
+        "displayName": "Academy Deep Teal",
+        "canonical": "#254c46",
+        "tonalRamp": [
+          "#070e0d",
+          "#0d1b19",
+          "#152c29",
+          "#1e3d38",
+          "#254c46",
+          "#5c7974",
+          "#92a6a3",
+          "#c2cdcb"
+        ]
+      },
+      "academy-soft": {
+        "role": "secondary",
+        "displayName": "Academy Mist",
+        "canonical": "#eaf2ef",
+        "tonalRamp": [
+          "#2a2c2b",
+          "#545756",
+          "#888c8b",
+          "#bbc2bf",
+          "#eaf2ef",
+          "#eff5f3",
+          "#f5f9f7",
+          "#f9fbfb"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Masthead statements only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section openings with a coral rule."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Cards, roles and diagram layers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Reading copy, labels and data."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Controls, table headers and sequence numbers."
+      }
+    },
+    "shadows": [
+      {
+        "name": "ambient-card",
+        "value": "0 14px 35px rgba(37, 43, 56, .09)",
+        "purpose": "Paper panels and elevated cards at rest."
+      },
+      {
+        "name": "print-proof-sheet",
+        "value": "0 14px 35px rgba(37, 43, 56, .13)",
+        "purpose": "Screen-only preview of an A4 sheet."
+      },
+      {
+        "name": "header-lift",
+        "value": "0 8px 24px rgba(23, 38, 34, .055)",
+        "purpose": "Light app-chrome elevation."
+      }
+    ],
+    "motion": [
+      {
+        "name": "line-draw",
+        "value": "cubic-bezier(.16, 1, .3, 1) / 700ms",
+        "purpose": "One authored diagram line-draw and lift on first load."
+      },
+      {
+        "name": "state-transition",
+        "value": "160ms ease",
+        "purpose": "Button and control state changes."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "md",
+        "value": "900px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "print-a4",
+        "value": "210mm"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Confirmed action on paper or navy surfaces.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Open the app</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 20px; border:1px solid transparent; border-radius:8px; background:#b84a38; color:#fff; font:700 14px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-btn-primary:hover { background:#a94132; } .ds-btn-primary:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action on navy fields.",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">See the school view</button>",
+      "css": ".ds-btn-ghost { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 20px; border:1px solid rgba(255,255,255,.36); border-radius:8px; background:transparent; color:#f7f7f4; font:700 14px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-btn-ghost:hover { background:rgba(255,255,255,.08); color:#fff; } .ds-btn-ghost:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "Print Action",
+      "kind": "button",
+      "refersTo": "print-action",
+      "description": "Toolbar action that opens the browser print dialog.",
+      "html": "<button class=\"ds-print-action\" type=\"button\">Print / PDF</button>",
+      "css": ".ds-print-action { padding:7px 16px; border:1px solid #d9b968; border-radius:999px; background:#d9b968; color:#252b38; font:700 12px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-print-action:hover { background:#c9a45a; } .ds-print-action:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "View Toggle",
+      "kind": "nav",
+      "refersTo": "button-primary",
+      "description": "Web / Print-proof review switch.",
+      "html": "<div class=\"ds-view-toggle\" role=\"group\" aria-label=\"Brochure view\"><button type=\"button\" aria-pressed=\"true\">Web</button><button type=\"button\" aria-pressed=\"false\">Print proof</button></div>",
+      "css": ".ds-view-toggle { display:inline-flex; gap:3px; padding:3px; border:1px solid rgba(255,255,255,.24); border-radius:999px; background:#252b38; } .ds-view-toggle button { padding:5px 14px; border:0; border-radius:999px; background:transparent; color:#c9ced7; font:600 12px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-view-toggle button[aria-pressed=\"true\"] { background:#b84a38; color:#fff; } .ds-view-toggle button:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "State Chip",
+      "kind": "chip",
+      "refersTo": "state-built",
+      "description": "Confirmed, review or open release state.",
+      "html": "<span class=\"ds-state-chip\">Built</span>",
+      "css": ".ds-state-chip { display:inline-block; padding:4px 12px; border-radius:999px; background:#e9f7f0; color:#2e7d52; font:700 12px/1.2 \"DM Sans\", sans-serif; white-space:nowrap; } .ds-state-chip:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "Paper Panel",
+      "kind": "card",
+      "refersTo": "paper-panel",
+      "description": "Elevated reading container on paper ground.",
+      "html": "<section class=\"ds-paper-panel\"><h3>One connected record</h3><p>Attendance, marks and reports share one school record.</p></section>",
+      "css": ".ds-paper-panel { padding:28px; border:1px solid #e2e1db; border-radius:12px; background:#fff; color:#20242b; box-shadow:0 14px 35px rgba(37,43,56,.09); } .ds-paper-panel h3 { margin:0 0 8px; font:600 19px/1.25 \"IBM Plex Sans\", sans-serif; letter-spacing:-.015em; } .ds-paper-panel p { margin:0; max-width:56ch; color:#5f6b73; font:400 15px/1.6 \"DM Sans\", sans-serif; }"
+    },
+    {
+      "name": "Role Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Selects one of the six school desks in the shared role map.",
+      "html": "<button class=\"ds-role-button\" type=\"button\" aria-pressed=\"true\"><span>01</span><strong>Administrator · the whole school</strong></button>",
+      "css": ".ds-role-button { display:grid; grid-template-columns:32px 1fr; gap:10px; width:100%; padding:14px 16px; border:0; border-bottom:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:#f7f7f4; text-align:left; cursor:pointer; } .ds-role-button span { color:#d9b968; font:700 12px/1.2 \"IBM Plex Sans\", sans-serif; font-variant-numeric:tabular-nums; } .ds-role-button strong { font:600 15px/1.2 \"IBM Plex Sans\", sans-serif; } .ds-role-button[aria-pressed=\"true\"] { background:rgba(197,163,92,.16); } .ds-role-button:hover { background:rgba(255,255,255,.08); } .ds-role-button:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    },
+    {
+      "name": "Navigation Shelf",
+      "kind": "nav",
+      "refersTo": "paper-panel",
+      "description": "Ruled reading-path list on the brochure hub.",
+      "html": "<nav class=\"ds-shelf\"><a href=\"#\"><span>01</span><span><strong>One school. Six desks. One record.</strong><small>For heads and administrators.</small></span><span aria-hidden=\"true\">→</span></a></nav>",
+      "css": ".ds-shelf { border-top:2px solid #252b38; } .ds-shelf a { display:grid; grid-template-columns:36px 1fr auto; gap:18px; align-items:start; padding:22px 12px; border-bottom:1px solid #e2e1db; color:#20242b; text-decoration:none; } .ds-shelf a span:first-child { color:#a9483b; font:700 14px/1.2 \"IBM Plex Sans\", sans-serif; font-variant-numeric:tabular-nums; } .ds-shelf strong { font:600 24px/1.2 \"IBM Plex Sans\", sans-serif; letter-spacing:-.02em; } .ds-shelf small { display:block; margin-top:5px; max-width:62ch; color:#5f6b73; font:400 14px/1.6 \"DM Sans\", sans-serif; } .ds-shelf a span:last-child { color:#7a5d1f; font-size:24px; } .ds-shelf a:hover { background:rgba(72,168,121,.05); } .ds-shelf a:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Connected School Record",
+    "overview": "This is an incumbent visual world, extended rather than replaced. The app and its brochures share a navy-and-paper field, coral action marks, green boundary/state marks, brass focus and note accents, and a strict separation between display type and working type. The feeling is institutional without being cold: precise enough for school administration, warm enough for families, and restrained enough that a role boundary or data state reads immediately.\n\nThe brochures are screen-first reading surfaces that keep the same identity. They use drawn diagrams, tabular numerals, ruled containers and generous reading measures instead of stock imagery or startup-metric theatre. Print proof mode previews A4 pages on screen; the print stylesheet removes app chrome and keeps the content readable on paper.",
+    "keyCharacteristics": [
+      "Navy mastheads and dark navigation fields give way to paper-white reading grounds.",
+      "Coral marks actions and rules; darker coral carries text and action fills where contrast matters.",
+      "Green marks protected boundaries and confirmed state; brass marks focus, notes and navigation emphasis.",
+      "IBM Plex Sans carries headings; DM Sans carries body, labels and data.",
+      "Drawn diagrams and tabular numerals do the explanatory work; no stock photography."
+    ],
+    "rules": [
+      {
+        "name": "The One Coral Rule",
+        "body": "Coral is a signal, not a wash. One rule, one action fill or one state mark per view; body copy never uses the bright coral on paper.",
+        "section": "colors"
+      },
+      {
+        "name": "The Green Boundary Rule",
+        "body": "Green means a role boundary is intact or a state is built. Do not use it for general success decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Brass Attention Rule",
+        "body": "Brass marks focus, notes and navigation emphasis. It never replaces ink for sustained reading.",
+        "section": "colors"
+      },
+      {
+        "name": "The Quiet Display Rule",
+        "body": "IBM Plex Sans belongs on headings and brand lines only. DM Sans carries everything else, including controls and tables.",
+        "section": "typography"
+      },
+      {
+        "name": "The Measured Copy Rule",
+        "body": "Long copy stops at 52–62ch on screen and never relies on a straggler to create rhythm.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Reading Rule",
+        "body": "Reading surfaces are flat. Shadows are allowed only where a panel is genuinely separated from its ground.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep the six school desks separate from the SaaS operator; the operator is the back end, not a seventh school desk.",
+      "Do use the app’s own language and label illustrative values as local demo data.",
+      "Do keep body copy between 52 and 62ch with `text-wrap: pretty`.",
+      "Do use AA-safe colors for text and actions: coral ink on paper, coral-deep for filled actions, brass-bright on navy.",
+      "Do preserve the A4 print path: hide controls, flatten surfaces, avoid breaking rows and diagrams, and end major blocks with a page break.",
+      "Do theme focus, selection, scrollbars, underlines and tabular numerals from the palette."
+    ],
+    "donts": [
+      "Don’t invent customer metrics, testimonials, pricing, market comparisons, deployment claims or production readiness.",
+      "Don’t use stock photography, icon tiles, gradient text, hard offset shadows, one-sided accent bars or system display faces.",
+      "Don’t put bright coral text on paper or use green for unrelated decoration.",
+      "Don’t let print mode inherit screen chrome, full-bleed color blocks or broken diagram rows.",
+      "Don’t persist the Web/Print-proof choice across page loads; it is a reviewing mode, not a user preference."
+    ]
+  }
+}

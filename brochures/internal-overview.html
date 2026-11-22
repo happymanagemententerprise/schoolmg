@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="An internal map of Happy Campus: roles, modules, data boundaries, environments and release gates.">
+<title>Happy Campus — From the inside</title>
+<link rel="icon" href="assets/hma.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/brochure.css">
+<script src="assets/brochure.js" defer></script>
+</head>
+<body>
+
+<div class="toolbar">
+  <a class="toolbar-brand" href="index.html">
+    <img src="assets/hma.svg" alt="" width="28" height="28">
+    <span>Happy Management <em>Internal overview</em></span>
+  </a>
+  <div class="toolbar-actions">
+    <div class="view-switch" role="group" aria-label="Brochure view">
+      <button type="button" data-view="web" aria-pressed="true">Web</button>
+      <button type="button" data-view="proof" aria-pressed="false">Print proof</button>
+    </div>
+    <button class="print-action" type="button" data-print>Print / PDF</button>
+  </div>
+</div>
+
+<main>
+  <header class="masthead masthead--short">
+    <div class="masthead-grid">
+      <div>
+        <div class="brand-line">
+          <img src="assets/hma.svg" alt="" width="40" height="40">
+          <span>Happy Campus <i>/</i> <em>internal briefing</em></span>
+        </div>
+        <div class="rule" aria-hidden="true"></div>
+        <h1>Happy Campus, from the inside.</h1>
+        <p class="dek">What the product does, which seven role boundaries it holds, where the code lives and which release claims are actually verified. Start here before changing anything.</p>
+        <a class="btn btn-primary mobile-cta" href="school-leaders.html">Open the product brochure</a>
+      </div>
+      <div class="masthead-action">
+        <div class="action-card">
+          <p>A reading map for partners and new team members.</p>
+          <a class="btn btn-primary btn-block" href="school-leaders.html">Open the product brochure</a>
+          <a class="btn btn-ghost btn-block" href="platform-owners.html" style="margin-top:10px">Platform layer</a>
+          <span class="fine">Source of truth: README.md, PRODUCT.md, the app source and the release checklist.</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="section" id="start" style="padding-top:clamp(32px,4vw,48px)">
+    <div class="section-inner">
+      <div class="contents">
+        <ol>
+          <li><a href="#roles">Seven role contracts</a><small>Who uses the app and what each can see.</small></li>
+          <li><a href="#modules">The module map</a><small>From the app shell to the database and build.</small></li>
+          <li><a href="#boundaries">Where boundaries live</a><small>Roles, school scope, demo state and secrets.</small></li>
+          <li><a href="#environments">Environments and gates</a><small>Local, staging, production — and what is open.</small></li>
+          <li><a href="#paths">Where to start</a><small>Three routes depending on your job.</small></li>
+        </ol>
+        <div class="orientation">
+          <p>Happy Campus is a Vite single-page web app with a shared data layer backed by Supabase. It serves six school-facing roles and one platform operator. School staff use it during the school day on laptops and phones; families use role-scoped portals for results, attendance, assignments and timetables.</p>
+          <p>The product is a data workspace first. Navigation is role-scoped, dashboards put the next useful action ahead of trend summaries, and the local demo school is clearly separated from a connected database.</p>
+          <p>This briefing records behaviour that is present in the project. It deliberately does not claim verified customer outcomes, market comparisons or production readiness.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="roles">
+    <div class="section-inner">
+      <h2>Seven contracts, one boundary model.</h2>
+      <p class="section-lead">Six roles sit inside the school. The seventh — the SaaS platform owner — sits behind it and manages schools and subscriptions.</p>
+      <table class="ledger">
+        <thead>
+          <tr><th scope="col">Role</th><th scope="col">Workspace</th><th scope="col">Boundary to preserve</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>School administrator</td><td>School setup, people, classes, subjects, timetables, grading, fees, reports, analytics, progression</td><td>Own school only; custom staff accounts receive view or manage access to available modules.</td></tr>
+          <tr><td>Teacher</td><td>Assigned classes and subjects, attendance, scores, assignments, lessons, quizzes, discussions</td><td>Assigned classes and subjects; score workbook import reports unmatched rows before writing.</td></tr>
+          <tr><td>Student</td><td>Own results, attendance, assignments and timetable</td><td>Own record only.</td></tr>
+          <tr><td>Parent</td><td>Linked children's results, attendance, assignments, timetable and school updates</td><td>Linked children only; no guardian-badges or engagement panel.</td></tr>
+          <tr><td>Security guard</td><td>Gate check-in, pickup alerts, campus safety register</td><td>Campus Safety is available to administrators and security guards.</td></tr>
+          <tr><td>Hostel supervisor</td><td>Separately named hostel register and residence workflow</td><td>Stay distinct from campus safety.</td></tr>
+          <tr><td>SaaS platform owner</td><td>Behind the app: school onboarding, first administrator, plan association, plan features</td><td>Platform scope, not a school desk; the onboarding RPC must exist in the target project.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="modules">
+    <div class="section-inner">
+      <h2>The module map.</h2>
+      <p class="section-lead">Follow a change from the browser shell through the data layer, hosted functions and the production build.</p>
+      <div class="stack" style="margin-top:32px">
+        <div class="stack-layer"><div><h3>App shell</h3><p><code>index.html</code></p></div><p>Login screen, navigation shell, role views and the SaaS onboarding flow.</p></div>
+        <div class="stack-layer"><div><h3>Views and styles</h3><p><code>src/</code></p></div><p>App entry, authentication, routing, React components and <code>src/styles.css</code>.</p></div>
+        <div class="stack-layer"><div><h3>Data layer</h3><p><code>data.js</code></p></div><p>Supabase client, school data access and academic logic including grading and progression.</p></div>
+        <div class="stack-layer stack-layer--top"><div><h3>Hosted workflows</h3><p><code>supabase/functions/</code></p></div><p>Campus API and scheduled jobs. The scheduler endpoint currently returns HTTP 204 on success; delivery verification is a separate check.</p></div>
+        <div class="stack-layer"><div><h3>Private API</h3><p><code>server/index.js</code></p></div><p>Optional local or separately hosted Express API. Requires server-only credentials and an explicit frontend origin.</p></div>
+        <div class="stack-layer stack-layer--base"><div><h3>Schema and tests</h3><p><code>supabase/migrations/</code></p></div><p>Ordered SQL, RLS policies, seed data and database policy tests.</p></div>
+        <div class="stack-layer stack-layer--base"><div><h3>Static and build</h3><p><code>public/</code> · <code>dist/</code></p></div><p>Brand mark, manifest, service worker resources and the Cloudflare Pages build output.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="boundaries">
+    <div class="section-inner">
+      <h2>Where the boundaries actually live.</h2>
+      <p class="section-lead">A boundary is only real when it holds in the interface, the API and the database. Check all three before calling a role change complete.</p>
+      <div class="split">
+        <div>
+          <h3>Data and tenancy</h3>
+          <p>Migrations add school-scoped records and RLS. Production and staging currently differ in migration history, policies, grants and routine security settings; read the production database plan before changing hosted data.</p>
+        </div>
+        <div>
+          <h3>Demo and credentials</h3>
+          <p>Local demo changes stay in the browser. Only public browser configuration belongs in <code>VITE_*</code> variables. Keep service-role keys, database passwords and provider tokens out of the client.</p>
+        </div>
+      </div>
+      <div class="note note--green">
+        <span class="note-mark" aria-hidden="true"></span>
+        <div><h3>Working language</h3><p>Use "Campus Safety" for administrators and security guards, and "Hostel register" for hostel staff. Do not promise push alerts without provider configuration, and do not imply active-school switching is exposed.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="environments">
+    <div class="section-inner">
+      <h2>Environments and gates.</h2>
+      <p class="section-lead">A local build is not a staging validation, and a staging validation is not a production rollout. The checklist keeps those steps separate.</p>
+      <table class="ledger">
+        <thead>
+          <tr><th scope="col">Stage</th><th scope="col">State</th><th scope="col">What is known</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Local app and bundle</td><td><span class="state state--built">Built</span></td><td>Vite dev server on port 8000; production bundle builds with the local Vite executable and emits the watermark asset.</td></tr>
+          <tr><td>Local database</td><td><span class="state state--review">Conditional</span></td><td>Supabase CLI needs Docker or Podman; without a container runtime, migration tests require the signed-in staging dashboard.</td></tr>
+          <tr><td>Staging</td><td><span class="state state--review">In progress</span></td><td>Read-only inventories succeeded and both projects report Healthy, but the full object comparison and staging validation are still open.</td></tr>
+          <tr><td>Production changes</td><td><span class="state state--open">Held</span></td><td>No production schema, data or policy changes were made during the audit. Apply only reviewed, explicitly approved changes.</td></tr>
+          <tr><td>Production smoke checks</td><td><span class="state state--open">Open</span></td><td>Real sign-in and administrator, teacher, student, linked-parent, attendance, scheduler and push flows remain to be run.</td></tr>
+        </tbody>
+      </table>
+      <div class="note note--brass">
+        <span class="note-mark" aria-hidden="true"></span>
+        <div><h3>Read the checklist, not the summary</h3><p>Release dates, drafted phase SQL and validation limits in <code>TODO.md</code> change as work proceeds. Treat that file as the live record and this brochure as an orientation aid.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="paths">
+    <div class="section-inner">
+      <h2>Where to start.</h2>
+      <p class="section-lead">Pick the route that matches why you opened this briefing.</p>
+      <div class="paths">
+        <div class="path"><b>New partner</b><span>Read the school-leaders brochure, then open the local demo school and click through each role map entry.</span></div>
+        <div class="path"><b>New engineer</b><span>Follow the module map in order: <code>index.html</code> → <code>src/</code> → <code>data.js</code> → <code>supabase/</code> → <code>server/</code>. Run the local app before touching hosted projects.</span></div>
+        <div class="path"><b>Release owner</b><span>Read the production database plan and the open checklist gates first. Verify backup, staging validation and approval before any production change.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="closing">
+    <div class="closing-inner">
+      <div>
+        <h2>A map you can hand to someone on day one.</h2>
+        <p>Keep the role contracts, boundaries and release states together. The product is easier to change when everyone can see which claims are grounded.</p>
+      </div>
+      <nav class="closing-links" aria-label="More brochures">
+        <a href="school-leaders.html">One school, six desks <span>→</span></a>
+        <a href="platform-owners.html">The layer behind every school <span>→</span></a>
+        <a href="../index.html">Open the app <span>→</span></a>
+      </nav>
+    </div>
+    <p class="colophon">Happy Campus by Happy Management · Internal orientation only. Consult PRODUCT.md, README.md and TODO.md for current source truth.</p>
+  </footer>
+</main>
+
+</body>
+</html>
