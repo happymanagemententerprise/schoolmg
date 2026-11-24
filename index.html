@@ -932,6 +932,20 @@
           <button class="btn-primary" id="st-upload-btn">Upload spreadsheet &uarr;</button>
         </div>
       </section>
+
+      <section class="panel mt16 teacher-week-panel" id="st-week-panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow" id="st-week-eyebrow">Current term &middot; Weekly rotation</p>
+            <h2>My period schedule</h2>
+          </div>
+          <button class="text-button" type="button" id="st-week-timetable-btn">Full timetable &nearr;</button>
+        </div>
+        <div id="st-week-schedule" class="mt16">
+          <p class="muted-cell">Loading your weekly periods&hellip;</p>
+        </div>
+      </section>
+
       <section class="stat-grid">
         <article class="student-stat coral-stat"><span>My subjects</span><strong id="st-stat-subjects">&mdash;</strong><small>Allocated this term</small></article>
         <article class="student-stat blue-stat"><span>My classes</span><strong id="st-stat-classes">&mdash;</strong><small>Across all subjects</small></article>
@@ -975,19 +989,6 @@
           </div>
           <div id="st-mentees-list" class="mt16"></div>
         </article>
-      </section>
-
-      <section class="panel mt16 teacher-week-panel" id="st-week-panel">
-        <div class="panel-heading">
-          <div>
-            <p class="eyebrow" id="st-week-eyebrow">Current term &middot; Weekly rotation</p>
-            <h2>My period schedule</h2>
-          </div>
-          <button class="text-button" type="button" id="st-week-timetable-btn">Full timetable &nearr;</button>
-        </div>
-        <div id="st-week-schedule" class="mt16">
-          <p class="muted-cell">Loading your weekly periods&hellip;</p>
-        </div>
       </section>
 
       <div class="panel mt16" id="st-weekly-topics-panel">
@@ -1652,6 +1653,16 @@
       </div>
 
       <!-- staff only -->
+      <div class="form-group" id="nu-class-lead-group" hidden>
+        <label for="nu-class-lead">Class they lead</label>
+        <select id="nu-class-lead"><option value="">&mdash; Not assigned &mdash;</option></select>
+        <small class="role-muted">A class teacher leads one class. Choosing a class releases the class they led before.</small>
+      </div>
+      <div class="form-group" id="nu-dept-group" hidden>
+        <label for="nu-dept">Department</label>
+        <select id="nu-dept"><option value="">&mdash; Not assigned &mdash;</option></select>
+        <small class="role-muted">An HOD oversees one department. Choosing a department transfers it to this teacher.</small>
+      </div>
       <label class="dept-check" id="nu-mentor-flag-row" hidden>
         <input type="checkbox" id="nu-mentor-flag">
         <span>Make this teacher a designated mentor</span>
@@ -1702,11 +1713,11 @@
       <p class="rp-name" id="rp-sub"></p>
       <div class="form-group">
         <label for="rp-password">New password</label>
-        <input id="rp-password" type="text" placeholder="New password" autocomplete="off">
+        <input id="rp-password" type="password" placeholder="New password" autocomplete="off">
       </div>
       <div class="form-group">
         <label for="rp-confirm">Repeat it</label>
-        <input id="rp-confirm" type="text" placeholder="Same password again" autocomplete="off">
+        <input id="rp-confirm" type="password" placeholder="Same password again" autocomplete="off">
       </div>
       <button class="outline-button" id="rp-generate-btn" style="width:auto;margin:0 0 8px">Suggest a strong password</button>
       <div id="rp-feedback" class="form-feedback mt8"></div>

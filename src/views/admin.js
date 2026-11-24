@@ -19,7 +19,8 @@ import {
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
-import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord } from '../auth.js';
+import { compressImage } from '../image.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -181,7 +182,7 @@ export function renderAdminStudentTable(query = '') {
         const yPos   = yearRank(s.id, term);
         const posStr = cPos !== null ? `${ordinal(cPos)}<span class="muted-cell"> (${ordinal(yPos)})</span>` : '—';
         return `<tr>
-          <td><div class="student admin-student-cell"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span><span>${esc(s.name)}</span>${studentRowMenu(s.id)}</div></td>
+          <td><div class="student admin-student-cell">${studentAvatar(s)}<span>${esc(s.name)}</span>${studentRowMenu(s.id)}</div></td>
           <td>${esc(cl?.name || '—')}</td>
           <td><span class="score">${avg}%</span></td>
           <td class="muted-cell">${Academic.attendancePct(s.id, term)}</td>
@@ -192,6 +193,13 @@ export function renderAdminStudentTable(query = '') {
     : '<tr><td colspan="7" class="muted-cell">No students match.</td></tr>';
 
   bindStudentRowMenus();
+}
+
+export function studentAvatar(s, className = 'student-avatar') {
+  if (s?.photoUrl) {
+    return `<span class="${className} has-photo"><img src="${esc(s.photoUrl)}" alt=""></span>`;
+  }
+  return `<span class="${className} ${toneClass(s?.tone || 'blue')}">${s?.initials || ''}</span>`;
 }
 
 export function studentRowMenu(sid) {
@@ -206,6 +214,7 @@ export function studentRowMenu(sid) {
     <div class="row-menu-list" hidden>
       <button data-student="${sid}">Open full report</button>
       <button data-student-mentor="${sid}">Assign mentor</button>
+      ${s && !s._profileMissing ? `<button data-student-photo="${sid}">${s.photoUrl ? 'Change photo' : 'Add photo'}</button>` : ''}
       ${isSS ? `<button data-student-stream="${sid}">Change stream</button>` : ''}
       <button data-student-reset="${sid}">Reset password</button>
       <button data-student-archive="${sid}">${archived ? 'Restore student' : 'Archive student'}</button>
@@ -253,6 +262,10 @@ export function bindStudentRowMenus() {
     closeMenus();
     import('./teacher.js').then(({ openMentorModal }) => openMentorModal(e.currentTarget.dataset.studentMentor));
   });
+  bindStudentMenuOnce('[data-student-photo]', e => {
+    closeMenus();
+    openStudentPhotoPicker(e.currentTarget.dataset.studentPhoto);
+  });
   bindStudentMenuOnce('[data-student-reset]', e => {
     closeMenus(); openResetPasswordModal(e.currentTarget.dataset.studentReset);
   });
@@ -276,6 +289,29 @@ export function bindStudentRowMenus() {
         toast(archived ? `${s.name} restored.` : `${s.name} archived.`);
       });
   });
+}
+
+function openStudentPhotoPicker(sid) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/jpeg,image/png,image/webp';
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const blob = await compressImage(file, { maxSize: 900, quality: 0.86 });
+      const form = new FormData();
+      form.append('photo', blob, `student-${sid}.jpg`);
+      const result = await campusApi(`/api/students/${encodeURIComponent(sid)}/photo`, { method: 'POST', body: form });
+      const student = Data.student(sid);
+      if (student) student.photoUrl = result.photo_url;
+      toast('Student photo updated.');
+      renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
+    } catch (err) {
+      toast(err.message || 'Could not upload the student photo.', 'error');
+    }
+  };
+  input.click();
 }
 
 export function openChangeStreamModal(sid) {
@@ -390,6 +426,10 @@ export function renderAdminPeople() {
     $('nu-password').value = ''; $('nu-admission').value = '';
     $('nu-role').value = 'Subject Teacher';
     $('nu-gender').value = 'M';
+    $('nu-mentor-flag').checked = false;
+    $('nu-class-lead').value = '';
+    $('nu-dept').value = '';
+    $('save-user-btn').textContent = 'Add person';
 
     // The class list is loaded asynchronously with the rest of the school data.
     // Retry once on open so a slow/failed first load cannot leave the Student
@@ -509,6 +549,10 @@ export function syncPersonForm() {
   $('nu-mentor-group').hidden   = !isStudentRole;
   if (isStudentRole) refreshStudentClassSelect();
   $('nu-mentor-flag-row').hidden = !isTeacherRole;
+  $('nu-class-lead-group').hidden = role !== 'Class Teacher';
+  $('nu-dept-group').hidden = role !== 'HOD';
+  if (role === 'Class Teacher') refreshClassLeadSelect();
+  if (role === 'HOD') refreshDepartmentSelect();
   $('nu-custom-access-group').hidden = !isCustomStaff;
   if (isCustomStaff) {
     const titleInput = $('nu-custom-title');
@@ -624,11 +668,45 @@ export async function saveUserFromForm() {
     }
   }
   if (editingUserId) {
-    const done = Data.updateUser(editingUserId, { name, phone, role, ...(pw ? { password: pw } : {}) });
-    closeModal('add-user-modal');
-    toast(`${name} updated.`);
-    renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
-    await done;
+    const isTeacherRole = ['Class Teacher', 'Subject Teacher', 'HOD'].includes(role);
+    const isMentor = isTeacherRole && !!$('nu-mentor-flag')?.checked;
+    const classLead = role === 'Class Teacher' ? ($('nu-class-lead')?.value || '') : '';
+    const department = role === 'HOD' ? ($('nu-dept')?.value || '') : '';
+    const saveButton = $('save-user-btn');
+    saveButton.disabled = true;
+    try {
+      await Data.updateUser(editingUserId, { name, phone, role, isMentor, ...(pw ? { password: pw } : {}) });
+
+      // Keep the role and its assignments in step in every direction.
+      // Moving away from a teacher role clears assignments that role owns,
+      // while moving between teacher roles keeps subject assignments intact.
+      if (role === 'Class Teacher') {
+        if (classLead) await Data.assignClassTeacher(classLead, editingUserId);
+      } else {
+        const led = Data.classes().filter(c => String(c.classTeacherId) === String(editingUserId));
+        for (const klass of led) await Data.assignClassTeacher(klass.id, null);
+      }
+
+      if (role === 'HOD') {
+        if (department) await Data.assignDepartmentHod(department, editingUserId);
+      } else if (Data.departmentOf(editingUserId)) {
+        const depts = Data.departments().map(d => String(d.hodId) === String(editingUserId) ? { ...d, hodId: null } : d);
+        await Data.saveDepartments(depts);
+      }
+
+      if (!isTeacherRole) {
+        await Data.releaseTeacherAssignments(editingUserId);
+      }
+
+      closeModal('add-user-modal');
+      toast(`${name} updated.`);
+      renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
+    } catch (err) {
+      feedback.textContent = err.message || 'Could not update this person.';
+      feedback.className = 'form-feedback error mt8';
+    } finally {
+      saveButton.disabled = false;
+    }
     return;
   }
   if (!email) {
@@ -701,6 +779,66 @@ function myTeacherSubjectsOf(teacherId) {
   return Data.teacherSubjects().filter(ts => ts.teacherId === String(teacherId));
 }
 
+// Populate the role-specific assignment pickers. Existing choices are kept
+// so reopening the editor never silently moves a teacher to another class.
+function refreshClassLeadSelect() {
+  const select = $('nu-class-lead');
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '<option value="">&mdash; Not assigned &mdash;</option>' +
+    Data.classes().map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+  select.value = current;
+}
+
+function refreshDepartmentSelect() {
+  const select = $('nu-dept');
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = '<option value="">&mdash; Not assigned &mdash;</option>' +
+    Data.departments().map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
+  select.value = current;
+}
+
+// One editor for every person type, so a staff member can move between
+// Subject Teacher, Class Teacher and HOD in any order (and back to a
+// non-teaching role) from Administrator → People → Staff.
+function openEditPersonModal(userId) {
+  const p = Data.user(userId);
+  if (!p) return;
+  set_editingUserId(p.id);
+  $('nu-modal-title').textContent = 'Edit person';
+  $('nu-feedback').textContent = '';
+  const parts = splitPersonName(p.name);
+  $('nu-first-name').value = parts.first;
+  $('nu-middle-name').value = parts.middle;
+  $('nu-last-name').value = parts.last;
+  $('nu-email').value = p.email;
+  $('nu-phone').value = p.phone || '';
+  $('nu-password').value = '';
+  $('nu-role').value = p.role;
+  $('nu-mentor-flag').checked = !!p.isMentor;
+  $('nu-class-lead').value = '';
+  $('nu-dept').value = '';
+  syncPersonForm();
+
+  // Preselect the class this teacher leads or the department they head.
+  const ledClass = Data.classes().find(c => String(c.classTeacherId) === String(p.id));
+  $('nu-class-lead').value = ledClass ? ledClass.id : '';
+  const dept = Data.departmentOf(p.id);
+  $('nu-dept').value = dept ? dept.id : '';
+
+  $('save-user-btn').textContent = 'Save changes';
+  openModal('add-user-modal');
+}
+
+function bindPersonEditButtons() {
+  $all('[data-edit-person]').forEach(btn => {
+    if (btn.dataset.editBound) return;
+    btn.dataset.editBound = '1';
+    btn.addEventListener('click', () => openEditPersonModal(btn.dataset.editPerson));
+  });
+}
+
 export async function renderPeopleTab(tab) {
   const wrap = $('people-table-wrap');
   const term = currentTerm();
@@ -722,10 +860,11 @@ export async function renderPeopleTab(tab) {
           <td class="muted-cell">${esc(u.email)}</td>
           <td class="muted-cell">${esc(detail)}${u.role !== 'Custom staff' && subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
           <td class="muted-cell">${u.id}</td>
-          <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button>` : ''}</td>
+          <td>${canManageUsers(getCurrentUser()) ? `<div class="form-row tight"><button class="btn-sm-save" data-edit-person="${u.id}">Edit</button><button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button></div>` : ''}</td>
         </tr>`;
       }).join('') + '</tbody></table>';
     bindResetPasswordButtons();
+    bindPersonEditButtons();
 
   } else if (tab === 'students-all') {
     const students = directoryStudents();
@@ -740,7 +879,7 @@ export async function renderPeopleTab(tab) {
         const mentor = profile ? Data.mentor(s.mentorId) : null;
         const rank   = profile ? classRank(s.id, term) : null;
         return `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}${s.status === 'archived' ? ' <span class="status repeat">Archived</span>' : ''}</div></td>
+          <td><div class="student">${studentAvatar(s)}${esc(s.name)}${s.status === 'archived' ? ' <span class="status repeat">Archived</span>' : ''}</div></td>
           <td class="muted-cell">${esc(account?.email || '—')}</td>
           <td>${esc((profile && Data.cls(s.classId)?.name) || '—')}</td>
           <td class="muted-cell">${esc(s.admissionNo || '—')}</td>
@@ -772,25 +911,10 @@ export async function renderPeopleTab(tab) {
         <td class="muted-cell">${p.phone ? esc(p.phone) : '<span class="text-danger">No phone</span>'}</td>
         <td class="muted-cell">${esc(p.email)}</td>
         <td class="muted-cell">${esc((p.childIds || []).map(id => Data.student(id)?.name || id).join(', ') || '—')}</td>
-        <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-edit-parent="${p.id}">Edit</button>` : ''}</td>
+        <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-edit-person="${p.id}">Edit</button>` : ''}</td>
       </tr>`).join('') + '</tbody></table>';
 
-    $all('[data-edit-parent]').forEach(btn => btn.addEventListener('click', () => {
-      const p = Data.user(btn.dataset.editParent);
-      set_editingUserId(p.id);
-      $('nu-modal-title').textContent = 'Edit person';
-      $('nu-feedback').textContent = '';
-      const parts = splitPersonName(p.name);
-      $('nu-first-name').value = parts.first;
-      $('nu-middle-name').value = parts.middle;
-      $('nu-last-name').value = parts.last;
-      $('nu-email').value = p.email;
-      $('nu-phone').value = p.phone || '';
-      $('nu-password').value = '';
-      $('nu-role').value = p.role;
-      syncPersonForm();
-      openModal('add-user-modal');
-    }));
+    bindPersonEditButtons();
   }
 }
 
@@ -1723,8 +1847,8 @@ function bindLogoUpload() {
   const removeBtn = $('logo-remove-btn');
 
   // Show preview if logo already exists
-  if (school.logo_url) {
-    previewImg.src = school.logo_url;
+  if (school.logoUrl) {
+    previewImg.src = school.logoUrl;
     uploadBox.hidden = true;
     preview.hidden = false;
   }
@@ -1767,7 +1891,10 @@ function bindLogoUpload() {
       const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
       const res = await fetch(`${base}/api/school/upload-logo`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-School-ID': String(Data.activeSchool()?.id || '')
+        },
         body: formData
       });
 
@@ -1780,8 +1907,11 @@ function bindLogoUpload() {
       uploadBox.hidden = true;
       preview.hidden = false;
 
-      // Refresh school data
-      await Data.refreshSchools();
+      // Update the active school locally and repaint the tenant branding
+      // (top-bar logo, favicon, print watermark) without a full reload.
+      const active = Data.activeSchool();
+      if (active) active.logoUrl = json.logo_url;
+      applyTenantBranding();
     } catch (err) {
       feedback.textContent = err.message || 'Upload failed.';
       feedback.className = 'form-feedback error';

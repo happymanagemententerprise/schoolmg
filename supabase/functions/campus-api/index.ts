@@ -128,17 +128,49 @@ async function authenticate(req, res, next) {
   if (error || !user) return res.status(403).json({ error: 'School user account is not linked.' });
   const requestedSchoolId = String(req.headers['x-school-id'] || '').trim();
   if (!requestedSchoolId || requestedSchoolId.length > 64) return res.status(400).json({ error: 'Select an active school and try again.' });
-  const { data: membership, error: membershipError } = await rawFrom('school_memberships')
-    .select('school_id,role').eq('school_id', requestedSchoolId).eq('user_id', user.id)
-    .eq('is_active', true).maybeSingle();
-  if (membershipError || !membership) return res.status(403).json({ error: 'You do not have active access to this school.' });
+
+  // Access mirrors private.has_school_access(): an active school membership,
+  // or an active organisation membership for the organisation that owns the
+  // school. The app's school picker uses the same rule, so checking only the
+  // school membership made organisation owners see a school they could not
+  // operate ("You do not have active access to this school").
+  let access: { schoolId: string; role: string } | null = null;
+  try {
+    const { data: membership, error: membershipError } = await rawFrom('school_memberships')
+      .select('school_id,role').eq('school_id', requestedSchoolId).eq('user_id', user.id)
+      .eq('is_active', true).maybeSingle();
+    if (membershipError) throw membershipError;
+    if (membership) access = { schoolId: String(membership.school_id), role: membership.role };
+
+    if (!access) {
+      const { data: school, error: schoolError } = await rawFrom('schools')
+        .select('id,organization_id').eq('id', requestedSchoolId).maybeSingle();
+      if (schoolError) throw schoolError;
+      if (school?.organization_id) {
+        const { data: orgMembership, error: orgError } = await rawFrom('organization_memberships')
+          .select('role').eq('organization_id', school.organization_id).eq('user_id', user.id)
+          .eq('is_active', true).maybeSingle();
+        if (orgError) throw orgError;
+        // Only organisation owners/operators administer the schools in it;
+        // support members stay on the read-only side of the app.
+        if (orgMembership && ['owner', 'operator'].includes(orgMembership.role)) {
+          access = { schoolId: String(school.id), role: 'school_admin' };
+        }
+      }
+    }
+  } catch (accessError) {
+    console.error('[auth] school access lookup failed:', accessError?.message || accessError);
+    return res.status(403).json({ error: 'You do not have active access to this school.' });
+  }
+  if (!access) return res.status(403).json({ error: 'You do not have active access to this school.' });
+
   const { data: school, error: schoolError } = await rawFrom('schools')
-    .select('id').eq('id', membership.school_id).eq('status', 'active').maybeSingle();
+    .select('id').eq('id', access.schoolId).eq('status', 'active').maybeSingle();
   if (schoolError || !school) return res.status(403).json({ error: 'This school is not currently active.' });
-  req.schoolId = String(membership.school_id);
+  req.schoolId = access.schoolId;
   req.db = createSchoolDb(req.schoolId);
   const operationalRole = ['security_guard', 'hostel_staff', 'custom_staff'].includes(user.role) ? user.role : null;
-  req.schoolUser = { ...user, role: operationalRole || roleMap[membership.role] || membership.role };
+  req.schoolUser = { ...user, role: operationalRole || roleMap[access.role] || access.role };
   next();
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
@@ -315,9 +347,25 @@ async function verifyPickupPin(parentId, pin, ip, schoolDb) {
 function gateEventForClient(event) {
   if (!event) return event;
   const { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
-    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message } = event;
+    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message, thumbprint_url } = event;
   return { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
-    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message };
+    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message, thumbprint_url };
+}
+
+// Gate check-in accepts a compressed thumbprint image as a data URL so the
+// guard can attach it without a second upload round-trip.
+function imageBlobFromDataUrl(value: string): { blob: Blob; extension: string } | null {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/.exec(String(value || ''));
+  if (!match) return null;
+  let binary: string;
+  try { binary = atob(match[2].replace(/\s/g, '')); } catch { return null; }
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  if (!bytes.length || bytes.length > 2 * 1024 * 1024) return null;
+  return {
+    blob: new Blob([bytes], { type: `image/${match[1]}` }),
+    extension: match[1] === 'jpeg' ? 'jpg' : match[1]
+  };
 }
 
 function toE164(value: string): string {
@@ -474,7 +522,7 @@ app.get('/api/campus/roster', ...auth, requireFeature('campus_gate'), requireMod
     guardiansByStudent.set(String(link.student_id), list);
   }
   const { data: events, error: eventError } = ids.length
-    ? await req.db.from('gate_events').select('student_id,event_type,event_at,parent_sms_status,vehicle_color,vehicle_model,vehicle_plate,dropoff_person_name,notification_message').in('student_id', ids).order('event_at', { ascending: false })
+    ? await req.db.from('gate_events').select('student_id,event_type,event_at,parent_sms_status,vehicle_color,vehicle_model,vehicle_plate,dropoff_person_name,notification_message,thumbprint_url').in('student_id', ids).order('event_at', { ascending: false })
     : { data: [], error: null };
   if (eventError) throw eventError;
   const latest = new Map();
@@ -677,7 +725,10 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   const studentName = String(req.body?.studentName || '').trim().slice(0, 100);
   const admissionNumber = String(req.body?.admissionNumber || '').trim().slice(0, 40);
   const idempotencyKey = String(req.body?.idempotencyKey || '');
+  const thumbprintValue = String(req.body?.thumbprint || '');
+  const thumbprintImage = thumbprintValue ? imageBlobFromDataUrl(thumbprintValue) : null;
   if (!studentName || !admissionNumber) return res.status(400).json({ error: 'Enter the student name and admission number.' });
+  if (thumbprintValue && !thumbprintImage) return res.status(400).json({ error: 'The thumbprint image could not be read. Attach a JPEG, PNG or WebP image under 2 MB.' });
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return res.status(400).json({ error: 'Refresh the form and try again.' });
   const { data: duplicate, error: duplicateError } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
   if (duplicateError) throw duplicateError;
@@ -700,6 +751,23 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
     if (existing) return res.status(200).json(gateEventForClient(existing));
   }
   if (error) throw error;
+
+  // The thumbprint is optional: a storage hiccup must not lose the check-in.
+  let thumbprintUrl: string | null = null;
+  if (thumbprintImage) {
+    try {
+      const thumbPath = `schools/${req.schoolId}/gate/${event.id}.${thumbprintImage.extension}`;
+      const { error: thumbError } = await db.storage.from('tenant-assets').upload(
+        thumbPath, thumbprintImage.blob, { upsert: true, contentType: thumbprintImage.blob.type, cacheControl: '3600' }
+      );
+      if (thumbError) throw thumbError;
+      const { data: thumbUrlData } = db.storage.from('tenant-assets').getPublicUrl(thumbPath);
+      thumbprintUrl = thumbUrlData?.publicUrl || null;
+    } catch (thumbErr: any) {
+      console.warn('[gate] thumbprint upload failed:', thumbErr?.message || thumbErr);
+    }
+  }
+
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
   const message = `${storedName || studentName} checked in at ${time}.`;
   const parents = await linkedParents(student.id, req.db);
@@ -708,7 +776,8 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   const smsStatus = !statuses.length ? 'not_configured' : statuses.includes('failed') ? 'failed' : 'sent';
   const smsError = sends.find(result => result.error)?.error || null;
   const { data: updated } = await req.db.from('gate_events').update({
-    notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError
+    notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError,
+    thumbprint_url: thumbprintUrl
   }).eq('id', event.id).select().single();
   await Promise.all(parents.map(parent => deliverPush(parent.id, { title: 'School gate update', body: message, url: '/' }, req.db).catch(() => {})));
   res.status(201).json(gateEventForClient(updated));
@@ -1129,63 +1198,86 @@ app.post('/api/platform/schools/:schoolId/logo', asyncRoute(async (req, res) => 
   res.json({ ok: true, logo_url: logoUrl });
 }));
 
+// ── School: upload logo ────────────────────────────────────
+// POST /api/school/upload-logo
+// Accepts multipart form-data with a 'logo' file field (PNG, max 15MB).
+// Uploads to tenant-assets/schools/{school_id}/logo.png and stores the public
+// URL on schools.logo_url. Must be registered before app.listen().
+app.post('/api/school/upload-logo', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+  let form;
+  try {
+    form = await req.formData();
+  } catch (formError: any) {
+    return res.status(400).json({ error: `Could not read the uploaded file: ${formError?.message || formError}` });
+  }
+  const logoFile = form.get('logo');
+  if (!logoFile || typeof logoFile.arrayBuffer !== 'function') return res.status(400).json({ error: 'Logo file is required.' });
+  if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
+  if (logoFile.size <= 0 || logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Logo must be between 1 byte and 15 MB.' });
+
+  const logoPath = `schools/${req.schoolId}/logo.png`;
+  // Deno's fetch does not accept a Node Buffer as multipart form data for the
+  // storage client. A real Blob makes storage-js build the body correctly.
+  const logoBody = new Blob([await logoFile.arrayBuffer()], { type: 'image/png' });
+  const { error: uploadError } = await db.storage.from('tenant-assets').upload(
+    logoPath, logoBody, { upsert: true, contentType: 'image/png', cacheControl: '3600' }
+  );
+  if (uploadError) throw new Error(`Logo upload failed: ${uploadError.message || JSON.stringify(uploadError)}`);
+
+  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(logoPath);
+  const logoUrl = urlData?.publicUrl;
+  if (!logoUrl) throw new Error('Could not generate logo URL.');
+
+  const { error: updateError } = await rawFrom('schools').update({ logo_url: logoUrl }).eq('id', req.schoolId);
+  if (updateError) throw updateError;
+
+  res.json({ ok: true, logo_url: logoUrl, message: 'Logo uploaded successfully.' });
+}));
+
+// ── Students: upload a portrait ─────────────────────────────
+// POST /api/students/:id/photo
+// Multipart form-data with a 'photo' field (JPEG, PNG or WebP, max 5 MB).
+app.post('/api/students/:id/photo', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+  const studentId = Number(req.params.id);
+  if (!Number.isInteger(studentId)) return res.status(400).json({ error: 'Choose a student.' });
+  const { data: student, error: studentError } = await req.db.from('students').select('id').eq('id', studentId).maybeSingle();
+  if (studentError) throw studentError;
+  if (!student) return res.status(404).json({ error: 'Student not found in this school.' });
+
+  let form;
+  try {
+    form = await req.formData();
+  } catch (formError: any) {
+    return res.status(400).json({ error: `Could not read the uploaded photo: ${formError?.message || formError}` });
+  }
+  const photo = form.get('photo');
+  if (!photo || typeof photo.arrayBuffer !== 'function') return res.status(400).json({ error: 'Photo file is required.' });
+  const extension = ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' } as Record<string, string>)[photo.type];
+  if (!extension) return res.status(400).json({ error: 'Use a JPEG, PNG or WebP photo.' });
+  if (photo.size <= 0 || photo.size > 5 * 1024 * 1024) return res.status(400).json({ error: 'Photo must be between 1 byte and 5 MB.' });
+
+  // A fresh file name on every upload avoids needing UPDATE on storage.objects.
+  const photoPath = `schools/${req.schoolId}/students/${studentId}/photo-${Date.now()}.${extension}`;
+  const body = new Blob([await photo.arrayBuffer()], { type: photo.type });
+  const { error: uploadError } = await db.storage.from('tenant-assets').upload(
+    photoPath, body, { upsert: false, contentType: photo.type, cacheControl: '3600' }
+  );
+  if (uploadError) throw new Error(`Photo upload failed: ${uploadError.message || JSON.stringify(uploadError)}`);
+
+  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(photoPath);
+  const photoUrl = urlData?.publicUrl;
+  if (!photoUrl) throw new Error('Could not generate the photo URL.');
+
+  const { error: updateError } = await req.db.from('students').update({ photo_url: photoUrl }).eq('id', studentId);
+  if (updateError) throw updateError;
+
+  res.json({ ok: true, photo_url: photoUrl });
+}));
+
 app.use((err, _req, res, _next) => {
   console.error('[school-api]', err?.message || err);
   res.status(500).json({ error: 'The request could not be completed.' });
 });
 
 app.listen();
-
-
-// ── School: upload logo ────────────────────────────────────
-// POST /api/school/upload-logo
-// Accepts multipart form-data with 'logo' file field (PNG, max 15MB)
-// Uploads to tenant-assets/schools/{school_id}/logo.png
-// Updates schools.logo_url with the public URL
-// Requires authenticated user with school access.
-app.post('/api/school/upload-logo', asyncRoute(async (req, res) => {
-  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (!token) return res.status(401).json({ error: 'Sign in required.' });
-
-  const { data: authData, error: authError } = await db.auth.getUser(token);
-  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
-
-  // Get the user and their school
-  const { data: user, error: userError } = await rawFrom('users')
-    .select('id, school_id').eq('auth_user_id', authData.user.id).maybeSingle();
-  if (userError) throw userError;
-  if (!user?.school_id) return res.status(403).json({ error: 'School access required.' });
-
-  // Verify school access via RLS
-  const { error: accessError } = await rawFrom('schools').select('id').eq('id', user.school_id).maybeSingle();
-  if (accessError || !user.school_id) return res.status(403).json({ error: 'No access to this school.' });
-
-  // Parse multipart form
-  const form = await req.formData();
-  const logoFile = form.get('logo');
-  if (!logoFile) return res.status(400).json({ error: 'Logo file is required.' });
-  if (logoFile.type !== 'image/png') return res.status(400).json({ error: 'PNG format only.' });
-  if (logoFile.size > 15 * 1024 * 1024) return res.status(400).json({ error: 'Max 15MB.' });
-
-  const logoPath = `schools/${user.school_id}/logo.png`;
-
-  // Upload to tenant-assets bucket (uses service role key). Deno needs a Blob
-  // here; a Node Buffer is not accepted as multipart form data by storage-js.
-  const logoBody = new Blob([await logoFile.arrayBuffer()], { type: 'image/png' });
-  const { data: uploaded, error: uploadError } = await db.storage
-    .from('tenant-assets')
-    .upload(logoPath, logoBody, { upsert: true, contentType: 'image/png', cacheControl: '3600' });
-  if (uploadError) return res.status(500).json({ error: uploadError.message || 'Upload failed.' });
-
-  // Generate public URL
-  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(logoPath);
-  const logoUrl = urlData?.publicUrl;
-  if (!logoUrl) return res.status(500).json({ error: 'Could not generate logo URL.' });
-
-  // Update schools.logo_url
-  const { error: updateError } = await rawFrom('schools').update({ logo_url: logoUrl }).eq('id', user.school_id);
-  if (updateError) throw updateError;
-
-  res.json({ ok: true, logo_url: logoUrl, message: 'Logo uploaded successfully.' });
-}));
 

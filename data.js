@@ -359,6 +359,7 @@ function _hydrate(raw) {
     mentorId:    s.mentor_id ? String(s.mentor_id) : null,
     gender:      s.gender || 'M',
     admissionNo: s.admission_no,
+    photoUrl:    s.photo_url || null,
     residenceStatus: s.residence_status || 'DAY_STUDENT',
     hostelId: s.hostel_id ? String(s.hostel_id) : null,
     status:      s.status || 'active',     // active | inactive | withdrawn | archived
@@ -2516,6 +2517,32 @@ const Data = {
     }
   },
 
+  // Releasing a teacher role must not leave the person leading a class or a
+  // department, or holding subject rows the role can no longer use.
+  async releaseTeacherAssignments(teacherId) {
+    const tid = String(teacherId);
+    const led = _cache.classes.filter(c => String(c.classTeacherId) === tid);
+    for (const klass of led) {
+      await this.assignClassTeacher(klass.id, null);
+    }
+    if (_cache.departments.some(d => String(d.hodId) === tid)) {
+      _cache.departments.forEach(d => { if (String(d.hodId) === tid) d.hodId = null; });
+      await this.saveDepartments(_cache.departments);
+    }
+    if (_cache.teacherSubjects.some(ts => String(ts.teacherId) === tid)) {
+      _cache.teacherSubjects = _cache.teacherSubjects.filter(ts => String(ts.teacherId) !== tid);
+      DB.set('teacherSubjects', _cache.teacherSubjects);
+      if (Number.isFinite(Number(tid))) {
+        try {
+          const { error } = await _sb.from('teacher_subjects').delete().eq('teacher_id', Number(tid));
+          if (error) throw error;
+        } catch (err) {
+          console.warn('[HMA] teacher assignments not released remotely:', err?.message || err);
+        }
+      }
+    }
+  },
+
   // ── Departments ───────────────────────────────────────────
   departments()  { return _cache.departments; },
   department(id) { return _cache.departments.find(d => d.id === String(id)) || null; },
@@ -2537,6 +2564,21 @@ const Data = {
     } catch (err) {
       console.warn('[HMA] departments not saved remotely:', err?.message || err);
     }
+  },
+  // A department has one HOD. Assigning a teacher to it releases that teacher
+  // from any other department so the HOD dashboard has a single home.
+  async assignDepartmentHod(deptId, teacherId) {
+    const dept = this.department(deptId);
+    if (!dept) return null;
+    const tid = teacherId ? String(teacherId) : null;
+    if (tid) {
+      _cache.departments.forEach(d => {
+        if (String(d.id) !== String(deptId) && String(d.hodId) === tid) d.hodId = null;
+      });
+    }
+    dept.hodId = tid;
+    await this.saveDepartments(_cache.departments);
+    return dept;
   },
 
   // ── Attendance (weekly) ───────────────────────────────────

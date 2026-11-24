@@ -38,14 +38,14 @@
         </div>
         <div class="rule" aria-hidden="true"></div>
         <h1>Happy Campus, from the inside.</h1>
-        <p class="dek">What the product does, which seven role boundaries it holds, where the code lives and which release claims are actually verified. Start here before changing anything.</p>
+        <p class="dek">What the product does, which six role boundaries it holds, where the code lives and which release claims are actually verified. Start here before changing anything.</p>
         <a class="btn btn-primary mobile-cta" href="school-leaders.html">Open the product brochure</a>
       </div>
       <div class="masthead-action">
         <div class="action-card">
           <p>A reading map for partners and new team members.</p>
           <a class="btn btn-primary btn-block" href="school-leaders.html">Open the product brochure</a>
-          <a class="btn btn-ghost btn-block" href="platform-owners.html" style="margin-top:10px">Platform layer</a>
+          <a class="btn btn-ghost btn-block" href="#boundaries" style="margin-top:10px">Role boundaries</a>
           <span class="fine">Source of truth: README.md, PRODUCT.md, the app source and the release checklist.</span>
         </div>
       </div>
@@ -56,14 +56,14 @@
     <div class="section-inner">
       <div class="contents">
         <ol>
-          <li><a href="#roles">Seven role contracts</a><small>Who uses the app and what each can see.</small></li>
+          <li><a href="#roles">Six role contracts</a><small>Who uses the app and what each can see.</small></li>
           <li><a href="#modules">The module map</a><small>From the app shell to the database and build.</small></li>
           <li><a href="#boundaries">Where boundaries live</a><small>Roles, school scope, demo state and secrets.</small></li>
           <li><a href="#environments">Environments and gates</a><small>Local, staging, production — and what is open.</small></li>
           <li><a href="#paths">Where to start</a><small>Three routes depending on your job.</small></li>
         </ol>
         <div class="orientation">
-          <p>Happy Campus is a Vite single-page web app with a shared data layer backed by Supabase. It serves six school-facing roles and one platform operator. School staff use it during the school day on laptops and phones; families use role-scoped portals for results, attendance, assignments and timetables.</p>
+          <p>Happy Campus is a Vite single-page web app with a shared data layer backed by Supabase. It serves six school roles. School staff use it during the school day on laptops and phones; families use role-scoped portals for results, attendance, assignments and&nbsp;timetables.</p>
           <p>The product is a data workspace first. Navigation is role-scoped, dashboards put the next useful action ahead of trend summaries, and the local demo school is clearly separated from a connected database.</p>
           <p>This briefing records behaviour that is present in the project. It deliberately does not claim verified customer outcomes, market comparisons or production readiness.</p>
         </div>
@@ -73,8 +73,8 @@
 
   <section class="section" id="roles">
     <div class="section-inner">
-      <h2>Seven contracts, one boundary model.</h2>
-      <p class="section-lead">Six roles sit inside the school. The seventh — the SaaS platform owner — sits behind it and manages schools and subscriptions.</p>
+      <h2>Six contracts, one boundary model.</h2>
+      <p class="section-lead">Six school roles share one product. Each gets a scoped workspace built around the records and workflows that person needs.</p>
       <table class="ledger">
         <thead>
           <tr><th scope="col">Role</th><th scope="col">Workspace</th><th scope="col">Boundary to preserve</th></tr>
@@ -86,7 +86,6 @@
           <tr><td>Parent</td><td>Linked children's results, attendance, assignments, timetable and school updates</td><td>Linked children only; no guardian-badges or engagement panel.</td></tr>
           <tr><td>Security guard</td><td>Gate check-in, pickup alerts, campus safety register</td><td>Campus Safety is available to administrators and security guards.</td></tr>
           <tr><td>Hostel supervisor</td><td>Separately named hostel register and residence workflow</td><td>Stay distinct from campus safety.</td></tr>
-          <tr><td>SaaS platform owner</td><td>Behind the app: school onboarding, first administrator, plan association, plan features</td><td>Platform scope, not a school desk; the onboarding RPC must exist in the target project.</td></tr>
         </tbody>
       </table>
     </div>
@@ -97,7 +96,7 @@
       <h2>The module map.</h2>
       <p class="section-lead">Follow a change from the browser shell through the data layer, hosted functions and the production build.</p>
       <div class="stack" style="margin-top:32px">
-        <div class="stack-layer"><div><h3>App shell</h3><p><code>index.html</code></p></div><p>Login screen, navigation shell, role views and the SaaS onboarding flow.</p></div>
+        <div class="stack-layer"><div><h3>App shell</h3><p><code>index.html</code></p></div><p>Login screen, navigation shell and the six school role views.</p></div>
         <div class="stack-layer"><div><h3>Views and styles</h3><p><code>src/</code></p></div><p>App entry, authentication, routing, React components and <code>src/styles.css</code>.</p></div>
         <div class="stack-layer"><div><h3>Data layer</h3><p><code>data.js</code></p></div><p>Supabase client, school data access and academic logic including grading and progression.</p></div>
         <div class="stack-layer stack-layer--top"><div><h3>Hosted workflows</h3><p><code>supabase/functions/</code></p></div><p>Campus API and scheduled jobs. The scheduler endpoint currently returns HTTP 204 on success; delivery verification is a separate check.</p></div>
@@ -159,7 +158,7 @@
       <div class="paths">
         <div class="path"><b>New partner</b><span>Read the school-leaders brochure, then open the local demo school and click through each role map entry.</span></div>
         <div class="path"><b>New engineer</b><span>Follow the module map in order: <code>index.html</code> → <code>src/</code> → <code>data.js</code> → <code>supabase/</code> → <code>server/</code>. Run the local app before touching hosted projects.</span></div>
-        <div class="path"><b>Release owner</b><span>Read the production database plan and the open checklist gates first. Verify backup, staging validation and approval before any production change.</span></div>
+        <div class="path"><b>Release lead</b><span>Read the production database plan and the open checklist gates first. Verify backup, staging validation and approval before any production change.</span></div>
       </div>
     </div>
   </section>
@@ -172,7 +171,6 @@
       </div>
       <nav class="closing-links" aria-label="More brochures">
         <a href="school-leaders.html">One school, six desks <span>→</span></a>
-        <a href="platform-owners.html">The layer behind every school <span>→</span></a>
         <a href="../index.html">Open the app <span>→</span></a>
       </nav>
     </div>

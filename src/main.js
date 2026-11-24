@@ -8,6 +8,7 @@ import './styles.css';
 import { initLogin, isInviteLink, login, openPasswordRecovery } from './auth.js';
 import { wireGlobals } from './router.js';
 import { initModals } from './modals.js';
+import { watchPasswordVisibility } from './passwordVisibility.js';
 import { Data, DB } from './data/index.js';
 import { initAdminModals } from './views/admin.js';
 import { initPWA } from './pwa.js';
@@ -24,6 +25,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Close every overlay before any view code runs, even when cached HTML
   // does not carry the `hidden` attribute.
   initModals();
+  watchPasswordVisibility();
 
   // Wire the shell immediately so the login screen is visible at once.
   // Data loads in the background; the login button is disabled until ready.

@@ -6,9 +6,15 @@ export async function campusApi(path, options = {}) {
   if (!token) throw new Error('Sign in again to continue.');
   const school = Data.activeSchool();
   if (!school?.id) throw new Error('Select an active school before using campus services.');
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const response = await fetch(`${base}${path}`, {
     ...options,
-    headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(school.id), ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers }
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'X-School-ID': String(school.id),
+      ...(options.body && !isForm ? { 'Content-Type': 'application/json' } : {}),
+      ...options.headers
+    }
   });
   const payload = response.status === 204 ? null : await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload?.error || `Campus service returned ${response.status}.`);

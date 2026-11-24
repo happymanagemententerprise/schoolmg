@@ -35,8 +35,13 @@ export function renderStudentDashboard() {
   $('std-welcome').textContent      = `Welcome back, ${s.name.split(' ')[0]}.`;
   $('std-name').textContent         = s.name;
   $('std-class').textContent        = `${cl?.name || '—'} · ${Data.session().name}${cl?.stream ? ' · ' + cl.stream : ''}`;
-  $('std-avatar').textContent       = s.initials;
-  $('std-avatar').className         = `avatar ${toneClass(s.tone)}`;
+  if (s.photoUrl) {
+    $('std-avatar').innerHTML = `<img src="${esc(s.photoUrl)}" alt="${esc(s.name)}">`;
+    $('std-avatar').className = 'avatar has-photo';
+  } else {
+    $('std-avatar').textContent = s.initials;
+    $('std-avatar').className   = `avatar ${toneClass(s.tone)}`;
+  }
   $('std-stat-avg').textContent     = Data.published(term) ? avg + '%' : '—';
   $('std-stat-avg-note').textContent = Data.published(term)
     ? `Grade ${gradeLabel(avg)} · ${[check.enPass, check.maPass, check.avgPass].filter(Boolean).length} of 3 met`

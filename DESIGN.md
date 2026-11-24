@@ -142,7 +142,7 @@ The palette is a small, functional set: deep navy for authority, paper for readi
 ### Secondary
 - **Protected Green** (#48a879): Role boundaries, built-state marks and green-tinted panels.
 - **Soft Green** (#e9f7f0): Tinted background for boundary notes and top portal layers.
-- **Academy Deep Teal** (#254c46): The app's established primary action color; retained for app UI and owner/admin surfaces.
+- **Academy Deep Teal** (#254c46): The app's established primary action color; retained for app UI and administrator surfaces.
 - **Academy Mist** (#eaf2ef): Soft teal wash used beside the app's deep teal.
 
 ### Tertiary
@@ -192,7 +192,7 @@ The palette is a small, functional set: deep navy for authority, paper for readi
 
 Content sits in a 1180px masthead/diagram frame and a 1120px section frame, with 20–88px responsive side gutters. Mastheads use a 1.3fr / 0.7fr two-column grid that collapses to one column at 900px; the action card moves into the reading flow on smaller screens and becomes a compact inline CTA at 640px. Sections use 64–112px vertical padding and a single ruled section opening.
 
-Diagrams are drawn as CSS grids: six role lanes around a central record spine, an operator band positioned behind/below the desks, and the platform stack with the operator feeding the portal and API layers from the left. At 640px these diagrams become single-column sequences. Print proof mode renders major blocks as 210mm sheets on a gray ground; print removes that frame, hides controls, and lets each major block break after its own A4 page.
+Diagrams are drawn as CSS grids: six role lanes around a central record spine, plus a simple module stack from the browser shell to the data layer. At 640px these diagrams become single-column sequences. Print proof mode renders major blocks as 210mm sheets on a gray ground; print removes that frame, hides controls, and lets each major block break after its own A4 page.
 
 ## Elevation & Depth
 
@@ -260,7 +260,7 @@ Corners are small and practical: 8px for buttons and controls, 10px for notes an
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep the six school desks separate from the SaaS operator; the operator is the back end, not a seventh school desk.
+- **Do** describe only the six school roles and the product they use; keep every audience, link and diagram school-focused.
 - **Do** use the app's own language and label illustrative values as local demo data.
 - **Do** keep body copy between 52 and 62ch with `text-wrap: pretty`.
 - **Do** use AA-safe colors for text and actions: coral ink on paper, coral-deep for filled actions, brass-bright on navy.

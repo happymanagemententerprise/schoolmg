@@ -364,6 +364,7 @@ export async function logout() {
   const demoBanner = $('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = true;
   setCurrentUser(null);
+  resetTenantBranding();
   clearPrevSessionCache();
   $('app-shell').hidden    = true;
   $('login-screen').hidden = false;
@@ -579,6 +580,32 @@ function _deriveSchoolPalette(primaryHex) {
   const sidebarActiveBox = `inset 3px 0 ${brass}`;
 
   return { academy, academySoft, focusRing, brass, navy, sidebarActive, sidebarActiveBox, h, s: ss, l: ll };
+}
+
+const TENANT_BRAND_PROPS = [
+  '--academy', '--academy-soft', '--focus-ring', '--brass', '--navy',
+  '--sidebar-active-bg', '--sidebar-active-box', '--tenant-accent-2',
+  '--tenant-logo-url'
+];
+
+// Restore the product's default palette before the login screen is shown.
+// Without this the previous school's colours (and favicon) leak into the
+// next sign-in, which is especially confusing when switching schools.
+export function resetTenantBranding() {
+  const root = document.documentElement;
+  TENANT_BRAND_PROPS.forEach(prop => root.style.removeProperty(prop));
+
+  document.querySelector('link[rel="icon"]')?.remove();
+
+  const topLogo = document.getElementById('topbar-school-logo');
+  if (topLogo) {
+    topLogo.hidden = true;
+    topLogo.removeAttribute('src');
+    topLogo.removeAttribute('alt');
+  }
+
+  const watermark = document.getElementById('tenant-watermark');
+  if (watermark) watermark.style.backgroundImage = '';
 }
 
 export function applyTenantBranding() {

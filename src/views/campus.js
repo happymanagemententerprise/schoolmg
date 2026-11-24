@@ -1,7 +1,8 @@
 import { Data } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
-import { $, $q, esc, toast } from '../utils.js';
+import { $, $q, $all, esc, toast } from '../utils.js';
 import { campusApi, watchCampusEvents } from '../campus-api.js';
+import { compressToDataUrl } from '../image.js';
 import { isAdmin, isTeacher } from '../auth.js';
 
 const userRole = () => getCurrentUser()?.role;
@@ -100,7 +101,7 @@ function renderLocalGateRoster(roster) {
     }
     const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     const message = `${student.users?.name || payload.studentName} checked in at ${time}.`;
-    const event = { event_type: 'arrival', time, notification_message: message, parent_sms_status: 'demo' };
+    const event = { event_type: 'arrival', time, notification_message: message, parent_sms_status: 'demo', thumbprint_url: payload.thumbprint || null };
     demoGateEvents.set(String(student.id), event);
     drawGateRoster(activeGateRoster.map(row => ({ ...row, last_gate_event: demoGateEvents.get(String(row.id)) || null })));
     toast('Local demo check-in recorded. No SMS was sent.');
@@ -113,7 +114,10 @@ function drawGateRoster(roster) {
   root.innerHTML = roster.length ? `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Last check-in</th></tr></thead><tbody>${roster.map(student => {
     const event = student.last_gate_event;
     const when = event?.event_at ? new Date(event.event_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : event?.time || '';
-    const details = event ? [esc(event.notification_message || 'Check-in recorded'), when, event.parent_sms_status ? esc(event.parent_sms_status) : ''].filter(Boolean).join(' · ') : '—';
+    const thumbprint = event?.thumbprint_url
+      ? `<a href="${esc(event.thumbprint_url)}" target="_blank" rel="noopener">Thumbprint</a>`
+      : '';
+    const details = event ? [esc(event.notification_message || 'Check-in recorded'), when, event.parent_sms_status ? esc(event.parent_sms_status) : '', thumbprint].filter(Boolean).join(' · ') : '—';
     return `<tr><td>${esc(student.users?.name || 'Student')}</td><td>${esc(student.classes?.class_name || '—')}</td><td>${esc(student.admission_no)}</td><td>${details}</td></tr>`;
   }).join('')}</tbody></table></div>` : '<p class="muted-cell">No students are available in the roster.</p>';
 }
@@ -121,6 +125,17 @@ function drawGateRoster(roster) {
 function wireGateForm(onSave) {
   const form = $('gate-checkin-form');
   if (!form) return;
+  const thumbInput = $('gate-thumbprint');
+  const thumbPreview = $('gate-thumbprint-preview');
+
+  thumbInput?.addEventListener('change', () => {
+    const file = thumbInput.files?.[0];
+    if (!thumbPreview) return;
+    if (!file) { thumbPreview.hidden = true; thumbPreview.innerHTML = ''; return; }
+    thumbPreview.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Thumbprint preview">`;
+    thumbPreview.hidden = false;
+  });
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (gateSubmitting) return;
@@ -129,11 +144,19 @@ function wireGateForm(onSave) {
     const admissionNumber = $('gate-admission-number').value.trim();
     if (!studentName) return feedback('Enter the student’s name.', true);
     if (!admissionNumber) return feedback('Enter the admission number.', true);
+    const thumbFile = thumbInput?.files?.[0] || null;
     const payload = { studentName, admissionNumber, idempotencyKey: crypto.randomUUID() };
     gateSubmitting = true;
     if (submit) { submit.disabled = true; submit.textContent = 'Saving check-in…'; }
-    try { await onSave(payload); form.reset(); feedback(''); }
-    catch (error) { feedback(error.message || 'Could not save the check-in.', true); }
+    try {
+      if (thumbFile) {
+        payload.thumbprint = await compressToDataUrl(thumbFile, { maxSize: 640, quality: 0.7 });
+      }
+      await onSave(payload);
+      form.reset();
+      if (thumbPreview) { thumbPreview.hidden = true; thumbPreview.innerHTML = ''; }
+      feedback('');
+    } catch (error) { feedback(error.message || 'Could not save the check-in.', true); }
     finally { gateSubmitting = false; if (submit) { submit.disabled = false; submit.textContent = 'Check in and notify parent'; } }
   });
 }
@@ -158,9 +181,15 @@ function renderLocalHostelRoster(roster) {
 
 function renderGateSection() {
   return `<section class="panel mt16">
-    <div class="panel-heading"><div><h2>Student check-in</h2><p class="muted-cell">Enter the student’s name and admission number. Linked parents receive a check-in SMS when messaging is configured.</p></div><span class="read-only-badge">Gate staff</span></div>
+    <div class="panel-heading"><div><h2>Student check-in</h2><p class="muted-cell">Enter the student’s name and admission number, and attach their thumbprint. Linked parents receive a check-in SMS when messaging is configured.</p></div><span class="read-only-badge">Gate staff</span></div>
     <form id="gate-checkin-form" class="gate-checkin-form mt16">
       <div class="form-row"><label>Student name<input id="gate-student-name" type="text" maxlength="100" autocomplete="off" required placeholder="Student’s full name"></label><label>Admission number<input id="gate-admission-number" type="text" maxlength="40" autocomplete="off" required placeholder="Admission number"></label></div>
+      <div class="form-row mt16">
+        <label>Student thumbprint <small class="muted-cell">(optional)</small>
+          <input id="gate-thumbprint" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+        </label>
+        <div class="thumbprint-preview" id="gate-thumbprint-preview" hidden></div>
+      </div>
       <div class="mt16"><button class="btn-primary gate-submit" id="gate-record-btn" type="submit">Check in and notify parent</button></div>
     </form>
     <div class="mt24"><h3>Recent check-ins</h3><div class="mt8" id="gate-roster"><p class="muted-cell">Loading student roster…</p></div></div>

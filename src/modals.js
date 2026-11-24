@@ -14,6 +14,7 @@
 // ============================================================
 
 import { $ } from './utils.js';
+import { initPasswordVisibility } from './passwordVisibility.js';
 
 export function openModal(id) {
   const m = document.getElementById(id);
@@ -23,6 +24,7 @@ export function openModal(id) {
     m.hidden = false;
     m.classList.add('modal-open');
     m.setAttribute('aria-hidden', 'false');
+    initPasswordVisibility(m);
   }
 }
 
