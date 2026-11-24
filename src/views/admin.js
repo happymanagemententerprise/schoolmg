@@ -20,7 +20,7 @@ import {
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
 import { compressImage } from '../image.js';
-import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding } from '../auth.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, schoolBrandName } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -1518,7 +1518,7 @@ export function renderAdminAnalytics() {
       <td><strong>${r.avg === '' ? '—' : r.avg + ' / 20'}</strong></td>
     </tr>`).join('');
     $('midterm-download-btn').onclick = () => {
-      const rows = [[`Happy Man Academy — ${cl?.name || ''} mid-term report · ${termNameOf(term)}`],
+      const rows = [[`${schoolBrandName()} — ${cl?.name || ''} mid-term report · ${termNameOf(term)}`],
                     ['Student ID', 'Student', ...subs.map(x => x.name), 'Avg (mid-term only)']];
       mrows.forEach(r => rows.push([r.s.id, r.s.name, ...r.cas, r.avg]));
       downloadXlsx(`midterm_${cl?.name.replace(/\s+/g, '_') || 'class'}_term${term}.xlsx`, rows, `Mid-term · ${termNameOf(term)}`);

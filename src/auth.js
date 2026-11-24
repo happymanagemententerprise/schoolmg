@@ -29,6 +29,64 @@ export function isStudent(user) { return user?.role === 'Student'; }
 export function isParent(user)  { return user?.role === 'Parent'; }
 export function isHOD(user)     { return user?.role === 'HOD'; }
 
+// ── Brand presentation ────────────────────────────────────────
+// The local demo keeps the Happy Campus product identity. Signed-in schools
+// see only their own school name in the shell, browser title and documents.
+const PRODUCT_BRAND = {
+  name: 'Happy Campus',
+  subtitle: 'by Happy Management',
+  peopleCopy: 'Staff, students, and parents at Happy Man Academy.'
+};
+
+export function schoolBrandName() {
+  if (Data.isDemoMode?.()) return PRODUCT_BRAND.name;
+  return Data.activeSchool?.()?.name?.trim() || PRODUCT_BRAND.name;
+}
+
+export function schoolBrandInitials() {
+  const name = schoolBrandName();
+  if (name === PRODUCT_BRAND.name) return 'H';
+  const words = name.split(/\s+/).filter(Boolean);
+  const initials = words.length > 1
+    ? words.slice(0, 3).map(word => word[0]).join('')
+    : name.slice(0, 2);
+  return initials.toUpperCase();
+}
+
+function setBrandText(name, subtitle, peopleCopy) {
+  const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
+  set('login-brand-name', name);
+  set('sidebar-brand-name', name);
+  set('login-brand-logo', name[0] || 'H');
+  set('sidebar-brand-logo', name[0] || 'H');
+  set('login-brand-subtitle', subtitle);
+  set('sidebar-brand-subtitle', subtitle);
+  set('admin-people-subcopy', peopleCopy);
+
+  for (const id of ['login-brand-subtitle', 'sidebar-brand-subtitle']) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = !subtitle;
+  }
+  document.title = name;
+  const description = document.querySelector('meta[name="description"]');
+  if (description) description.content = name;
+}
+
+export function restoreProductBranding() {
+  setBrandText(PRODUCT_BRAND.name, PRODUCT_BRAND.subtitle, PRODUCT_BRAND.peopleCopy);
+}
+
+export function applySchoolBranding() {
+  const school = Data.activeSchool?.();
+  if (Data.isDemoMode?.() || !school || getCurrentUser()?.platformOwner) {
+    restoreProductBranding();
+    return;
+  }
+  const name = school.name?.trim();
+  if (!name) { restoreProductBranding(); return; }
+  setBrandText(name, '', `Staff, students, and parents at ${name}.`);
+}
+
 export function myClassRecord(user) {
   if (!user) return null;
   return Data.classes().find(c =>
@@ -296,6 +354,7 @@ export function initLogin() {
     emailI.value = btn.dataset.email;
     pwI.value    = '';
     Alpine.store('loginError', '');
+    restoreProductBranding();
     const user = await Data.startDemoMode(btn.dataset.email);
     if (!user) {
       Alpine.store('loginError', 'This demo role is not available in the bundled school data.');
@@ -353,18 +412,21 @@ export function login(user) {
   $('login-screen').hidden = true;
   $('app-shell').hidden    = false;
   applyTenantBranding();
+  applySchoolBranding();
   buildNav(user);
   updateSidebarUser(user);
   routeToDefaultView(user);
 }
 
 export async function logout() {
+  const wasDemo = Data.isDemoMode?.();
   window.dispatchEvent(new Event('hma:logout'));
   await Data.signOut();
   const demoBanner = $('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = true;
   setCurrentUser(null);
   resetTenantBranding();
+  if (wasDemo) restoreProductBranding();
   clearPrevSessionCache();
   $('app-shell').hidden    = true;
   $('login-screen').hidden = false;
