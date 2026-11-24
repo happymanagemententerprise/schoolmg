@@ -568,7 +568,7 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a campus staff role.' });
   }
   const { data: created, error: authError } = await db.auth.admin.createUser({
-    email, password, email_confirm: true, user_metadata: { full_name: name }
+    email, password, email_confirm: true, user_metadata: { full_name: name, school_admin_created: true }
   });
   if (authError) return res.status(409).json({ error: authError.message || 'Could not create the account.' });
   const { data, error } = await req.db.from('users').insert({
@@ -616,7 +616,7 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
     customTitle = title;
     customFeatures = Object.fromEntries(selected.map(([feature, access]) => [feature, access === true ? 'manage' : access]));
   }
-  const { data: created, error: authError } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name } });
+  const { data: created, error: authError } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name, school_admin_created: true } });
   if (authError) return res.status(409).json({ error: authError.message || 'Could not create the account.' });
   const { data, error } = await req.db.from('users').insert({
     auth_user_id: created.user.id, name, email, role, staff_role: req.body?.staff_role || null,
