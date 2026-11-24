@@ -1749,16 +1749,16 @@ export function renderAdminSetup() {
 
   $('toggle-midterm-publish').onclick = async () => {
     const term = Data.currentTerm();
-    const current = Data.midtermPublished(term);
-    await Data.setMidtermPublished(term, !current, currentUser.id);
+    const current = Progression.midtermPublished(term);
+    await Progression.setMidtermPublished(term, !current, currentUser.id);
     updatePublishLabels();
     toast(!current ? `Mid-term scores published for Term ${term}.` : `Mid-term scores unpublished for Term ${term}.`);
   };
 
   $('toggle-ca-publish').onclick = async () => {
     const term = Data.currentTerm();
-    const current = Data.caPublished(term);
-    await Data.setCaPublished(term, !current, currentUser.id);
+    const current = Progression.caPublished(term);
+    await Progression.setCaPublished(term, !current, currentUser.id);
     updatePublishLabels();
     toast(!current ? `CA scores published for Term ${term}.` : `CA scores unpublished for Term ${term}.`);
   };
@@ -2073,8 +2073,8 @@ export function updatePublishLabels() {
   const midEl = $('publish-midterm-label');
   const caEl  = $('publish-ca-label');
   if (!midEl || !caEl) return;
-  const midPub = Data.midtermPublished(term);
-  const caPub  = Data.caPublished(term);
+  const midPub = Progression.midtermPublished(term);
+  const caPub  = Progression.caPublished(term);
   midEl.textContent = midPub ? 'Published' : 'Unpublished';
   midEl.className   = midPub ? 'open-label' : 'closed-label';
   caEl.textContent  = caPub  ? 'Published' : 'Unpublished';

@@ -2,7 +2,7 @@
 //  Happy Man Academy — Parent views
 // ============================================================
 
-import { Data, Academic } from '../data/index.js';
+import { Data, Academic, Progression } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
 import {
   $, $all, esc, toast, currentTerm, passMark, gradeLabel, toneClass, subjectChip, statusClass
@@ -120,8 +120,8 @@ export function showChildResults(studentId) {
   const check = Academic.promotionCheck(studentId, term);
 
   const termPublished    = Data.published(term);
-  const midtermPublished = Data.midtermPublished(term);
-  const caPublished      = Data.caPublished(term);
+  const midtermPublished = Progression.midtermPublished(term);
+  const caPublished      = Progression.caPublished(term);
 
   if (!termPublished && !midtermPublished && !caPublished) {
     $('par-results-meta').textContent = `${s.name} · ${cl?.name || '—'} · ${termNameOf(term)} · awaiting release`;

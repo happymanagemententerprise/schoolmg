@@ -53,8 +53,8 @@ export function renderStudentDashboard() {
 
   const reportScores = Academic.termScores(sid, term);
   const termPublished    = Data.published(term);
-  const midtermPublished = Data.midtermPublished(term);
-  const caPublished      = Data.caPublished(term);
+  const midtermPublished = Progression.midtermPublished(term);
+  const caPublished      = Progression.caPublished(term);
 
   // Build released scores: each column only shown when admin has published it
   const releasedScores = reportScores.filter(sc => {
