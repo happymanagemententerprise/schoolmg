@@ -103,6 +103,7 @@ async function createSchoolMembership(userId: number, appRole: string, schoolId:
   if (error) throw error;
 }
 async function rollbackCreatedAccount(userId: number, authUserId: string, schoolId: string) {
+  await rawFrom('students').delete().eq('user_id', userId);
   await rawFrom('school_memberships').delete().eq('user_id', userId).eq('school_id', schoolId);
   await rawFrom('users').delete().eq('id', userId).eq('school_id', schoolId);
   await db.auth.admin.deleteUser(authUserId);
@@ -616,6 +617,28 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
     customTitle = title;
     customFeatures = Object.fromEntries(selected.map(([feature, access]) => [feature, access === true ? 'manage' : access]));
   }
+
+  // Student profiles are created here too. The browser used to insert them
+  // directly with an admission number guessed from its local cache, which
+  // collided with existing rows and silently left the student unassigned.
+  let studentInput: { classId: number; gender: string; admissionNo: string | null; mentorId: number | null } | null = null;
+  if (role === 'student') {
+    const raw = req.body?.student || {};
+    const classId = Number(raw.classId);
+    if (!Number.isInteger(classId)) return res.status(400).json({ error: 'Select a class for this student.' });
+    const { data: classRow, error: classError } = await req.db.from('classes').select('id').eq('id', classId).maybeSingle();
+    if (classError) throw classError;
+    if (!classRow) return res.status(400).json({ error: 'The selected class is not available for this school.' });
+    const mentorId = raw.mentorId ? Number(raw.mentorId) : null;
+    if (mentorId !== null && !Number.isInteger(mentorId)) return res.status(400).json({ error: 'Choose a valid mentor.' });
+    studentInput = {
+      classId,
+      gender: String(raw.gender || 'M') === 'F' ? 'F' : 'M',
+      admissionNo: String(raw.admissionNo || '').trim() || null,
+      mentorId
+    };
+  }
+
   const { data: created, error: authError } = await db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: name, school_admin_created: true } });
   if (authError) return res.status(409).json({ error: authError.message || 'Could not create the account.' });
   const { data, error } = await req.db.from('users').insert({
@@ -635,7 +658,27 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
     await rollbackCreatedAccount(Number(data.id), created.user.id, req.schoolId).catch(() => {});
     throw membershipError;
   }
-  res.status(201).json(data);
+
+  let studentRow: any = null;
+  if (studentInput) {
+    const baseAdmission = studentInput.admissionNo || `HMA/${new Date().getFullYear()}/${data.id}`;
+    const studentValues = {
+      user_id: Number(data.id), class_id: studentInput.classId, gender: studentInput.gender,
+      mentor_id: studentInput.mentorId, admission_no: baseAdmission
+    };
+    let saved = await req.db.from('students').insert(studentValues).select().single();
+    if (saved.error?.code === '23505' && !studentInput.admissionNo) {
+      saved = await req.db.from('students').insert({ ...studentValues, admission_no: `${baseAdmission}-${data.id}` }).select().single();
+    }
+    if (saved.error) {
+      await rollbackCreatedAccount(Number(data.id), created.user.id, req.schoolId).catch(() => {});
+      if (saved.error.code === '23505') return res.status(409).json({ error: 'A student with this admission number already exists.' });
+      throw saved.error;
+    }
+    studentRow = saved.data;
+  }
+
+  res.status(201).json({ ...data, student: studentRow });
 }));
 
 app.post('/api/users/:id/password', ...auth, requireRoles('admin', 'teacher'), asyncRoute(async (req, res) => {

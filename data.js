@@ -2123,7 +2123,8 @@ const Data = {
       ...(u.role === 'Custom staff' ? {
         custom_title: u.customTitle || null,
         custom_features: u.customFeatures || {}
-      } : {})
+      } : {}),
+      ...(u.student ? { student: u.student } : {})
     };
     // Add locally first so the caller can redraw without waiting on the
     // network, then reconcile with the row the database returns.
@@ -2142,6 +2143,11 @@ const Data = {
       initials: saved.initials || record.initials, tone: saved.tone || record.tone, email: saved.email, phone: saved.phone,
       isMentor: !!saved.is_mentor, mentorSubject: saved.mentor_subject || '', mentorBio: saved.mentor_bio || '',
       customTitle: saved.custom_title || null, customFeatures: saved.custom_features || {} });
+    if (saved.student) Object.assign(record, {
+      student: saved.student, studentId: String(saved.student.id),
+      classId: String(saved.student.class_id), admissionNo: saved.student.admission_no,
+      gender: saved.student.gender, mentorId: saved.student.mentor_id ? String(saved.student.mentor_id) : null
+    });
     DB.set('users', _cache.users);
     return record;
   },
@@ -2227,6 +2233,33 @@ const Data = {
       const { data } = await _sb.from('classes').select('id').eq('class_name', classId).maybeSingle();
       classIdNum = data?.id;
     }
+
+    // Production: create the Auth user, school profile, membership and student
+    // row together. The API stamps school_id and derives a collision-free
+    // admission number, so the selected class assignment is actually saved.
+    if (!_demoMode) {
+      const userRow = await this.addUser({
+        name, email, password, phone, role: 'Student', tone: 'blue', initials: avatarInitials(name),
+        student: { classId: classIdNum, gender, admissionNo: admissionNo || null, mentorId: mentorId || null }
+      });
+      const profile = userRow.student || {};
+      const record = {
+        id: profile.id ? String(profile.id) : String(userRow.id),
+        _userId: userRow.id, name, initials: avatarInitials(name), tone: 'blue',
+        classId: profile.class_id ? String(profile.class_id) : String(classId),
+        className: Data.cls(classId)?.name || null,
+        mentorId: profile.mentor_id ? String(profile.mentor_id) : mentorId ? String(mentorId) : null,
+        gender: profile.gender || gender,
+        admissionNo: profile.admission_no || admissionNo || null
+      };
+      _cache.students.push(record);
+      userRow.studentId = record.id;
+      DB.set('students', _cache.students);
+      DB.set('users', _cache.users);
+      return record;
+    }
+
+    // Local demo mode keeps its existing in-memory-only behaviour.
     const userRow = await this.addUser({
       name, email, password, phone, role: 'Student', tone: 'blue', initials: avatarInitials(name)
     });
