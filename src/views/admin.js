@@ -1210,7 +1210,7 @@ export function renderAdminSubjects() {
   async function drawGroups() {
     const body = $('elective-groups-body');
     if (!body) return;
-    const groups = await Data.subjectChoiceGroups();
+    const groups = await Progression.subjectChoiceGroups();
     body.innerHTML = groups.map(g => {
       const names = g.subjectIds.map(id => Data.subject(id)?.name).filter(Boolean);
       const rule = g.minPicks === g.maxPicks ? `Pick ${g.maxPicks}` : `Pick ${g.minPicks}–${g.maxPicks}`;
@@ -1242,7 +1242,7 @@ export function renderAdminSubjects() {
       btn.onclick = async () => {
         const g = groups.find(x => x.id === btn.dataset.deleteEg);
         if (!g || !window.confirm(`Delete the choice group “${g.name}”?`)) return;
-        await Data.deleteSubjectChoiceGroup(g.id);
+        await Progression.deleteSubjectChoiceGroup(g.id);
         toast('Choice group deleted.');
         await drawGroups();
       };
@@ -1280,7 +1280,7 @@ export function renderAdminSubjects() {
     if (!Number.isFinite(maxPicks) || maxPicks < minPicks) { fb.textContent = 'Maximum picks must be at least the minimum.'; return; }
     if (subjectIds.length < maxPicks) { fb.textContent = `Add at least ${maxPicks} subjects to this group.`; return; }
     try {
-      await Data.saveSubjectChoiceGroup({
+      await Progression.saveSubjectChoiceGroup({
         id: $('eg-id').value || null, name, minPicks, maxPicks, subjectIds
       });
       closeModal('elective-group-modal');

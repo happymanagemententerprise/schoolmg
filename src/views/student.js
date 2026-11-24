@@ -232,7 +232,7 @@ export async function openChooseSubjectsModal() {
   const counts = Progression.selectionCounts() || { minTotal: 8, general: 1, stream: 5 };
   const sel    = Progression.selectionFor(sid);
   const cur    = (sel && sel.status !== 'pending') ? (sel.subjectIds || []).map(String) : [];
-  const groups = year >= 10 ? await Data.subjectChoiceGroups() : [];
+  const groups = year >= 10 ? await Progression.subjectChoiceGroups() : [];
   const groupedIds = new Set(groups.flatMap(g => g.subjectIds.map(String)));
   set_csState({ sid, year, previous: cur, groups });
 
