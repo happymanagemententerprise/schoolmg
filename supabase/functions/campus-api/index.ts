@@ -812,7 +812,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }
 
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
-  const message = `${storedName || studentName} checked in at ${time}.`;
+  const message = `Your child ${storedName || studentName} has arrived at school by ${time}.`;
   const parents = await linkedParents(student.id, req.db);
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -874,7 +874,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
 
   let message: string;
   if (eventType === 'arrival') {
-    message = `${studentName} dropped off by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} (${vehiclePlate}) at ${time}.`;
+    message = `Your child ${studentName} has arrived at school by ${time}.`;
   } else {
     // For pickup: fetch today's class-period attendance to include in the SMS
     const today = dayKey(new Date());

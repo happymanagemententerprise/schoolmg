@@ -579,7 +579,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }
   if (error) throw error;
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
-  const message = `${storedName || studentName} checked in at ${time}.`;
+  const message = `Your child ${storedName || studentName} has arrived at school by ${time}.`;
   const parents = await linkedParents(student.id, req.schoolId);
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -638,7 +638,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   const studentName = student.users?.name || 'Student';
   const parentSuffix = actorType === 'non_parent' ? ` on behalf of ${selectedParent.name}` : '';
   const message = eventType === 'arrival'
-    ? `${studentName} dropped off by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} with number plate ${vehiclePlate} at ${time}.`
+    ? `Your child ${studentName} has arrived at school by ${time}.`
     : `${studentName} picked up by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} with number plate ${vehiclePlate} at ${time}.`;
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);

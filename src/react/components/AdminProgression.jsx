@@ -27,7 +27,7 @@ export default function AdminProgression() {
 
   // Pool placement modal state
   const [placementModal, setPlacementModal] = useState({
-    open: false, studentId: null
+    open: false, studentId: null, classId: null, stream: null
   });
 
   // Dry-run / commit
@@ -102,7 +102,9 @@ export default function AdminProgression() {
         <ProgressionPool
           refresh={refresh}
           askSensitive={askSensitive}
-          openPlacement={sid => setPlacementModal({ open: true, studentId: sid })}
+          openPlacement={(sid, classId, stream) =>
+            setPlacementModal({ open: true, studentId: sid, classId: classId || null, stream: stream || null })
+          }
           v={v}
         />
         <PublishPanel refresh={refresh} v={v} />
@@ -276,7 +278,7 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
     );
   };
 
-  const handleDecision = async (studentId, chosenStream) => {
+  const handleDecision = (studentId, chosenStream) => {
     if (!currentUser) {
       toast('Not signed in.', 'error');
       return;
@@ -292,18 +294,7 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
       toast(`No class configured for ${chosenStream} stream.`, 'error');
       return;
     }
-    const ok = await Progression.assignClass(studentId, target.id, {
-      reason: 'stream_placement',
-      note: `Placed into ${chosenStream} stream`,
-      userId: currentUser.id
-    });
-    if (!ok) {
-      toast(`Could not place student — they may already be in ${target.name}, or a connection error occurred.`, 'error');
-      return;
-    }
-    refresh();
-    const s = Data.student(studentId);
-    toast(`${s?.name || 'Student'} placed in ${target.name}.`);
+    openPlacement(studentId, target.id, chosenStream);
   };
 
   return (
@@ -687,11 +678,19 @@ function SensitiveConfirmModal({ open, title, message, onConfirm, onClose }) {
 }
 
 // ── PlacementModal ────────────────────────────────────────────
-function PlacementModal({ open, studentId, onClose, onDone }) {
+function PlacementModal({ open, studentId, classId: presetClassId, stream, onClose, onDone }) {
   const [classId,  setClassId]  = useState('');
   const [note,     setNote]     = useState('');
   const [password, setPassword] = useState('');
   const [error,    setError]    = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    setClassId(presetClassId || '');
+    setNote(stream ? `Placed into ${stream} stream` : '');
+    setPassword('');
+    setError('');
+  }, [open, studentId, presetClassId, stream]);
 
   if (!open || !studentId) return null;
 
@@ -710,8 +709,13 @@ function PlacementModal({ open, studentId, onClose, onDone }) {
     if (!classId) { setError('Choose a target class first.'); return; }
     setError('');
     onClose();
-    await Progression.assignClass(s.id, classId, { reason: 'pool_placement', note: note.trim(), userId: currentUser.id });
-    toast('Student placed in their track class.');
+    const target = Data.cls(classId);
+    await Progression.assignClass(s.id, classId, {
+      reason: stream ? 'stream_placement' : 'pool_placement',
+      note: note.trim() || (stream ? `Placed into ${stream} stream` : ''),
+      userId: currentUser.id
+    });
+    toast(`${s?.name || 'Student'} confirmed in ${target?.name || 'their track class'}.`);
     setPassword(''); setNote(''); setClassId('');
     onDone();
   };
@@ -725,7 +729,7 @@ function PlacementModal({ open, studentId, onClose, onDone }) {
     <div className="modal-overlay">
       <div className="modal">
         <div className="modal-header">
-          <h3>Place student</h3>
+          <h3>Confirm Grade 10 pool placement</h3>
           <button type="button" className="close-modal" onClick={handleClose}>&times;</button>
         </div>
         <div className="modal-body">
@@ -757,7 +761,7 @@ function PlacementModal({ open, studentId, onClose, onDone }) {
         </div>
         <div className="modal-footer">
           <button className="outline-button" onClick={handleClose}>Cancel</button>
-          <button className="btn-primary" onClick={handlePlace}>Place student</button>
+          <button className="btn-primary" onClick={handlePlace}>Confirm placement</button>
         </div>
       </div>
     </div>

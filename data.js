@@ -4412,23 +4412,41 @@ const Progression = {
     const sid = String(studentId);
     const sessionId = Data.session()._id;
     const decidedAt = new Date().toISOString();
-    _cache.pathRequests = (_cache.pathRequests || []).map(r =>
-      String(r.studentId) === sid && (!sessionId || String(r.sessionId) === String(sessionId))
-        ? { ...r, stream, status: 'approved', targetClassId: String(classId),
-            decidedBy: userId ? String(userId) : null, decidedAt }
-        : r);
-    if (!sessionId) return;
+    const existing = (_cache.pathRequests || []).find(r =>
+      String(r.studentId) === sid && (!sessionId || String(r.sessionId) === String(sessionId)));
+    const record = {
+      ...(existing || {}),
+      id: existing?.id || uid('pth_'),
+      studentId: sid,
+      sessionId: sessionId ? String(sessionId) : null,
+      stream,
+      status: 'approved',
+      targetClassId: String(classId),
+      decidedBy: userId ? String(userId) : null,
+      decidedAt
+    };
+    _cache.pathRequests = [
+      ...(_cache.pathRequests || []).filter(r =>
+        !(String(r.studentId) === sid && (!sessionId || String(r.sessionId) === String(sessionId)))),
+      record
+    ];
+    if (!sessionId) return record;
     try {
-      await _sb.from('path_requests').update({
+      await _sb.from('path_requests').upsert({
+        student_id: Number(studentId),
+        session_id: Number(sessionId),
         requested_stream: stream,
         target_class_id: Number(classId),
         status: 'approved',
+        requested_by: existing?.requestedBy ? Number(existing.requestedBy) : null,
         decided_by: userId ? Number(userId) : null,
-        decided_at: decidedAt
-      }).eq('student_id', Number(studentId)).eq('session_id', Number(sessionId));
+        decided_at: decidedAt,
+        note: existing?.note || `Admin confirmed placement into ${stream} stream`
+      }, { onConflict: 'student_id,session_id' });
     } catch (err) {
       console.warn('[HMA] path decision not saved:', err?.message || err);
     }
+    return record;
   },
 
   // ── Subject registration ─────────────────────────────────
