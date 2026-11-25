@@ -2451,6 +2451,10 @@ const Data = {
         student_id: Number(sid),
         subject_id: Number(sub),
         term_id:    Number(termId),
+        // RLS scopes grade writes to class/subject assignments. Without the
+        // class id the teacher policy sees NULL and rejects every mark.
+        class_id:   _student?.classId ? Number(_student.classId) : null,
+        school_id:  Data.activeSchool?.()?.id || null,
         midterm_score: cleanMidterm,
         ca_score: cleanCa,
         exam_score: cleanExam
