@@ -20,7 +20,7 @@ export async function renderSessionHistory() {
   const user = getCurrentUser();
   if (!user) return;
 
-  const container = view-session-history;
+  const container = $('view-session-history');
   if (!container) return;
 
   let students = Data.students() || [];
@@ -40,7 +40,7 @@ export async function renderSessionHistory() {
     }
   }
 
-  const sel = sh-student-select;
+  const sel = $('sh-student-select');
   if (sel) {
     sel.innerHTML = students.length
       ? '<option value=\"\">Select student...</option>' +
@@ -70,9 +70,9 @@ export async function renderSessionHistory() {
 }
 
 async function renderSessionSelector() {
-  const sel = sh-session-select;
-  const empty = sh-empty;
-  const mount = sh-panel-mount;
+  const sel = $('sh-session-select');
+  const empty = $('sh-empty');
+  const mount = $('sh-panel-mount');
   if (!sel) return;
 
   if (!_state.studentId) {
@@ -117,7 +117,7 @@ async function renderSessionSelector() {
 }
 
 function renderPanel() {
-  const mount = sh-panel-mount;
+  const mount = $('sh-panel-mount');
   if (!mount) return;
   if (!_state.studentId || !_state.sessionId) { mount.innerHTML = ''; return; }
   reactMount('sh-panel-mount', PreviousSessionPanel, {
