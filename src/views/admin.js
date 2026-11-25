@@ -106,6 +106,9 @@ export function renderAdminOverview() {
     : '<p class="admin-chart-empty">Add class groups to see performance here.</p>';
 
   renderAdminAttendanceChart(students, term);
+  renderAdminAbsentees();
+  $('admin-absent-load').onclick = () => renderAdminAbsentees();
+  $('admin-absent-date').onchange = () => renderAdminAbsentees();
 
   renderEventsList('admin-events-list', 4);
   renderAdminStudentTable();
@@ -1606,9 +1609,6 @@ export function renderAdminAnalytics() {
   draw();
   classSel.onchange = draw;
   $('analytics-term').onchange = draw;
-  renderAdminAbsentees();
-  $('admin-absent-load').onclick = () => renderAdminAbsentees();
-  $('admin-absent-date').onchange = () => renderAdminAbsentees();
 }
 
 // ── Admin · Leaderboard ───────────────────────────────────────

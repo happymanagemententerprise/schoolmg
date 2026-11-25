@@ -356,6 +356,24 @@
         </article>
       </section>
 
+      <section class="panel mt16">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Attendance</p><h2>Students not in school</h2></div>
+          <span class="role-muted">by day</span>
+        </div>
+        <div class="form-row tight mt16">
+          <label class="form-group"><span>Date</span><input id="admin-absent-date" type="date"></label>
+          <button class="btn-primary" id="admin-absent-load" type="button" style="width:auto;margin:0">Check day</button>
+        </div>
+        <p class="role-muted mt8" id="admin-absent-note"></p>
+        <div class="table-wrap mt16">
+          <table>
+            <thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Status</th></tr></thead>
+            <tbody id="admin-absent-body"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="lower-grid admin-priority-grid mt16">
         <article class="panel table-panel">
           <div class="panel-heading">
@@ -569,23 +587,6 @@
           <table>
             <thead id="analytics-attendance-month-head"></thead>
             <tbody id="analytics-attendance-month"></tbody>
-          </table>
-        </div>
-      </div>
-      <div class="panel mt16">
-        <div class="panel-heading">
-          <div><p class="eyebrow">Attendance</p><h2>Students not in school</h2></div>
-          <span class="role-muted">by day</span>
-        </div>
-        <div class="form-row tight mt16">
-          <label class="form-group"><span>Date</span><input id="admin-absent-date" type="date"></label>
-          <button class="btn-primary" id="admin-absent-load" type="button" style="width:auto;margin:0">Check day</button>
-        </div>
-        <p class="role-muted mt8" id="admin-absent-note"></p>
-        <div class="table-wrap mt16">
-          <table>
-            <thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Status</th></tr></thead>
-            <tbody id="admin-absent-body"></tbody>
           </table>
         </div>
       </div>
