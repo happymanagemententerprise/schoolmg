@@ -3489,19 +3489,27 @@ const Data = {
   async saveQuizQuestions(quizId, questions) {
     const clean = questions
       .filter(q => q.questionText && String(q.questionText).trim())
-      .map(q => ({
-        id: String(q.id || uid('qq_')), quizId: String(quizId),
-        questionText: String(q.questionText).trim(),
-        questionType: q.questionType === 'tf' ? 'tf' : 'mc',
-        options: {
-          A: q.questionType === 'tf' ? 'True' : (q.options?.A || ''),
-          B: q.questionType === 'tf' ? 'False' : (q.options?.B || ''),
-          C: q.questionType === 'tf' ? '' : (q.options?.C || ''),
-          D: q.questionType === 'tf' ? '' : (q.options?.D || '')
-        },
-        correctAnswer: q.correctAnswer || '',
-        points: Number(q.points) || 1
-      }));
+      .map(q => {
+        const questionType = q.questionType === 'tf' ? 'tf' : 'mc';
+        const options = {
+          A: questionType === 'tf' ? 'True' : (q.options?.A || ''),
+          B: questionType === 'tf' ? 'False' : (q.options?.B || ''),
+          C: questionType === 'tf' ? '' : (q.options?.C || ''),
+          D: questionType === 'tf' ? '' : (q.options?.D || '')
+        };
+        // Teachers enter either a letter (A–D) or the option text. Students
+        // submit the option text, so store the text the taker will send.
+        const answer = String(q.correctAnswer || '').trim();
+        const letter = /^[abcd]$/i.exec(answer)?.[1]?.toUpperCase();
+        return {
+          id: String(q.id || uid('qq_')), quizId: String(quizId),
+          questionText: String(q.questionText).trim(),
+          questionType,
+          options,
+          correctAnswer: (questionType === 'mc' && letter && options[letter]) ? options[letter] : answer,
+          points: Number(q.points) || 1
+        };
+      });
     const seen = new Set();
     for (const q of clean) {
       const key = q.questionText.toLowerCase();
@@ -3561,7 +3569,12 @@ const Data = {
       questions.forEach(question => {
         const points = Number(question.points) || 1;
         total += points;
-        if (String(map[question.id] ?? '').trim() === String(question.correctAnswer ?? '').trim()) score += points;
+        const got = String(map[question.id] ?? '').trim().toLowerCase();
+        const expected = String(question.correctAnswer ?? '').trim();
+        const letter = /^[abcd]$/i.exec(expected)?.[1]?.toUpperCase();
+        const accepted = [expected, letter ? question.options?.[letter] : '']
+          .filter(Boolean).map(value => String(value).trim().toLowerCase());
+        if (accepted.includes(got)) score += points;
       });
       const record = {
         id: uid('att_'), quizId: String(quizId), studentId: String(studentId),

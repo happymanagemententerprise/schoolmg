@@ -19,6 +19,8 @@ DECLARE
   v_total integer := 0;
   v_q record;
   v_answer text;
+  v_expected text;
+  v_letter text;
   v_submitted timestamptz := now();
 BEGIN
   IF auth.uid() IS NULL OR v_student_id IS NULL THEN
@@ -64,13 +66,20 @@ BEGIN
       AND a.student_id = v_student_id
   ) THEN RAISE EXCEPTION 'quiz already submitted'; END IF;
   FOR v_q IN
-    SELECT q.id, q.correct_answer, q.points
+    SELECT q.id, q.correct_answer, q.option_a, q.option_b, q.option_c, q.option_d, q.points
     FROM public.lms_questions q
     WHERE q.quiz_id = p_quiz_id AND q.school_id = p_school_id
   LOOP
     v_total := v_total + v_q.points;
-    v_answer := p_answers->>v_q.id::text;
-    IF lower(btrim(coalesce(v_answer, ''))) = lower(btrim(v_q.correct_answer)) THEN
+    v_answer := lower(btrim(coalesce(p_answers->>v_q.id::text, '')));
+    v_expected := lower(btrim(coalesce(v_q.correct_answer, '')));
+    v_letter := upper(v_expected);
+    IF v_letter = 'A' THEN v_expected := lower(btrim(coalesce(v_q.option_a, '')));
+    ELSIF v_letter = 'B' THEN v_expected := lower(btrim(coalesce(v_q.option_b, '')));
+    ELSIF v_letter = 'C' THEN v_expected := lower(btrim(coalesce(v_q.option_c, '')));
+    ELSIF v_letter = 'D' THEN v_expected := lower(btrim(coalesce(v_q.option_d, '')));
+    END IF;
+    IF v_answer = v_expected OR v_answer = lower(btrim(coalesce(v_q.correct_answer, ''))) THEN
       v_score := v_score + v_q.points;
     END IF;
   END LOOP;
