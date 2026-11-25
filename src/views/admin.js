@@ -2145,21 +2145,30 @@ export function bindDayStructureForm() {
 // askSensitiveConfirm is imported from ./shared.js (above)
 
 export function prDecisionRows() {
+  const sessionId = Data.session()._id;
+  const promotions = Data.promotions();
   return Data.students()
     .filter(s => s.status === 'active')
     .map(s => {
-      const d = Progression.decision(s.id);
-      const cls = Data.cls(s.classId);
-      const next = d.outcome === 'pooled'
-        ? Progression.poolClassName()
-        : d.outcome === 'promoted'
-          ? (Progression.classAfter(s.classId) ? Data.classNameOf(Progression.classAfter(s.classId)) : '—')
-        : d.outcome === 'graduated'
-          ? '— (graduates)'
-        : d.outcome === 'repeat'
-          ? `Repeats ${cls?.name || 'year'}`
-        : '—';
-      return { id: s.id, name: s.name, classId: s.classId, className: cls?.name || '—', decision: d, next };
+      const prior = promotions.find(p =>
+        String(p.sessionId) === String(sessionId) && String(p.studentId) === String(s.id));
+      const d = prior
+        ? { outcome: prior.outcome, reason: 'committed', check: { avg: prior.avg, english: prior.en, maths: prior.ma }, override: false }
+        : Progression.decision(s.id);
+      const fromClassId = prior?.fromClassId || s.classId;
+      const cls = Data.cls(fromClassId);
+      const next = prior?.toClassId
+        ? Data.classNameOf(prior.toClassId)
+        : d.outcome === 'pooled'
+          ? Progression.poolClassName()
+          : d.outcome === 'promoted'
+            ? (Progression.classAfter(fromClassId) ? Data.classNameOf(Progression.classAfter(fromClassId)) : '—')
+          : d.outcome === 'graduated'
+            ? '— (graduates)'
+          : d.outcome === 'repeat'
+            ? `Repeats ${cls?.name || 'year'}`
+          : '—';
+      return { id: s.id, name: s.name, classId: fromClassId, className: cls?.name || '—', decision: d, next };
     });
 }
 
