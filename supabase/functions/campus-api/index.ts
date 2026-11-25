@@ -875,29 +875,15 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   if (eventType === 'arrival') {
     message = `${studentName} has arrived at school by ${time}.`;
   } else {
-    // Pickup SMS: name, leave time, and today's class attendance count.
+    // Pickup SMS: name, leave time, and attended / (attended + missed) for that day.
     const eventDate = new Date(event.event_at);
-    const today = dayKey(eventDate);
-    const termId = await currentTermId(req.db);
+    const attendanceDate = dayKey(eventDate);
+    const { data: marks } = await req.db.from('class_period_attendance').select('status').eq('student_id', studentId).eq('attendance_date', attendanceDate);
+    const totalClasses = (marks || []).length;
     let attendanceLine = '';
-    if (termId) {
-      const { data: studentRow } = await req.db.from('students').select('class_id').eq('id', studentId).maybeSingle();
-      const classId = studentRow?.class_id;
-      if (classId) {
-        const parts = localParts(eventDate);
-        const { data: slots } = await req.db.from('time_slots').select('id').eq('day_of_week', parts.weekday);
-        const slotIds = (slots || []).map((s: any) => s.id);
-        const { data: periods } = slotIds.length
-          ? await req.db.from('timetables').select('id').eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slotIds)
-          : { data: [] };
-        const totalPeriods = (periods || []).length;
-        if (totalPeriods > 0) {
-          const periodIds = (periods || []).map((p: any) => p.id);
-          const { data: marks } = await req.db.from('class_period_attendance').select('status,timetable_id').eq('student_id', studentId).eq('attendance_date', today).in('timetable_id', periodIds);
-          const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
-          attendanceLine = ` Attended ${attended} out of ${totalPeriods} classes today.`;
-        }
-      }
+    if (totalClasses > 0) {
+      const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
+      attendanceLine = ` Attended ${attended} out of ${totalClasses} classes today.`;
     }
     message = `${studentName} has left school by ${time}.${attendanceLine}`;
   }
