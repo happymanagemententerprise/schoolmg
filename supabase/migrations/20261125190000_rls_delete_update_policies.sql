@@ -111,3 +111,5 @@ CREATE POLICY notifications_update_read ON public.school_notifications FOR UPDAT
 
 REVOKE UPDATE ON public.school_notifications FROM PUBLIC, anon, authenticated;
 GRANT UPDATE (read_at) ON public.school_notifications TO authenticated;
+
+NOTIFY pgrst, 'reload schema';

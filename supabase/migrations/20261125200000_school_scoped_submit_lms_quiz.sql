@@ -118,3 +118,5 @@ REVOKE ALL ON FUNCTION public.submit_lms_quiz(bigint,jsonb) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.submit_lms_quiz(uuid,bigint,jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.submit_lms_quiz(bigint,jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.submit_lms_quiz(uuid,bigint,jsonb) TO authenticated;
+
+NOTIFY pgrst, 'reload schema';
