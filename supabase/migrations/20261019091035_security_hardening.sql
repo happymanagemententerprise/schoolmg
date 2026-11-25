@@ -159,11 +159,13 @@ DECLARE
   v_total integer := 0;
   v_q record;
   v_answer text;
+  v_expected text;
+  v_letter text;
   v_submitted timestamptz := now();
 BEGIN
   IF auth.uid() IS NULL OR v_student_id IS NULL THEN RAISE EXCEPTION 'student authentication required' USING ERRCODE = '42501'; END IF;
   IF p_answers IS NULL OR jsonb_typeof(p_answers) <> 'object' THEN RAISE EXCEPTION 'invalid answers'; END IF;
-  IF jsonb_object_length(p_answers) > 200 OR EXISTS (
+  IF (SELECT count(*) FROM jsonb_object_keys(p_answers)) > 200 OR EXISTS (
     SELECT 1 FROM jsonb_each_text(p_answers) a WHERE length(a.value) > 500
   ) THEN RAISE EXCEPTION 'answers exceed allowed size'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.lms_quizzes z JOIN public.students s ON s.class_id = z.class_id
@@ -177,10 +179,18 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.lms_attempts a WHERE a.quiz_id = p_quiz_id AND a.student_id = v_student_id) THEN
     RAISE EXCEPTION 'quiz already submitted';
   END IF;
-  FOR v_q IN SELECT q.id, q.correct_answer, q.points FROM public.lms_questions q WHERE q.quiz_id = p_quiz_id LOOP
+  FOR v_q IN SELECT q.id, q.correct_answer, q.option_a, q.option_b, q.option_c, q.option_d, q.points
+             FROM public.lms_questions q WHERE q.quiz_id = p_quiz_id LOOP
     v_total := v_total + v_q.points;
-    v_answer := p_answers->>v_q.id::text;
-    IF lower(btrim(coalesce(v_answer, ''))) = lower(btrim(v_q.correct_answer)) THEN v_score := v_score + v_q.points; END IF;
+    v_answer := lower(btrim(coalesce(p_answers->>v_q.id::text, '')));
+    v_expected := lower(btrim(coalesce(v_q.correct_answer, '')));
+    v_letter := upper(v_expected);
+    IF v_letter = 'A' THEN v_expected := lower(btrim(coalesce(v_q.option_a, '')));
+    ELSIF v_letter = 'B' THEN v_expected := lower(btrim(coalesce(v_q.option_b, '')));
+    ELSIF v_letter = 'C' THEN v_expected := lower(btrim(coalesce(v_q.option_c, '')));
+    ELSIF v_letter = 'D' THEN v_expected := lower(btrim(coalesce(v_q.option_d, '')));
+    END IF;
+    IF v_answer = v_expected OR v_answer = lower(btrim(coalesce(v_q.correct_answer, ''))) THEN v_score := v_score + v_q.points; END IF;
   END LOOP;
   IF v_total = 0 THEN RAISE EXCEPTION 'quiz has no questions'; END IF;
   INSERT INTO public.lms_attempts(quiz_id, student_id, score, total, answers, submitted_at)

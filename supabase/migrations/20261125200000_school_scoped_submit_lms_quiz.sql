@@ -36,7 +36,7 @@ BEGIN
     RAISE EXCEPTION 'student is not enrolled in this school' USING ERRCODE = '42501';
   END IF;
   IF p_answers IS NULL OR jsonb_typeof(p_answers) <> 'object' THEN RAISE EXCEPTION 'invalid answers'; END IF;
-  IF jsonb_object_length(p_answers) > 200 OR EXISTS (
+  IF (SELECT count(*) FROM jsonb_object_keys(p_answers)) > 200 OR EXISTS (
     SELECT 1 FROM jsonb_each_text(p_answers) a WHERE length(a.value) > 500
   ) THEN RAISE EXCEPTION 'answers exceed allowed size'; END IF;
   IF NOT EXISTS (
