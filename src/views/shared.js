@@ -120,7 +120,7 @@ export function openClassReportModal(classId) {
           </tr>
         </thead><tbody>` +
         report.students.map(row => `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(row.student.tone)}">${row.student.initials}</span>${esc(row.student.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(row.student.tone)}" data-student-report="${row.student.id}" aria-label="Open report for ${esc(row.student.name)}" title="Open report for ${esc(row.student.name)}">${row.student.initials}</button>${esc(row.student.name)}</div></td>
           ${row.rows.map(r =>
             `<td class="cr-split">${r.midterm !== null ? r.midterm : '—'}</td>
              <td class="cr-split">${r.ca   !== null ? r.ca   : '—'}</td>

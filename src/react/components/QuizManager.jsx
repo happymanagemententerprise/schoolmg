@@ -361,7 +361,7 @@ function QuizResultsPanel({ quiz }) {
                 <tr key={s.id}>
                   <td>
                     <div className="student">
-                      <span className={`student-avatar ${toneClass(s.tone)}`}>{s.initials}</span>
+                      <button type="button" className={`student-avatar ${toneClass(s.tone)}`} data-student-report={s.id} aria-label={`Open report for ${s.name}`} title={`Open report for ${s.name}`}>{s.initials}</button>
                       {s.name}
                     </div>
                   </td>

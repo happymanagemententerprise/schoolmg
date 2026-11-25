@@ -37,7 +37,7 @@ export function renderParentDashboard() {
     const check  = Academic.promotionCheck(s.id, term);
     return `<div class="child-card">
       <div class="student-profile">
-        <div class="avatar ${toneClass(s.tone)}">${s.initials}</div>
+        <button type="button" class="avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>
         <div><strong>${esc(s.name)}</strong><span>${esc(cl?.name || '—')} · ${esc(s.admissionNo || s.id)}</span></div>
         <div class="child-mentor ml-auto">
           <small>Mentor</small>

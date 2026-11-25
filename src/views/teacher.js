@@ -215,7 +215,7 @@ export function renderMentees() {
     ? mentees.map(s => {
         const cl = Data.cls(s.classId);
         return `<div class="mentee-row">
-          <span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>
+          <button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>
           <div><strong>${esc(s.name)}</strong><small>${esc(cl?.name || '—')}</small></div>
           <button class="btn-sm-save" data-mentee-report="${s.id}">Report</button>
         </div>`;
@@ -393,7 +393,7 @@ export function renderSubjectScores() {
             ? `<input class="score-input" type="number" min="0" max="60" value="${exam ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="exam">`
             : (exam ?? '—');
           return `<tr>
-            <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+            <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
             <td>${esc(Data.cls(cid)?.name || '—')}</td>
             <td>${midtermCell}</td><td>${caCell}</td><td>${examCell}</td>
             <td><strong>${total ?? '—'}</strong></td>
@@ -832,7 +832,7 @@ export function renderClassReport() {
           </tr>
         </thead><tbody>` +
         report.students.map(row => `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(row.student.tone)}">${row.student.initials}</span>${esc(row.student.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(row.student.tone)}" data-student-report="${row.student.id}" aria-label="Open report for ${esc(row.student.name)}" title="Open report for ${esc(row.student.name)}">${row.student.initials}</button>${esc(row.student.name)}</div></td>
           ${row.rows.map(r =>
             `<td class="cr-split">${r.midterm !== null ? r.midterm : '<small>—</small>'}</td>
              <td class="cr-split">${r.ca   !== null ? r.ca   : '<small>—</small>'}</td>
@@ -980,7 +980,7 @@ function _legacyRenderClassAttendance(focusSid = null) {
       return `<tr class="${s.id === focusSid ? 'att-focused' : ''}">
         <td>
           <div class="student">
-            <span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>
+            <button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>
             <span>${esc(s.name)}</span>
           </div>
           <small class="muted-cell" style="padding-left:32px;display:block;margin-top:2px">
@@ -1061,7 +1061,7 @@ function _legacyRenderClassAttendance(focusSid = null) {
       return `<tr class="${rowCls}">
         <td>
           <div class="student">
-            <span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>
+            <button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>
             ${esc(s.name)}
           </div>
         </td>
@@ -1094,7 +1094,7 @@ export function renderClassFeedback() {
       ? `<p class="form-feedback mt8 text-danger">Returned by admin: ${esc(entry.rejectReason)}</p>` : '';
     return `<article class="panel feedback-card">
       <div class="feedback-student">
-        <span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>
+        <button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>
         <div><strong>${esc(s.name)}</strong><small>${esc(Data.cls(s.classId)?.name || '')}</small></div>
         <span class="status ${chip} ml-auto">${label}</span>
       </div>
@@ -1444,7 +1444,7 @@ export function renderHODReport() {
       ? `<table><thead><tr><th>Student</th><th>Class</th>${subjects.slice(0, 12).map(s =>
           `<th title="${esc(s.name)}">${esc(s.code)}</th>`).join('')}<th>Avg</th></tr></thead><tbody>` +
         rows.map(r => `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(r.student.tone)}">${r.student.initials}</span>${esc(r.student.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(r.student.tone)}" data-student-report="${r.student.id}" aria-label="Open report for ${esc(r.student.name)}" title="Open report for ${esc(r.student.name)}">${r.student.initials}</button>${esc(r.student.name)}</div></td>
           <td class="muted-cell">${esc(r.cls.name)}</td>
           ${subjects.slice(0, 12).map(s => {
             const cell = r.scores.find(x => x.subjectId === s.id);
@@ -1734,7 +1734,7 @@ export function openQuizResults(quiz) {
   const rows = students.map(s => {
     const attempt = Data.attemptFor(quiz.id, s.id);
     return `<tr>
-      <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+      <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
       <td class="muted-cell">${esc(s.admissionNo || s.id)}</td>
       <td>${attempt ? `<strong>${attempt.score} / ${attempt.total}</strong>` : '<span class="muted-cell">Not attempted</span>'}</td>
       <td class="muted-cell">${attempt?.submittedAt ? formatDate(attempt.submittedAt) : '—'}</td>

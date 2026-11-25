@@ -11,12 +11,23 @@ import { initModals } from './modals.js';
 import { watchPasswordVisibility } from './passwordVisibility.js';
 import { Data, DB } from './data/index.js';
 import { initAdminModals } from './views/admin.js';
+import { openStudentReport } from './views/reports.js';
 import { initPWA } from './pwa.js';
 
 document.addEventListener('alpine:init', () => {
   Alpine.store('toast', { visible: false, message: '', type: 'info' });
   Alpine.store('modals', {});
   Alpine.store('loginError', '');
+});
+
+// Student avatars are the shortest path to a full record in every role.
+// Delegation keeps dynamically rendered lists working without rebinding.
+document.addEventListener('click', event => {
+  const trigger = event.target.closest('[data-student-report]');
+  if (!trigger) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openStudentReport(trigger.dataset.studentReport);
 });
 
 Alpine.start();

@@ -249,7 +249,7 @@ export default function ClassAttendance({ focusSid = null }) {
                   <tr key={s.id} className={String(s.id) === String(focusSid) ? 'att-focused' : ''}>
                     <td>
                       <div className="student">
-                        <span className={`student-avatar ${toneClass(s.tone)}`}>{s.initials}</span>
+                        <button type="button" className={`student-avatar ${toneClass(s.tone)}`} data-student-report={s.id} aria-label={`Open report for ${s.name}`} title={`Open report for ${s.name}`}>{s.initials}</button>
                         <span>{s.name}</span>
                       </div>
                       <small className="muted-cell att-student-att">
@@ -329,7 +329,7 @@ function WeeklySummary({ students, cl, term, focusSid, v: _v }) {
                 <tr key={s.id} className={String(s.id) === String(focusSid) ? 'att-focused' : ''}>
                   <td>
                     <div className="student">
-                      <span className={`student-avatar ${toneClass(s.tone)}`}>{s.initials}</span>
+                      <button type="button" className={`student-avatar ${toneClass(s.tone)}`} data-student-report={s.id} aria-label={`Open report for ${s.name}`} title={`Open report for ${s.name}`}>{s.initials}</button>
                       {s.name}
                     </div>
                   </td>
@@ -390,7 +390,7 @@ function MonthlySummary({ students, cl, term, focusSid, v: _v }) {
                 <tr key={s.id} className={String(s.id) === String(focusSid) ? 'att-focused' : ''}>
                   <td>
                     <div className="student">
-                      <span className={`student-avatar ${toneClass(s.tone)}`}>{s.initials}</span>
+                      <button type="button" className={`student-avatar ${toneClass(s.tone)}`} data-student-report={s.id} aria-label={`Open report for ${s.name}`} title={`Open report for ${s.name}`}>{s.initials}</button>
                       {s.name}
                     </div>
                   </td>

@@ -196,10 +196,15 @@ export function renderAdminStudentTable(query = '') {
 }
 
 export function studentAvatar(s, className = 'student-avatar') {
+  const label = s?.name ? `Open report for ${s.name}` : 'Open student report';
+  const attrs = s?.id
+    ? ` type="button" data-student-report="${esc(s.id)}" aria-label="${esc(label)}" title="${esc(label)}"`
+    : '';
+  const tag = s?.id ? 'button' : 'span';
   if (s?.photoUrl) {
-    return `<span class="${className} has-photo"><img src="${esc(s.photoUrl)}" alt=""></span>`;
+    return `<${tag}${attrs} class="${className} has-photo"><img src="${esc(s.photoUrl)}" alt=""></${tag}>`;
   }
-  return `<span class="${className} ${toneClass(s?.tone || 'blue')}">${s?.initials || ''}</span>`;
+  return `<${tag}${attrs} class="${className} ${toneClass(s?.tone || 'blue')}">${s?.initials || ''}</${tag}>`;
 }
 
 export function studentRowMenu(sid) {
@@ -1085,7 +1090,7 @@ export function openClassStudentsModal(classId) {
         const mentor = Data.mentor(s.mentorId);
         const rank   = classRank(s.id, term);
         return `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
           <td class="muted-cell">${s.gender === 'F' ? 'Female' : 'Male'}</td>
           <td class="muted-cell">${esc(mentor?.name || '—')}</td>
           <td><span class="score">${avg}%</span></td>
@@ -1470,7 +1475,7 @@ export function renderAdminAnalytics() {
       const rating = pct >= 90 ? 'Excellent' : pct >= 75 ? 'Good' : pct >= 60 ? 'Fair' : 'At risk';
       const rc     = pct >= 90 ? 'promoted' : pct >= 75 ? 'review' : 'repeat';
       return `<tr>
-        <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+        <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
         ${cells}<td><strong>${pct}%</strong></td>
         <td><span class="status ${rc}">${rating}</span></td>
       </tr>`;
@@ -1492,7 +1497,7 @@ export function renderAdminAnalytics() {
             return `<td><span class="status ${rc}">${b.pct}%</span></td>`;
           }).join('');
           return `<tr>
-            <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+            <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
             ${cells}<td><strong>${pct}%</strong></td>
           </tr>`;
         }).join('')
@@ -1513,7 +1518,7 @@ export function renderAdminAnalytics() {
     $('midterm-report-head').innerHTML =
       `<tr><th>Student</th>${subs.map(sub => `<th>${esc(sub.name)}</th>`).join('')}<th>Avg (20)</th></tr>`;
     $('midterm-report-body').innerHTML = mrows.map(r => `<tr>
-      <td><div class="student"><span class="student-avatar ${toneClass(r.s.tone)}">${r.s.initials}</span>${esc(r.s.name)}</div></td>
+      <td><div class="student"><button type="button" class="student-avatar ${toneClass(r.s.tone)}" data-student-report="${r.s.id}" aria-label="Open report for ${esc(r.s.name)}" title="Open report for ${esc(r.s.name)}">${r.s.initials}</button>${esc(r.s.name)}</div></td>
       ${r.cas.map(c => `<td>${c === '' ? '<span class="muted-cell">—</span>' : c}</td>`).join('')}
       <td><strong>${r.avg === '' ? '—' : r.avg + ' / 20'}</strong></td>
     </tr>`).join('');
@@ -1558,7 +1563,7 @@ export function renderAdminLeaderboard() {
         <tbody>` +
         topOverall.map((s, i) => `<tr>
           <td><strong class="leaderboard-rank ${i < 3 ? 'top-' + (i + 1) : ''}">${i + 1}</strong></td>
-          <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
           <td>${esc(s.className)}</td>
           <td><span class="score">${Math.round(s.avg)}%</span></td>
           <td><span class="score">${s.termAvg}%</span></td>
@@ -1592,7 +1597,7 @@ export function renderAdminLeaderboard() {
     $('leaderboard-classes').innerHTML = ranked.length
       ? `<table><thead><tr><th>#</th><th>Student</th><th>Session Avg</th><th>${esc(termNameOf(term))} Avg</th></tr></thead><tbody>${ranked.map((s, i) => `
           <tr><td><strong class="leaderboard-rank ${i < 3 ? `top-${i + 1}` : ''}">${i + 1}</strong></td>
-          <td><div class="student"><span class="student-avatar ${toneClass(s.tone)}">${s.initials}</span>${esc(s.name)}</div></td>
+          <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
           <td><span class="score">${Math.round(s.avg)}%</span></td><td><span class="score">${s.termAvg}%</span></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted-cell p16">No students with scores in this class yet.</p>';
   };
@@ -1605,7 +1610,7 @@ export function renderAdminLeaderboard() {
     $('leaderboard-by-grade').innerHTML = ranked.length
       ? '<table><thead><tr><th>#</th><th>Student</th><th>Class</th><th>Session Avg</th><th>' + esc(termNameOf(term)) + ' Avg</th></tr></thead><tbody>' + ranked.map((s, i) =>
           '<tr><td><strong class="leaderboard-rank ' + (i < 3 ? 'top-' + (i + 1) : '') + '">' + (i + 1) + '</strong></td>' +
-          '<td><div class="student"><span class="student-avatar ' + toneClass(s.tone) + '">' + s.initials + '</span>' + esc(s.name) + '</div></td>' +
+          '<td><div class="student"><button type="button" class="student-avatar ' + toneClass(s.tone) + '" data-student-report="' + s.id + '" aria-label="Open report for ' + esc(s.name) + '" title="Open report for ' + esc(s.name) + '">' + s.initials + '</button>' + esc(s.name) + '</div></td>' +
           '<td>' + esc(s.className) + '</td><td><span class="score">' + Math.round(s.avg) + '%</span></td>' +
           '<td><span class="score">' + s.termAvg + '%</span></td></tr>'
         ).join('') + '</tbody></table>'
@@ -1658,7 +1663,7 @@ export function renderAdminLeaderboard() {
       <thead><tr><th>#</th><th>Student</th><th>${esc(termNameOf(term))}</th></tr></thead>
       <tbody>${ranked.map((row, i) => `<tr>
         <td><strong class="leaderboard-rank ${i < 3 ? 'top-' + (i + 1) : ''}">${i + 1}</strong></td>
-        <td><div class="student"><span class="student-avatar ${toneClass(row.student.tone)}">${row.student.initials}</span>${esc(row.student.name)}</div></td>
+        <td><div class="student"><button type="button" class="student-avatar ${toneClass(row.student.tone)}" data-student-report="${row.student.id}" aria-label="Open report for ${esc(row.student.name)}" title="Open report for ${esc(row.student.name)}">${row.student.initials}</button>${esc(row.student.name)}</div></td>
         <td><span class="score">${row.score}%</span></td>
       </tr>`).join('')}</tbody>
     </table></div>
@@ -2524,7 +2529,7 @@ export function renderAdminRecognition() {
     ? arts.map(a => {
         const stu = Data.student(a.studentId);
         return `<tr>
-          <td><div class="student"><span class="student-avatar ${stu ? toneClass(stu.tone) : 'blue'}">${stu ? stu.initials : '?'}</span>${esc(stu?.name || a.studentId)}</div></td>
+          <td><div class="student">${stu ? `<button type="button" class="student-avatar ${toneClass(stu.tone)}" data-student-report="${stu.id}" aria-label="Open report for ${esc(stu.name)}" title="Open report for ${esc(stu.name)}">${stu.initials}</button>` : '<span class="student-avatar blue">?</span>'}${esc(stu?.name || a.studentId)}</div></td>
           <td><strong>${esc(a.title)}</strong><small class="muted-cell"> ${esc(a.kind)}${a.note ? ' · ' + esc(a.note) : ''}</small></td>
           <td><span class="status review">Pending</span></td>
           <td class="role-row-actions">

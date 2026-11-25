@@ -141,7 +141,7 @@ export default function ClassOverview() {
               return (
                 <div className="role-table-row" key={s.id}>
                   <span className="student">
-                    <span className={`student-avatar ${toneClass(s.tone)}`}>{s.initials}</span>
+                    <button type="button" className={`student-avatar ${toneClass(s.tone)}`} data-student-report={s.id} aria-label={`Open report for ${s.name}`} title={`Open report for ${s.name}`}>{s.initials}</button>
                     {s.name}
                   </span>
                   <strong>{att}</strong>
@@ -215,9 +215,11 @@ export default function ClassOverview() {
             return (
               <div className="approval-row" key={a.id}>
                 <span className="student">
-                  <span className={`student-avatar ${st ? toneClass(st.tone) : 'blue'}`}>
-                    {st ? st.initials : '?'}
-                  </span>
+                  {st ? (
+                    <button type="button" className={`student-avatar ${toneClass(st.tone)}`} data-student-report={st.id} aria-label={`Open report for ${st.name}`} title={`Open report for ${st.name}`}>
+                      {st.initials}
+                    </button>
+                  ) : <span className="student-avatar blue">?</span>}
                 </span>
                 <div className="flex-1">
                   <strong className="twelve">{st?.name || 'Student ' + a.entityId}</strong>
