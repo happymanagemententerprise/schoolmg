@@ -6,6 +6,7 @@
 //  sessions that have grade data for the given student.
 // ============================================================
 import { useState, useEffect } from 'react';
+import { Data } from '../../data/index.js';
 import { getSessionsWithData } from '../../data/prevSessionCache.js';
 
 export default function SessionSelector({
@@ -18,6 +19,11 @@ export default function SessionSelector({
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (Data.isDemoMode()) {
+      setPastSessions([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     getSessionsWithData(studentId)
       .then(sessions => {

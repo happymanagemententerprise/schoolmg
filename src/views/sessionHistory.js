@@ -87,6 +87,12 @@ async function renderSessionSelector() {
   if (empty) empty.hidden = true;
   if (mount) mount.innerHTML = '';
 
+  if (Data.isDemoMode()) {
+    sel.innerHTML = '<option value="">Local demo mode</option>';
+    if (empty) { empty.hidden = false; empty.textContent = 'Previous session records are not available in local demo mode.'; }
+    return;
+  }
+
   try {
     const sessions = await getSessionsWithData(_state.studentId);
     if (sessions.length === 0) {
