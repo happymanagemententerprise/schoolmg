@@ -101,7 +101,7 @@ function renderLocalGateRoster(roster) {
       throw new Error('The student name does not match that admission number.');
     }
     const time = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    const message = `${student.users?.name || payload.studentName} checked in at ${time}.`;
+    const message = `${student.users?.name || payload.studentName} has arrived at school by ${time}.`;
     const event = { event_type: 'arrival', time, notification_message: message, parent_sms_status: 'demo', thumbprint_url: payload.thumbprint || null };
     demoGateEvents.set(String(student.id), event);
     drawGateRoster(activeGateRoster.map(row => ({ ...row, last_gate_event: demoGateEvents.get(String(row.id)) || null })));

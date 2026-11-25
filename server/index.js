@@ -579,7 +579,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }
   if (error) throw error;
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
-  const message = `Your child ${storedName || studentName} has arrived at school by ${time}.`;
+  const message = `${storedName || studentName} has arrived at school by ${time}.`;
   const parents = await linkedParents(student.id, req.schoolId);
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -636,10 +636,35 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   if (error) throw error;
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
   const studentName = student.users?.name || 'Student';
-  const parentSuffix = actorType === 'non_parent' ? ` on behalf of ${selectedParent.name}` : '';
-  const message = eventType === 'arrival'
-    ? `Your child ${studentName} has arrived at school by ${time}.`
-    : `${studentName} picked up by ${recordedPerson}${parentSuffix} in ${vehicleColor} ${vehicleModel} with number plate ${vehiclePlate} at ${time}.`;
+  let message;
+  if (eventType === 'arrival') {
+    message = `${studentName} has arrived at school by ${time}.`;
+  } else {
+    // Pickup SMS: name, leave time, and today's class attendance count.
+    const today = dayKey(new Date());
+    const termId = await currentTermId();
+    let attendanceLine = '';
+    if (termId) {
+      const { data: studentRow } = await db.from('students').select('class_id').eq('id', studentId).maybeSingle();
+      const classId = studentRow?.class_id;
+      if (classId) {
+        const parts = localParts(new Date());
+        const { data: slots } = await db.from('time_slots').select('id').eq('day_of_week', parts.weekday);
+        const slotIds = (slots || []).map(s => s.id);
+        const { data: periods } = slotIds.length
+          ? await db.from('timetables').select('id').eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slotIds)
+          : { data: [] };
+        const totalPeriods = (periods || []).length;
+        if (totalPeriods > 0) {
+          const periodIds = (periods || []).map(p => p.id);
+          const { data: marks } = await db.from('class_period_attendance').select('status,timetable_id').eq('student_id', studentId).eq('attendance_date', today).in('timetable_id', periodIds);
+          const attended = (marks || []).filter(m => m.status === 'present' || m.status === 'late').length;
+          attendanceLine = ` Attended ${attended} out of ${totalPeriods} classes today.`;
+        }
+      }
+    }
+    message = `${studentName} has left school by ${time}.${attendanceLine}`;
+  }
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
   const smsStatus = !statuses.length ? 'not_configured' : statuses.includes('failed') ? 'failed' : 'sent';

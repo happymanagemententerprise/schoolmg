@@ -812,7 +812,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }
 
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
-  const message = `Your child ${storedName || studentName} has arrived at school by ${time}.`;
+  const message = `${storedName || studentName} has arrived at school by ${time}.`;
   const parents = await linkedParents(student.id, req.db);
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -870,13 +870,12 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   if (error) throw error;
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
   const studentName = student.users?.name || 'Student';
-  const parentSuffix = actorType === 'non_parent' ? ` on behalf of ${selectedParent.name}` : '';
 
   let message: string;
   if (eventType === 'arrival') {
-    message = `Your child ${studentName} has arrived at school by ${time}.`;
+    message = `${studentName} has arrived at school by ${time}.`;
   } else {
-    // For pickup: fetch today's class-period attendance to include in the SMS
+    // Pickup SMS: name, leave time, and today's class attendance count.
     const today = dayKey(new Date());
     const termId = await currentTermId(req.db);
     let attendanceLine = '';
@@ -884,28 +883,22 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
       const { data: studentRow } = await req.db.from('students').select('class_id').eq('id', studentId).maybeSingle();
       const classId = studentRow?.class_id;
       if (classId) {
-        // How many periods were scheduled today for this class
         const parts = localParts(new Date());
         const { data: slots } = await req.db.from('time_slots').select('id').eq('day_of_week', parts.weekday);
         const slotIds = (slots || []).map((s: any) => s.id);
         const { data: periods } = slotIds.length
-          ? await req.db.from('timetables').select('id,subjects(name)').eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slotIds)
+          ? await req.db.from('timetables').select('id').eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slotIds)
           : { data: [] };
         const totalPeriods = (periods || []).length;
         if (totalPeriods > 0) {
           const periodIds = (periods || []).map((p: any) => p.id);
           const { data: marks } = await req.db.from('class_period_attendance').select('status,timetable_id').eq('student_id', studentId).eq('attendance_date', today).in('timetable_id', periodIds);
           const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
-          attendanceLine = ` Today: ${attended}/${totalPeriods} classes attended.`;
+          attendanceLine = ` Attended ${attended} out of ${totalPeriods} classes today.`;
         }
       }
     }
-    // Find the drop-off event for today so we can include it in the pickup SMS
-    const { data: dropoffEvent } = await req.db.from('gate_events').select('event_at').eq('student_id', studentId).eq('event_type', 'arrival').gte('event_at', `${dayKey(new Date())}T00:00:00`).order('event_at', { ascending: false }).limit(1).maybeSingle();
-    const dropoffLine = dropoffEvent
-      ? ` Dropped off at ${new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(dropoffEvent.event_at))}.`
-      : '';
-    message = `${studentName} picked up by ${recordedPerson}${parentSuffix} at ${time}.${dropoffLine}${attendanceLine} Vehicle: ${vehicleColor} ${vehicleModel} (${vehiclePlate}).`;
+    message = `${studentName} has left school by ${time}.${attendanceLine}`;
   }
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
