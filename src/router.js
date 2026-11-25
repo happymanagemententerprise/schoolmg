@@ -4,7 +4,7 @@
 
 import { getCurrentUser } from './state.js';
 import { $, $q, $all, esc } from './utils.js';
-import { navForUser, logout, FEATURE_FOR_PAGE, hasCustomFeature } from './auth.js';
+import { navForUser, logout, requiredFeatureForPage, hasCustomFeature } from './auth.js';
 import { Data } from './data/index.js';
 
 // Import all view render functions
@@ -39,6 +39,7 @@ import { renderAdminGrading } from './views/grading.js';
 import { renderAdminApprovals } from './views/approvals.js';
 import { renderAdminFeeSetup } from './views/fee-setup.js';
 import { renderParentFees } from './views/fees.js';
+import { renderParentLearning } from './views/parent-learning.js';
 import { renderTeacherDevices } from './views/push-devices.js';
 
 // ── View helpers ─────────────────────────────────────────────
@@ -87,8 +88,8 @@ export function renderView(pageId) {
   // Before rendering, check the feature gate. If the page requires a plan
   // feature the active school doesn't have, show an upgrade notice instead.
   // This is the last line of defence — the nav already hides these pages.
-  const requiredFeature = FEATURE_FOR_PAGE?.[pageId];
   const currentUser = getCurrentUser();
+  const requiredFeature = requiredFeatureForPage(pageId, currentUser);
   if (currentUser?.role === 'Custom staff') {
     const item = navForUser(currentUser).find(entry => entry.page === pageId);
     if (!item || !(item.features || [requiredFeature]).some(feature => feature && hasCustomFeature(currentUser, feature))) return;
@@ -144,6 +145,7 @@ export function renderView(pageId) {
     'view-parent-dashboard':  renderParentDashboard,
     'view-parent-attendance':   renderParentAttendance,
     'view-parent-assignments':  renderParentAssignments,
+    'view-parent-learning':     renderParentLearning,
     'view-parent-timetable':    renderParentTimetable
   })[pageId]?.();
 }
@@ -216,7 +218,7 @@ function wireNotifications() {
       .notification-mark{color:#147b77;font-size:11px;font-weight:600;padding:7px 8px;border-radius:6px}.notification-mark:hover:not(:disabled){background:#eef8f6}.notification-mark:disabled{opacity:.45;cursor:default}
       .notification-list{padding:4px 0}.notification-item{width:100%;display:grid;grid-template-columns:8px 1fr 10px;align-items:start;gap:11px;text-align:left;padding:13px 17px;border-bottom:1px solid #f0f1f3;color:inherit}.notification-item:hover{background:#f8fafb}.notification-item:last-child{border-bottom:0}.notification-item strong,.notification-item small{display:block}.notification-item strong{font-size:12px;font-weight:650;line-height:1.4}.notification-item small{font-size:11px;color:#818991;margin-top:4px}.notification-item.is-read strong{font-weight:500;color:#66717b}.notification-dot{width:7px;height:7px;border-radius:50%;background:#e77b61;margin-top:4px}.notification-item.is-read .notification-dot{background:#d8dde1}.notification-arrow{color:#a0a7ad;font-size:17px;line-height:1}
       .notification-empty{display:grid;gap:5px;text-align:center;padding:30px 18px;color:#68737d}.notification-empty strong{font-size:13px;color:#39444d}.notification-empty span{font-size:11px}
-      @media(max-width:520px){.notification-panel{right:-52px}}
+      @media(max-width:520px){.notification-panel{position:fixed;top:68px;right:12px;left:12px;width:auto;max-height:calc(100dvh - 84px)}.notification-mark{min-height:44px;padding:8px 12px}}
     `;
     document.head.append(style);
   }
@@ -237,6 +239,8 @@ function wireNotifications() {
   };
   const storeRead = (user, ids) => {
     try { localStorage.setItem(storageKey(user), JSON.stringify([...ids])); } catch { /* storage can be disabled */ }
+    const dbIds = [...ids].filter(id => String(id).startsWith('sn:'));
+    if (dbIds.length) Data.markSchoolNotificationsRead?.(dbIds, user?.id).catch(() => {});
   };
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const limit = new Date(today); limit.setDate(limit.getDate() + 14);

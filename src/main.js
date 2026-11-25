@@ -10,6 +10,9 @@ import { wireGlobals } from './router.js';
 import { initModals } from './modals.js';
 import { watchPasswordVisibility } from './passwordVisibility.js';
 import { Data, DB } from './data/index.js';
+import { getCurrentUser } from './state.js';
+import { assertParentChild } from './parent-state.js';
+import { toast } from './utils.js';
 import { initAdminModals } from './views/admin.js';
 import { openStudentReport } from './views/reports.js';
 import { initPWA } from './pwa.js';
@@ -27,7 +30,12 @@ document.addEventListener('click', event => {
   if (!trigger) return;
   event.preventDefault();
   event.stopPropagation();
-  openStudentReport(trigger.dataset.studentReport);
+  const studentId = trigger.dataset.studentReport;
+  if (!assertParentChild(getCurrentUser(), studentId)) {
+    toast('That student is not linked to your parent account.', 'error');
+    return;
+  }
+  openStudentReport(studentId);
 });
 
 Alpine.start();
@@ -78,7 +86,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       openPasswordRecovery(session.user.email);
     } else {
       const fresh = Data.platformUser(session.user) || Data.userByEmail(session.user.email);
-      if (fresh && (fresh.platformOwner || !Data.accountBlocked(fresh))) login(fresh);
+      if (fresh && !fresh.platformOwner && Data.accountBlocked(fresh)) {
+        await Data.signOut();
+      } else if (fresh) {
+        login(fresh);
+      }
     }
   }
 });

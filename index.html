@@ -1445,6 +1445,22 @@
       <div id="par-tt-grid" class="mt16"></div>
     </div>
 
+    <!-- Parent: Learning (lessons, quiz results, discussions) -->
+    <div class="page-wrap" id="view-parent-learning" data-role="Parent" hidden>
+      <section class="welcome-row role-welcome">
+        <div><p class="eyebrow">My children</p><h1>Learning</h1><p class="subcopy">Lessons, quiz results and class discussions for each child. View only.</p></div>
+        <select id="pl-child" class="select-inline" aria-label="Select child"></select>
+      </section>
+      <p class="role-muted" id="pl-meta">&mdash;</p>
+      <div class="segmented mt8" id="pl-tabs" role="tablist" aria-label="Learning sections">
+        <button type="button" data-mode="quizzes" class="active">Quizzes</button>
+        <button type="button" data-mode="lessons">Lessons</button>
+        <button type="button" data-mode="discussions">Discussions</button>
+      </div>
+      <div id="pl-body" class="panel mt16"></div>
+      <div id="pl-thread"></div>
+    </div>
+
     <!-- Admin: Grading configuration -->
     <div class="page-wrap" id="view-admin-grading" data-role="Administrator" hidden>
       <section class="welcome-row">
@@ -1530,7 +1546,7 @@
         <div class="table-wrap mt16">
           <table>
             <thead><tr><th>Platform</th><th>Device token</th><th>Added</th><th>Active</th><th></th></tr></thead>
-            <tbody id="td-list"></tbody>
+            <tbody id="pd-list"></tbody>
           </table>
         </div>
       </div>
@@ -1615,6 +1631,11 @@
       <div class="form-group" id="nu-phone-group" hidden>
         <label for="nu-phone">Phone number <span class="required-tag" id="nu-phone-required" hidden>required</span></label>
         <input id="nu-phone" type="tel" placeholder="e.g. 08012345678">
+      </div>
+      <div class="form-group" id="nu-children-group" hidden>
+        <label for="nu-children">Linked children <small class="muted-cell">(choose one or more)</small></label>
+        <select id="nu-children" multiple size="5" aria-describedby="nu-children-help"></select>
+        <small id="nu-children-help" class="role-muted">A parent can see every selected child. Leave empty if the link will be added later.</small>
       </div>
       <div class="form-group"><label for="nu-role">Role</label>
         <select id="nu-role">

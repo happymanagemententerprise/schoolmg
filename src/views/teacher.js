@@ -249,14 +249,22 @@ export function openMentorModal(focusStudentId = null) {
   $('save-mentor-btn').onclick = async () => {
     const sid = $('am-student').value;
     if (!sid) { toast('No student selected.', 'error'); return; }
-    const mentor = await Data.setMentor(sid, $('am-teacher').value || null);
-    closeModal('assign-mentor-modal');
-    toast(mentor ? `${Data.student(sid)?.name} is now mentored by ${mentor.name}.` : 'Mentor removed.');
-    if (isTeacher(currentUser)) renderSubjectDashboard();
-    if (isAdmin(currentUser)) {
-      import('./admin.js').then(({ renderPeopleTab }) => {
-        renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'students-all');
-      });
+    const save = $('save-mentor-btn');
+    save.disabled = true;
+    try {
+      const mentor = await Data.setMentor(sid, $('am-teacher').value || null);
+      closeModal('assign-mentor-modal');
+      toast(mentor ? `${Data.student(sid)?.name} is now mentored by ${mentor.name}.` : 'Mentor removed.');
+      if (isTeacher(currentUser)) renderSubjectDashboard();
+      if (isAdmin(currentUser)) {
+        import('./admin.js').then(({ renderPeopleTab }) => {
+          renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'students-all');
+        });
+      }
+    } catch (err) {
+      toast(err?.message || 'Could not assign this mentor.', 'error');
+    } finally {
+      save.disabled = false;
     }
   };
 }
@@ -1483,6 +1491,17 @@ export function comboSplit(value) {
   return { subjectId, classId };
 }
 
+function duplicateQuizQuestion(questions) {
+  const seen = new Set();
+  return questions.find(q => {
+    const key = String(q.questionText || '').trim().toLowerCase();
+    if (!key) return false;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+}
+
 // ── LMS: Lessons ──────────────────────────────────────────────
 export function renderTeacherLessons() {
   const currentUser = getCurrentUser();
@@ -1508,10 +1527,14 @@ export function renderTeacherLessons() {
     if (!subjectId || !classId) {
       showFormMessage(msg, 'Pick the subject and class first.', 'error'); return;
     }
-    await Data.addLesson({ subjectId, classId, title, content }, user.id);
-    $('ls-title').value = ''; $('ls-content').value = '';
-    showFormMessage(msg, 'Lesson published.', 'success');
-    renderTeacherLessons();
+    try {
+      await Data.addLesson({ subjectId, classId, title, content }, user.id);
+      $('ls-title').value = ''; $('ls-content').value = '';
+      showFormMessage(msg, 'Lesson published.', 'success');
+      renderTeacherLessons();
+    } catch (err) {
+      showFormMessage(msg, err?.message || 'Could not publish this lesson.', 'error');
+    }
   };
   renderLessonsTable();
 }
@@ -1561,9 +1584,15 @@ export function renderLessonsTable() {
     box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   });
   $all('[data-ls-del]').forEach(b => b.onclick = async () => {
-    await Data.deleteLesson(b.dataset.lsDel, currentUser.id);
-    toast('Lesson deleted.');
-    renderTeacherLessons();
+    b.disabled = true;
+    try {
+      await Data.deleteLesson(b.dataset.lsDel, currentUser.id);
+      toast('Lesson deleted.', 'success');
+      renderTeacherLessons();
+    } catch (err) {
+      toast(err?.message || 'Could not delete this lesson.', 'error');
+      b.disabled = false;
+    }
   });
 }
 
@@ -1591,10 +1620,14 @@ function _legacyRenderTeacherQuizzes() {
     if (!subjectId || !classId) {
       showFormMessage(msg, 'Pick the subject and class first.', 'error'); return;
     }
-    await Data.createQuiz({ subjectId, classId, title, description: $('qz-desc').value.trim() }, user.id);
-    $('qz-title').value = ''; $('qz-desc').value = '';
-    showFormMessage(msg, 'Quiz created. Add questions below.', 'success');
-    renderTeacherQuizzes();
+    try {
+      await Data.createQuiz({ subjectId, classId, title, description: $('qz-desc').value.trim() }, user.id);
+      $('qz-title').value = ''; $('qz-desc').value = '';
+      showFormMessage(msg, 'Quiz created. Add questions below.', 'success');
+      renderTeacherQuizzes();
+    } catch (err) {
+      showFormMessage(msg, err?.message || 'Could not create this quiz.', 'error');
+    }
   };
   renderQuizList();
 }
@@ -1624,14 +1657,26 @@ export function renderQuizList() {
 
   $all('[data-q-pub]').forEach(b => b.onclick = async () => {
     const quiz = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(b.dataset.qPub)); if (!quiz) return;
-    await Data.setQuizPublished(quiz.id, !quiz.isPublished);
-    renderQuizList();
+    b.disabled = true;
+    try {
+      await Data.setQuizPublished(quiz.id, !quiz.isPublished);
+      renderQuizList();
+    } catch (err) {
+      toast(err?.message || 'Could not update this quiz.', 'error');
+      b.disabled = false;
+    }
   });
   $all('[data-q-del]').forEach(b => b.onclick = async () => {
     const quiz = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(b.dataset.qDel)); if (!quiz) return;
-    await Data.deleteQuiz(quiz.id, currentUser.id);
-    toast('Quiz deleted.');
-    renderTeacherQuizzes();
+    b.disabled = true;
+    try {
+      await Data.deleteQuiz(quiz.id, currentUser.id);
+      toast('Quiz deleted.', 'success');
+      renderTeacherQuizzes();
+    } catch (err) {
+      toast(err?.message || 'Could not delete this quiz.', 'error');
+      b.disabled = false;
+    }
   });
   $all('[data-q-ed]').forEach(b => b.onclick = () => {
     const quiz = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(b.dataset.qEd)); if (quiz) openQuizEditor(quiz);
@@ -1644,7 +1689,7 @@ export function renderQuizList() {
 export function quizQuestionEditorHTML(q = {}) {
   const type = q.questionType === 'tf' ? 'tf' : 'mc';
   const opt  = q.options || {};
-  return `<div class="quiz-question" data-qeditor>
+  return `<div class="quiz-question" data-qeditor${q.id ? ` data-qid="${esc(q.id)}"` : ''}>
     <div class="form-row tight">
       <div class="form-group" style="flex:2"><label>Question</label>
         <input class="q-text" value="${esc(q.questionText || '')}"></div>
@@ -1708,6 +1753,7 @@ export function openQuizEditor(quiz) {
   };
   $('q-save').onclick = async () => {
     const questions = [...$all('[data-qeditor]')].map(ed => ({
+      id:            ed.dataset.qid || undefined,
       questionText:  ed.querySelector('.q-text').value.trim(),
       questionType:  ed.querySelector('.q-type').value,
       options: {
@@ -1721,10 +1767,21 @@ export function openQuizEditor(quiz) {
     })).filter(qd => qd.questionText);
     const msg = $('q-msg');
     if (!questions.length) { showFormMessage(msg, 'Add at least one question with text.', 'error'); return; }
-    await Data.saveQuizQuestions(quiz.id, questions);
-    showFormMessage(msg, 'Questions saved.', 'success');
-    renderQuizList();
-    openQuizEditor(quiz);
+    if (duplicateQuizQuestion(questions)) {
+      showFormMessage(msg, 'Duplicate question text. Remove or reword the repeated question.', 'error');
+      return;
+    }
+    const saveButton = $('q-save');
+    saveButton.disabled = true;
+    try {
+      await Data.saveQuizQuestions(quiz.id, questions);
+      showFormMessage(msg, 'Questions saved.', 'success');
+      renderQuizList();
+      openQuizEditor(quiz);
+    } catch (err) {
+      showFormMessage(msg, err?.message || 'Could not save these questions.', 'error');
+      saveButton.disabled = false;
+    }
   };
 }
 
@@ -1765,10 +1822,14 @@ export function renderTeacherDiscussions() {
     if (!subjectId || !classId) {
       showFormMessage(msg, 'Pick the subject and class first.', 'error'); return;
     }
-    await Data.openDiscussion({ subjectId, classId, title, body: $('td-body').value.trim() }, user.id);
-    $('td-title').value = ''; $('td-body').value = '';
-    showFormMessage(msg, 'Discussion opened.', 'success');
-    renderTeacherDiscussions();
+    try {
+      await Data.openDiscussion({ subjectId, classId, title, body: $('td-body').value.trim() }, user.id);
+      $('td-title').value = ''; $('td-body').value = '';
+      showFormMessage(msg, 'Discussion opened.', 'success');
+      renderTeacherDiscussions();
+    } catch (err) {
+      showFormMessage(msg, err?.message || 'Could not open this discussion.', 'error');
+    }
   };
   renderDiscussionsTable();
 }
@@ -1794,9 +1855,15 @@ export function renderDiscussionsTable() {
 
   $all('[data-tt-open]').forEach(b => b.onclick = () => renderThread(b.dataset.ttOpen, 'td-thread'));
   $all('[data-tt-del]').forEach(b => b.onclick = async () => {
-    await Data.deleteDiscussion(b.dataset.ttDel, currentUser.id);
-    toast('Discussion deleted.');
-    renderTeacherDiscussions();
+    b.disabled = true;
+    try {
+      await Data.deleteDiscussion(b.dataset.ttDel, currentUser.id);
+      toast('Discussion deleted.', 'success');
+      renderTeacherDiscussions();
+    } catch (err) {
+      toast(err?.message || 'Could not delete this discussion.', 'error');
+      b.disabled = false;
+    }
   });
 }
 
@@ -1843,8 +1910,15 @@ export function renderThread(discussionId, containerId) {
   $('reply-post').onclick = async () => {
     const body = $('reply-text').value.trim();
     if (!body) return;
-    await Data.addDiscussionPost(discussion.id, currentUser.id, body);
-    renderThread(discussionId, containerId);
+    const replyMsg = $('reply-msg');
+    $('reply-post').disabled = true;
+    try {
+      await Data.addDiscussionPost(discussion.id, currentUser.id, body);
+      renderThread(discussionId, containerId);
+    } catch (err) {
+      showFormMessage(replyMsg, err?.message || 'Could not post this reply.', 'error');
+      $('reply-post').disabled = false;
+    }
   };
   box.querySelectorAll('[data-reply-to]').forEach(b => b.onclick = () => {
     const el = box.querySelector(`[data-reply-box="${b.dataset.replyTo}"]`);
@@ -1854,7 +1928,13 @@ export function renderThread(discussionId, containerId) {
     const pid  = b.dataset.replySend;
     const body = (box.querySelector(`[data-reply-text="${pid}"]`)?.value || '').trim();
     if (!body) return;
-    await Data.addDiscussionPost(discussion.id, currentUser.id, body, pid);
-    renderThread(discussionId, containerId);
+    b.disabled = true;
+    try {
+      await Data.addDiscussionPost(discussion.id, currentUser.id, body, pid);
+      renderThread(discussionId, containerId);
+    } catch (err) {
+      showFormMessage($('reply-msg'), err?.message || 'Could not post this reply.', 'error');
+      b.disabled = false;
+    }
   });
 }

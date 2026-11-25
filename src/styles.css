@@ -1248,12 +1248,21 @@ tr.att-focused { background: var(--blue-soft); }
   color: var(--academy, var(--navy));
 }
 .report-card-heading .eyebrow { margin: 2px 0 0; }
+.report-card-tagline { margin: 2px 0 0; font-size: 10px; letter-spacing: .08em; color: var(--muted); }
 .report-card-footer {
   margin-top: 18px; padding-top: 10px;
   border-top: 1px solid #dcdcd6;
   display: flex; justify-content: center;
 }
-.report-card-footer img { max-width: 240px; max-height: 90px; object-fit: contain; }
+/* HMA artwork is demo-only; body.demo-document-brand is toggled in auth.js. */
+.report-card-footer img { display: none; max-width: 240px; max-height: 90px; object-fit: contain; }
+body.demo-document-brand .report-card-footer img { display: block; }
+.report-card-footer-tenant {
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 11px; color: var(--muted); text-align: center;
+}
+.report-card-footer-tenant strong { font-size: 13px; color: var(--academy, var(--navy)); }
+body.demo-document-brand .report-card-footer-tenant { display: none; }
 
 /* ── Printing ───────────────────────────────────────────────────
    Reports print through the browser's own print dialog, so "Save as
@@ -1299,10 +1308,10 @@ tr.att-focused { background: var(--blue-soft); }
     print-color-adjust: exact;
   }
 
-  /* The emblem. Fixed so the browser repeats it on each sheet, and
-     muted so it stays legible as a watermark rather than competing
-     with the marks underneath. */
-  body::after {
+  /* The HMA emblem is demo-only and belongs on report prints alone.
+     Fixed so the browser repeats it on each sheet, and muted so it stays
+     legible as a watermark rather than competing with the marks underneath. */
+  body.demo-document-brand.printing-report::after {
     content: '';
     position: fixed;
     top: 50%; left: 50%;
@@ -1313,6 +1322,16 @@ tr.att-focused { background: var(--blue-soft); }
     opacity: .07;
     pointer-events: none;
     z-index: -1;
+  }
+
+  /* Onboarded schools use their own logo as the watermark, for reports and
+     passports alike. The element is injected by applyTenantBranding(). */
+  body:not(.demo-document-brand).printing-report #tenant-watermark,
+  body:not(.demo-document-brand).printing #tenant-watermark,
+  body:not(.demo-document-brand).printing-prev-session #tenant-watermark {
+    display: block !important;
+    visibility: visible !important;
+    opacity: .12;
   }
 
   /* App chrome has no place on a report. */
@@ -1377,6 +1396,14 @@ tr.att-focused { background: var(--blue-soft); }
   }
   body.printing-report .drawer-backdrop,
   body.printing-report .close-drawer { display: none !important; }
+
+  /* Previous-session reports printed from the session-history view live in
+     their own panel, not in the report drawer. */
+  body.printing-prev-session * { visibility: hidden !important; }
+  body.printing-prev-session #sh-panel-mount,
+  body.printing-prev-session #sh-panel-mount * { visibility: visible !important; }
+  body.printing-prev-session #sh-panel-mount .drawer-actions,
+  body.printing-prev-session #sh-panel-mount button { display: none !important; }
 }
 
 /* ── Learning management ────────────────────────────────────── */

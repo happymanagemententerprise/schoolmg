@@ -53,6 +53,23 @@ export function schoolBrandInitials() {
   return initials.toUpperCase();
 }
 
+// Printed/portable documents keep the local demo identity (Happy Man Academy)
+// while onboarded schools see only their own active-school name and initial.
+export function documentBrand() {
+  if (Data.isDemoMode?.()) {
+    return { name: 'Happy Man Academy', initials: 'HMA', tagline: 'EST. 2012', logoUrl: null };
+  }
+  const school = Data.activeSchool?.();
+  const name = school?.name?.trim() || PRODUCT_BRAND.name;
+  const words = name.split(/\s+/).filter(Boolean);
+  return {
+    name,
+    initials: words.length > 1 ? words.slice(0, 3).map(word => word[0]).join('').toUpperCase() : name.slice(0, 2).toUpperCase(),
+    tagline: 'SCHOOL',
+    logoUrl: school?.logoUrl || null
+  };
+}
+
 function setBrandText(name, subtitle, peopleCopy) {
   const set = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   set('login-brand-name', name);
@@ -74,11 +91,14 @@ function setBrandText(name, subtitle, peopleCopy) {
 
 export function restoreProductBranding() {
   setBrandText(PRODUCT_BRAND.name, PRODUCT_BRAND.subtitle, PRODUCT_BRAND.peopleCopy);
+  document.body.classList.toggle('demo-document-brand', !!Data.isDemoMode?.());
 }
 
 export function applySchoolBranding() {
   const school = Data.activeSchool?.();
-  if (Data.isDemoMode?.() || !school || getCurrentUser()?.platformOwner) {
+  const demo = !!Data.isDemoMode?.();
+  document.body.classList.toggle('demo-document-brand', demo);
+  if (demo || !school || getCurrentUser()?.platformOwner) {
     restoreProductBranding();
     return;
   }
@@ -133,6 +153,7 @@ export const STATIC_NAV = {
     { page: 'view-parent-dashboard',   label: 'Dashboard',  icon: 'D' },
     { page: 'view-parent-attendance',  label: 'Attendance', icon: 'A' },
     { page: 'view-parent-assignments', label: 'Assignments', icon: '✎' },
+    { page: 'view-parent-learning',    label: 'Learning',   icon: 'L' },
     { page: 'view-parent-timetable',   label: 'Timetable',  icon: 'T' },
     { page: 'view-parent-fees',        label: 'Fees',       icon: '₦' }
   ]
@@ -245,17 +266,25 @@ export const FEATURE_FOR_PAGE = {
   'view-teacher-lessons':    'lms',
   'view-teacher-quizzes':    'lms',
   'view-teacher-discussions':'lms',
+  'view-parent-learning':    'lms',
   'view-student-assignments':'assignments',
   'view-parent-assignments': 'assignments',
   'view-parent-attendance':  'parent_attendance'
 };
+
+// A hostel-only role must not be blocked by the gate feature. The shared
+// campus screen still works when only hostel is enabled.
+export function requiredFeatureForPage(pageId, user) {
+  if (pageId === 'view-campus' && user?.role === 'Hostel Supervisor') return 'hostel';
+  return FEATURE_FOR_PAGE?.[pageId] || null;
+}
 
 export function gatedNavForUser(user) {
   const items = navForUser(user);
   if (user?.role === 'Custom staff') return items;
   if (typeof Data?.hasFeature !== 'function') return items;
   return items.filter(item => {
-    const feature = FEATURE_FOR_PAGE[item.page];
+    const feature = requiredFeatureForPage(item.page, user);
     return !feature || Data.hasFeature(feature);
   });
 }
@@ -360,6 +389,10 @@ export function initLogin() {
       Alpine.store('loginError', 'This demo role is not available in the bundled school data.');
       return;
     }
+    if (Data.accountBlocked(user)) {
+      Alpine.store('loginError', 'This demo account has been archived. Contact the school office.');
+      return;
+    }
     login(user);
   }));
 
@@ -381,6 +414,7 @@ export function initLogin() {
       return;
     }
     if (!user.platformOwner && Data.accountBlocked(user)) {
+      await Data.signOut();
       Alpine.store('loginError', 'This account has been archived. Contact the school office.');
       return;
     }

@@ -5,16 +5,14 @@
 import { Data } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
 import { isAdmin, isTeacher, isStudent, isParent } from '../auth.js';
-import { $, esc, toneClass } from '../utils.js';
+import { $, esc, toneClass, printReportPdf } from '../utils.js';
 import { mount as reactMount } from '../react/mount.js';
 import PreviousSessionPanel from '../react/components/PreviousSessionPanel.jsx';
 import { getSessionsWithData } from '../data/prevSessionCache.js';
 
-let _state = {
-  studentId: null,
-  sessionId: null,
-  sessionName: null,
-};
+const _emptyState = () => ({ studentId: null, sessionId: null, sessionName: null });
+let _state = _emptyState();
+let _allowedStudentIds = new Set();
 
 export async function renderSessionHistory() {
   const user = getCurrentUser();
@@ -23,12 +21,17 @@ export async function renderSessionHistory() {
   const container = $('view-session-history');
   if (!container) return;
 
+  // A role/user switch must not inherit the previous viewer's selection.
+  _state = _emptyState();
+  _allowedStudentIds = new Set();
+
   let students = Data.students() || [];
   if (isStudent(user)) {
     students = students.filter(s => s._userId === String(user.id) || s.id === String(user.studentId));
   } else if (isParent(user)) {
-    const childIds = (user.childIds || []).map(String);
-    students = students.filter(s => childIds.includes(String(s.id)));
+    // Only children actually linked to this parent can be selected.
+    const childIds = new Set((user.childIds || []).map(String));
+    students = students.filter(s => childIds.has(String(s.id)));
   } else if (isTeacher(user)) {
     const cl = Data.classes().find(c =>
       c.classTeacherId !== null && String(c.classTeacherId) === String(user.id)
@@ -39,6 +42,7 @@ export async function renderSessionHistory() {
       students = [];
     }
   }
+  _allowedStudentIds = new Set(students.map(s => String(s.id)));
 
   const sel = $('sh-student-select');
   if (sel) {
@@ -51,7 +55,12 @@ export async function renderSessionHistory() {
       : '<option value=\"\">No students available</option>';
     sel.onchange = () => {
       const sid = sel.value;
-      _state = { studentId: sid, sessionId: null, sessionName: null };
+      if (sid && !_allowedStudentIds.has(String(sid))) {
+        _state = _emptyState();
+        renderSessionSelector();
+        return;
+      }
+      _state = { studentId: sid || null, sessionId: null, sessionName: null };
       renderSessionSelector();
     };
   }
@@ -75,7 +84,8 @@ async function renderSessionSelector() {
   const mount = $('sh-panel-mount');
   if (!sel) return;
 
-  if (!_state.studentId) {
+  if (!_state.studentId || !_allowedStudentIds.has(String(_state.studentId))) {
+    if (_state.studentId) _state = _emptyState();
     sel.innerHTML = '<option value=\"\">Select a student first</option>';
     sel.disabled = true;
     if (empty) { empty.hidden = false; empty.textContent = 'Select a student to view their previous session records.'; }
@@ -94,7 +104,11 @@ async function renderSessionSelector() {
   }
 
   try {
-    const sessions = await getSessionsWithData(_state.studentId);
+    const studentId = _state.studentId;
+    const sessions = await getSessionsWithData(studentId);
+    // The viewer may have changed while the async lookup was in flight.
+    if (!_state.studentId || String(_state.studentId) !== String(studentId) ||
+        !_allowedStudentIds.has(String(studentId))) return;
     if (sessions.length === 0) {
       sel.innerHTML = '<option value=\"\">No previous sessions with data</option>';
       if (empty) { empty.hidden = false; empty.textContent = 'No previous session records found for this student.'; }
@@ -119,10 +133,12 @@ async function renderSessionSelector() {
 function renderPanel() {
   const mount = $('sh-panel-mount');
   if (!mount) return;
-  if (!_state.studentId || !_state.sessionId) { mount.innerHTML = ''; return; }
+  if (!_state.studentId || !_state.sessionId ||
+      !_allowedStudentIds.has(String(_state.studentId))) { mount.innerHTML = ''; return; }
   reactMount('sh-panel-mount', PreviousSessionPanel, {
     studentId: _state.studentId,
     sessionId: _state.sessionId,
     sessionName: _state.sessionName,
+    onPrint: hint => printReportPdf(hint, 'printing-prev-session')
   });
 }

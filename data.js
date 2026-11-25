@@ -1991,19 +1991,25 @@ const Data = {
   async setStudentStatus(studentId, status, reason, { userId } = {}) {
     const st = this.student(studentId);
     if (!st) return null;
+    const previous = { status: st.status, statusReason: st.statusReason };
     st.status = status;
     st.statusReason = reason || null;
-    DB.set('students', _cache.students);
-    try {
-      await _sb.from('students').update({
-        status,
-        status_reason: reason || null,
-        status_changed_at: new Date().toISOString(),
-        status_session_id: Data.session()?._id ? Number(Data.session()._id) : null
-      }).eq('id', Number(studentId));
-    } catch (err) {
-      console.warn('[HMA] student status not saved:', err?.message || err);
+    if (_demoMode) {
+      DB.set('students', _cache.students);
+      return st;
     }
+    const { error } = await _sb.from('students').update({
+      status,
+      status_reason: reason || null,
+      status_changed_at: new Date().toISOString(),
+      status_session_id: Data.session()?._id ? Number(Data.session()._id) : null
+    }).eq('id', Number(studentId));
+    if (error) {
+      st.status = previous.status;
+      st.statusReason = previous.statusReason;
+      throw new Error(error.message || 'Could not update this student’s status.');
+    }
+    DB.set('students', _cache.students);
     return st;
   },
 
@@ -2079,8 +2085,9 @@ const Data = {
     const targetIsStaff = STAFF_ROLES.includes(user.role) || user.role === 'Administrator';
     if (actorRec.role !== 'Administrator') {
       if (targetIsStaff) return null;
-      const cls = this.classes().find(c => c.classTeacherId === String(actorRec.id));
-      const stu = this.student(userId);
+      const cls = this.classes().find(c => String(c.classTeacherId) === String(actorRec.id))
+        || this.classes().find(c => (c.teacherIds || []).map(String).includes(String(actorRec.id)));
+      const stu = this.student(user.studentId || userId);
       if (!cls || !stu || String(stu.classId) !== String(cls.id)) return null;
     }
     if (['Security Guard', 'Hostel Supervisor'].includes(user.role)) {
@@ -2129,8 +2136,8 @@ const Data = {
     // Add locally first so the caller can redraw without waiting on the
     // network, then reconcile with the row the database returns.
     const { password: _discardedPassword, ...safeUser } = u;
-    const record = { ...safeUser, id: u.id || uid('U'), studentId: null, childIds: [],
-      passwordHash: null, passwordSalt: null };
+    const record = { ...safeUser, id: u.id || uid('U'), studentId: null,
+      childIds: [...new Set((u.childIds || []).map(String))], passwordHash: null, passwordSalt: null };
     _cache.users.push(record);
     DB.set('users', _cache.users);
     const response = await fetch(`${base}/api/users`, {
@@ -2149,6 +2156,7 @@ const Data = {
       gender: saved.student.gender, mentorId: saved.student.mentor_id ? String(saved.student.mentor_id) : null
     });
     DB.set('users', _cache.users);
+    if (record.role === 'Parent') await this.setParentChildren(record.id, record.childIds);
     return record;
   },
 
@@ -2178,8 +2186,33 @@ const Data = {
       const { error } = await _sb.rpc('admin_update_user', { p_user_id: Number(id), p_patch: payload });
       if (error) throw new Error(error.message || 'Could not update this user.');
     }
+    if (patch.childIds !== undefined) await this.setParentChildren(id, patch.childIds);
     if (patch.password) await this.resetPassword(id, patch.password);
     return user;
+  },
+
+  // Parent → children is a many-to-many link. Admins create the user first,
+  // then we replace the link rows so one parent can open every child's record.
+  async setParentChildren(parentId, studentIds) {
+    const user = this.user(parentId);
+    if (!user) return null;
+    const ids = [...new Set((studentIds || []).map(String))].filter(id => !!this.student(id));
+    if (_demoMode) {
+      user.childIds = ids;
+      DB.set('users', _cache.users);
+      return ids;
+    }
+    const { error: deleteError } = await _sb.from('parent_students').delete().eq('parent_id', Number(parentId));
+    if (deleteError) throw new Error(deleteError.message || 'Could not clear the parent’s child links.');
+    if (ids.length) {
+      const { error } = await _sb.from('parent_students').insert(ids.map(studentId => ({
+        parent_id: Number(parentId), student_id: Number(studentId)
+      })));
+      if (error) throw new Error(error.message || 'Could not link the selected children.');
+    }
+    user.childIds = ids;
+    DB.set('users', _cache.users);
+    return ids;
   },
 
   // ── Students ──────────────────────────────────────────────
@@ -2479,15 +2512,20 @@ const Data = {
   async setMentor(studentId, teacherId) {
     const s = this.student(studentId);
     if (!s) return null;
+    const previousId = s.mentorId;
     s.mentorId = teacherId ? String(teacherId) : null;
-    DB.set('students', _cache.students);
-    try {
-      await _sb.from('students')
-        .update({ mentor_id: teacherId ? Number(teacherId) : null })
-        .eq('id', Number(studentId));
-    } catch (err) {
-      console.warn('[HMA] mentor not saved remotely:', err?.message || err);
+    if (_demoMode) {
+      DB.set('students', _cache.students);
+      return this.mentor(s.mentorId);
     }
+    const { error } = await _sb.from('students')
+      .update({ mentor_id: teacherId ? Number(teacherId) : null })
+      .eq('id', Number(studentId));
+    if (error) {
+      s.mentorId = previousId;
+      throw new Error(error.message || 'Could not assign this mentor. Ask an administrator to make the change.');
+    }
+    DB.set('students', _cache.students);
     return this.mentor(s.mentorId);
   },
 
@@ -3151,17 +3189,34 @@ const Data = {
     return true;
   },
   // ── Push subscription (Web Push / VAPID) ────────────────────
-  async savePushSubscription(subscriptionJson) {
+  async pushSubscriptions(userId) {
+    if (!userId || _demoMode) return [];
+    const { data, error } = await _sb.from('push_subscriptions')
+      .select('id,endpoint,subscription,created_at,updated_at')
+      .eq('user_id', Number(userId)).order('updated_at', { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data || []).map(row => ({
+      id: String(row.id),
+      endpoint: row.endpoint,
+      subscription: row.subscription,
+      createdAt: row.created_at || '',
+      updatedAt: row.updated_at || row.created_at || ''
+    }));
+  },
+  async savePushSubscription(subscriptionJson, userId = currentUserActiveId()) {
+    if (!userId) throw new Error('Sign in again before enabling alerts.');
     const { data, error } = await _sb.from('push_subscriptions').upsert({
+      user_id: Number(userId),
       endpoint: subscriptionJson.endpoint,
-      subscription: subscriptionJson
+      subscription: subscriptionJson,
+      updated_at: new Date().toISOString()
     }, { onConflict: 'endpoint' }).select('id').maybeSingle();
     if (error) return null;
     return data;
   },
   // ── In-app notifications (birthday digest, etc.) ────────────
   async unreadSchoolNotifications(userId) {
-    if (!userId) return [];
+    if (!userId || _demoMode) return [];
     const { data, error } = await _sb.from('school_notifications')
       .select('id,kind,title,body,created_at')
       .or(`user_id.eq.${Number(userId)},user_id.is.null`)
@@ -3173,6 +3228,17 @@ const Data = {
       id: 'sn:' + n.id, title: n.title || 'Notification',
       detail: n.body || '', page: ''
     }));
+  },
+  async markSchoolNotificationsRead(notificationIds, userId = currentUserActiveId()) {
+    const ids = [...new Set((notificationIds || []).map(id => String(id).replace(/^sn:/, '')).filter(id => /^\d+$/.test(id)))];
+    if (!ids.length || !userId || _demoMode) return;
+    // School-wide notices are hidden locally but left untouched in the
+    // database: only the account's own rows are safe for them to update.
+    const { error } = await _sb.from('school_notifications')
+      .update({ read_at: new Date().toISOString() })
+      .in('id', ids)
+      .eq('user_id', Number(userId));
+    if (error) console.warn('[HMA] notification read state not saved:', error.message);
   },
   transfers()         { return _cache.transfers || []; },
   scoreUploads()      { return _cache.scoreUploads || []; },
@@ -3362,54 +3428,58 @@ const Data = {
 
   async addLesson({ subjectId, classId, title, content }, userId) {
     const sessionId = Data.session()._id;
-    let record = {
+    const local = () => ({
       id: uid('les_'), sessionId: sessionId ? String(sessionId) : null,
       subjectId: String(subjectId), classId: String(classId),
       teacherId: userId ? String(userId) : null, title, content,
       createdAt: new Date().toISOString()
-    };
-    try {
+    });
+    let record;
+    if (_demoMode) {
+      record = local();
+    } else {
       const { data, error } = await _sb.from('lms_lessons').insert({
-        session_id: record.sessionId ? Number(record.sessionId) : null,
+        session_id: sessionId ? Number(sessionId) : null,
         term_id:    _termIdFromNum(Data.currentTerm()),
         subject_id: Number(subjectId), class_id: Number(classId),
         teacher_id: userId ? Number(userId) : null, title, content
       }).select().single();
-      if (error) throw error;
-      record.id = String(data.id); record.createdAt = data.created_at;
-    } catch (err) {
-      console.warn('[HMA] lesson not saved remotely:', err?.message || err);
+      if (error) throw new Error(error.message || 'Could not save this lesson.');
+      record = { ...local(), id: String(data.id), createdAt: data.created_at };
     }
     _cache.lmsLessons = [record, ...(_cache.lmsLessons || [])];
     DB.set('lmsLessons', _cache.lmsLessons);
     return record;
   },
   async deleteLesson(id, userId) {
+    if (!_demoMode) {
+      const { error } = await _sb.from('lms_lessons').delete().eq('id', Number(id));
+      if (error) throw new Error(error.message || 'Could not delete this lesson.');
+    }
     _cache.lmsLessons = (_cache.lmsLessons || []).filter(l => l.id !== String(id));
     DB.set('lmsLessons', _cache.lmsLessons);
-    try { await _sb.from('lms_lessons').delete().eq('id', Number(id)); }
-    catch (err) { console.warn('[HMA] lesson not deleted remotely:', err?.message || err); }
   },
   async createQuiz({ subjectId, classId, title, description }, userId) {
     const sessionId = Data.session()._id;
-    let record = {
+    const local = () => ({
       id: uid('qz_'), sessionId: sessionId ? String(sessionId) : null,
       subjectId: String(subjectId), classId: String(classId),
       teacherId: userId ? String(userId) : null, title, description: description || '',
       isPublished: false, createdAt: new Date().toISOString()
-    };
-    try {
+    });
+    let record;
+    if (_demoMode) {
+      record = local();
+    } else {
       const { data, error } = await _sb.from('lms_quizzes').insert({
-        session_id: record.sessionId ? Number(record.sessionId) : null,
+        session_id: sessionId ? Number(sessionId) : null,
         term_id:    _termIdFromNum(Data.currentTerm()),
         subject_id: Number(subjectId), class_id: Number(classId),
         teacher_id: userId ? Number(userId) : null, title, description: description || '',
         is_published: false
       }).select().single();
-      if (error) throw error;
-      record.id = String(data.id); record.createdAt = data.created_at;
-    } catch (err) {
-      console.warn('[HMA] quiz not saved remotely:', err?.message || err);
+      if (error) throw new Error(error.message || 'Could not save this quiz.');
+      record = { ...local(), id: String(data.id), createdAt: data.created_at };
     }
     _cache.lmsQuizzes = [record, ...(_cache.lmsQuizzes || [])];
     DB.set('lmsQuizzes', _cache.lmsQuizzes);
@@ -3418,8 +3488,8 @@ const Data = {
   async saveQuizQuestions(quizId, questions) {
     const clean = questions
       .filter(q => q.questionText && String(q.questionText).trim())
-      .map((q, i) => ({
-        id: uid('qq_'), quizId: String(quizId),
+      .map(q => ({
+        id: String(q.id || uid('qq_')), quizId: String(quizId),
         questionText: String(q.questionText).trim(),
         questionType: q.questionType === 'tf' ? 'tf' : 'mc',
         options: {
@@ -3431,51 +3501,75 @@ const Data = {
         correctAnswer: q.correctAnswer || '',
         points: Number(q.points) || 1
       }));
-    _cache.lmsQuestions = [
-      ...(_cache.lmsQuestions || []).filter(q => q.quizId !== String(quizId)),
-      ...clean
-    ];
-    DB.set('lmsQuestions', _cache.lmsQuestions);
-    try {
-      await _sb.from('lms_questions').delete().eq('quiz_id', Number(quizId));
+    const seen = new Set();
+    for (const q of clean) {
+      const key = q.questionText.toLowerCase();
+      if (seen.has(key)) throw new Error('Duplicate question text. Remove or reword the repeated question.');
+      seen.add(key);
+    }
+    if (!_demoMode) {
+      const { error: deleteError } = await _sb.from('lms_questions').delete().eq('quiz_id', Number(quizId));
+      if (deleteError) throw new Error(deleteError.message || 'Could not replace the quiz questions.');
       if (clean.length) {
-        const { error } = await _sb.from('lms_questions').insert(clean.map((q, i) => ({
+        const { data, error } = await _sb.from('lms_questions').insert(clean.map((q, i) => ({
           quiz_id: Number(quizId), question_text: q.questionText,
           question_type: q.questionType,
           option_a: q.options.A || null, option_b: q.options.B || null,
           option_c: q.options.C || null, option_d: q.options.D || null,
           correct_answer: q.correctAnswer, points: q.points, position: i
-        })));
-        if (error) throw error;
+        }))).select();
+        if (error) throw new Error(error.message || 'Could not save the quiz questions.');
+        clean.forEach((q, i) => { if (data?.[i]?.id) q.id = String(data[i].id); });
       }
-    } catch (err) {
-      console.warn('[HMA] quiz questions not saved:', err?.message || err);
     }
+    _cache.lmsQuestions = [
+      ...(_cache.lmsQuestions || []).filter(q => q.quizId !== String(quizId)),
+      ...clean
+    ];
+    DB.set('lmsQuestions', _cache.lmsQuestions);
     return clean;
   },
   async setQuizPublished(quizId, isPublished) {
     const quiz = this.lmsQuizzes().find(q => q.id === String(quizId));
     if (!quiz) return;
+    if (!_demoMode) {
+      const { error } = await _sb.from('lms_quizzes').update({ is_published: !!isPublished }).eq('id', Number(quizId));
+      if (error) throw new Error(error.message || 'Could not update this quiz.');
+    }
     quiz.isPublished = !!isPublished;
     DB.set('lmsQuizzes', _cache.lmsQuizzes);
-    try {
-      await _sb.from('lms_quizzes').update({ is_published: !!isPublished }).eq('id', Number(quizId));
-    } catch (err) {
-      console.warn('[HMA] quiz status not saved:', err?.message || err);
-    }
   },
   async deleteQuiz(quizId) {
+    if (!_demoMode) {
+      const { error } = await _sb.from('lms_quizzes').delete().eq('id', Number(quizId));
+      if (error) throw new Error(error.message || 'Could not delete this quiz.');
+    }
     _cache.lmsQuizzes   = (_cache.lmsQuizzes || []).filter(q => q.id !== String(quizId));
     _cache.lmsQuestions = (_cache.lmsQuestions || []).filter(q => q.quizId !== String(quizId));
     _cache.lmsAttempts  = (_cache.lmsAttempts || []).filter(a => a.quizId !== String(quizId));
     DB.set('lmsQuizzes', _cache.lmsQuizzes);
     DB.set('lmsQuestions', _cache.lmsQuestions);
     DB.set('lmsAttempts', _cache.lmsAttempts);
-    try { await _sb.from('lms_quizzes').delete().eq('id', Number(quizId)); }
-    catch (err) { console.warn('[HMA] quiz not deleted remotely:', err?.message || err); }
   },
   async submitQuizAttempt(quizId, studentId, answers) {
     const map = answers || {};
+    if (_demoMode) {
+      const questions = this.questionsForQuiz(quizId);
+      if (!questions.length) return null;
+      let score = 0, total = 0;
+      questions.forEach(question => {
+        const points = Number(question.points) || 1;
+        total += points;
+        if (String(map[question.id] ?? '').trim() === String(question.correctAnswer ?? '').trim()) score += points;
+      });
+      const record = {
+        id: uid('att_'), quizId: String(quizId), studentId: String(studentId),
+        score, total, answers: map, submittedAt: new Date().toISOString()
+      };
+      _cache.lmsAttempts = [...(_cache.lmsAttempts || []).filter(a => !(a.quizId === record.quizId && a.studentId === record.studentId)), record];
+      DB.set('lmsAttempts', _cache.lmsAttempts);
+      return { score, total };
+    }
     const { data, error } = await _sb.rpc('submit_lms_quiz', { p_quiz_id: Number(quizId), p_answers: map });
     if (error) throw new Error(error.message || 'Quiz submission failed.');
     const result = Array.isArray(data) ? data[0] : data;
@@ -3487,49 +3581,55 @@ const Data = {
   },
   async openDiscussion({ subjectId, classId, title, body }, userId) {
     const sessionId = Data.session()._id;
-    let record = {
+    const local = () => ({
       id: uid('thr_'), sessionId: sessionId ? String(sessionId) : null,
       subjectId: String(subjectId), classId: String(classId),
       teacherId: userId ? String(userId) : null, title, body: body || '',
       createdAt: new Date().toISOString()
-    };
-    try {
+    });
+    let record;
+    if (_demoMode) {
+      record = local();
+    } else {
       const { data, error } = await _sb.from('lms_discussions').insert({
-        session_id: record.sessionId ? Number(record.sessionId) : null,
+        session_id: sessionId ? Number(sessionId) : null,
         term_id:    _termIdFromNum(Data.currentTerm()),
         subject_id: Number(subjectId), class_id: Number(classId),
         teacher_id: userId ? Number(userId) : null, title, body: body || ''
       }).select().single();
-      if (error) throw error;
-      record.id = String(data.id); record.createdAt = data.created_at;
-    } catch (err) {
-      console.warn('[HMA] discussion not saved remotely:', err?.message || err);
+      if (error) throw new Error(error.message || 'Could not open this discussion.');
+      record = { ...local(), id: String(data.id), createdAt: data.created_at };
     }
     _cache.lmsDiscussions = [record, ...(_cache.lmsDiscussions || [])];
     DB.set('lmsDiscussions', _cache.lmsDiscussions);
     return record;
   },
   async deleteDiscussion(id, userId) {
+    if (!_demoMode) {
+      const { error } = await _sb.from('lms_discussions').delete().eq('id', Number(id));
+      if (error) throw new Error(error.message || 'Could not delete this discussion.');
+    }
     _cache.lmsDiscussions = (_cache.lmsDiscussions || []).filter(d => d.id !== String(id));
     _cache.lmsPosts       = (_cache.lmsPosts || []).filter(p => p.discussionId !== String(id));
     DB.set('lmsDiscussions', _cache.lmsDiscussions);
     DB.set('lmsPosts', _cache.lmsPosts);
-    try { await _sb.from('lms_discussions').delete().eq('id', Number(id)); }
-    catch (err) { console.warn('[HMA] discussion not deleted remotely:', err?.message || err); }
   },
   async addDiscussionPost(discussionId, userId, body, parentId = null) {
-    let record = { id: uid('pst_'), discussionId: String(discussionId),
+    const local = () => ({
+      id: uid('pst_'), discussionId: String(discussionId),
       userId: userId ? String(userId) : null, body,
-      parentId: parentId ? String(parentId) : null, createdAt: new Date().toISOString() };
-    try {
+      parentId: parentId ? String(parentId) : null, createdAt: new Date().toISOString()
+    });
+    let record;
+    if (_demoMode) {
+      record = local();
+    } else {
       const { data, error } = await _sb.from('lms_posts').insert({
         discussion_id: Number(discussionId), user_id: userId ? Number(userId) : null, body,
         parent_id: parentId ? Number(parentId) : null
       }).select().single();
-      if (error) throw error;
-      record.id = String(data.id); record.createdAt = data.created_at;
-    } catch (err) {
-      console.warn('[HMA] post not saved remotely:', err?.message || err);
+      if (error) throw new Error(error.message || 'Could not post this reply.');
+      record = { ...local(), id: String(data.id), createdAt: data.created_at };
     }
     _cache.lmsPosts = [...(_cache.lmsPosts || []), record];
     DB.set('lmsPosts', _cache.lmsPosts);

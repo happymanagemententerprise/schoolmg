@@ -10,31 +10,36 @@
 import { Data } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
 import { $, $all, esc, toast } from '../utils.js';
+import { assertParentChild, currentChildId, rememberChild } from '../parent-state.js';
 
 let _pfChild = null;
+let _pfLoad = 0;
 const fmt = n => '₦' + Number(n || 0).toLocaleString('en-NG');
 
 export async function renderParentFees() {
   const user = getCurrentUser();
-  const childIds = (user.childIds || []).map(String);
+  const childIds = (user.childIds || []).map(String).filter(id => !!Data.student(id));
   const sel = $('pf-child');
   if (!childIds.length) {
     $('pf-fees').innerHTML = '<tr><td colspan="5" class="muted-cell">No children are linked to your account.</td></tr>';
     $('pf-history').innerHTML = '<tr><td colspan="5" class="muted-cell">—</td></tr>';
     return;
   }
-  sel.innerHTML = childIds.map((id, i) => {
-    const s = Data.student(id);
-    return `<option value="${id}" ${i === 0 ? 'selected' : ''}>${esc(s?.name || ('Student ' + id))}</option>`;
-  }).join('');
-  if (!_pfChild || !childIds.includes(_pfChild)) _pfChild = childIds[0];
+  sel.innerHTML = childIds.map(id => `<option value="${id}">${esc(Data.student(id).name)}</option>`).join('');
+  _pfChild = currentChildId(user, childIds[0]);
   sel.value = _pfChild;
-  sel.onchange = () => { _pfChild = sel.value; loadChild(); };
+  sel.onchange = () => {
+    if (!rememberChild(user, sel.value)) return;
+    _pfChild = sel.value;
+    loadChild();
+  };
   await loadChild();
 }
 
 async function loadChild() {
   const sid = _pfChild;
+  if (!assertParentChild(getCurrentUser(), sid)) return;
+  const loadId = ++_pfLoad;
   const student = Data.student(sid);
   $('pf-summary').textContent = student
     ? `${student.name} · ${Data.cls(student.classId)?.name || ''} · ${student.admissionNo || ''}`
@@ -45,13 +50,14 @@ async function loadChild() {
   tbody.innerHTML = '<tr><td colspan="5" class="muted-cell">Loading…</td></tr>';
   hist.innerHTML = '<tr><td colspan="5" class="muted-cell">Loading…</td></tr>';
 
-  let fees = [], pays = [];
-  try { fees = await Data.childFees(sid); } catch (e) {
-    tbody.innerHTML = `<tr><td colspan="5" class="muted-cell">${esc(e.message || 'Could not load fees.')}</td></tr>`;
-  }
-  try { pays = await Data.childPayments(sid); } catch (_) { /* history optional */ }
+  let fees = [], pays = [], feeError = null;
+  try { fees = (await Data.childFees(sid)) || []; } catch (e) { feeError = e; }
+  try { pays = (await Data.childPayments(sid)) || []; } catch (_) { /* history optional */ }
+  if (loadId !== _pfLoad) return; // a newer child was selected while loading
 
-  if (fees.length) {
+  if (feeError) {
+    tbody.innerHTML = `<tr><td colspan="5" class="muted-cell">${esc(feeError.message || 'Could not load fees.')}</td></tr>`;
+  } else if (fees.length) {
     tbody.innerHTML = fees.map(f => `<tr>
       <td><strong>${esc(f.label)}</strong>${f.level ? `<br><small class="muted-cell">${esc(f.level)}</small>` : ''}</td>
       <td>${fmt(f.amountDue)}</td>
@@ -59,7 +65,7 @@ async function loadChild() {
       <td><strong>${fmt(f.outstanding)}</strong></td>
       <td>${feeBadge(f.status)}${f.outstanding > 0 ? ` <button class="btn-primary pf-pay" data-id="${f.id}">Pay with Paystack</button>` : ''}</td>
     </tr>`).join('');
-  } else if (!tbody.innerHTML.includes('muted-cell')) {
+  } else {
     tbody.innerHTML = '<tr><td colspan="5" class="muted-cell">No fee items on record.</td></tr>';
   }
 
@@ -75,7 +81,7 @@ async function loadChild() {
     hist.innerHTML = '<tr><td colspan="5" class="muted-cell">No payments yet.</td></tr>';
   }
 
-  $all('.pf-pay').forEach(b => b.onclick = () => pay(b.dataset.id));
+  $all('.pf-pay').forEach(b => b.onclick = () => pay(b.dataset.id, sid));
 }
 
 function feeBadge(s) {
@@ -87,9 +93,10 @@ function payBadge(s) {
   return `<span class="status ${cls}">${esc(s || '—')}</span>`;
 }
 
-async function pay(feeId) {
+async function pay(feeId, studentId = _pfChild) {
   try {
-    const res = await Data.feesCheckout({ studentId: _pfChild, feeId, gateway: 'paystack' });
+    if (!assertParentChild(getCurrentUser(), studentId)) return;
+    const res = await Data.feesCheckout({ studentId, feeId, gateway: 'paystack' });
     if (res?.authorization_url) {
       window.location.href = res.authorization_url;
     } else {

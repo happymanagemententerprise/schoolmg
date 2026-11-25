@@ -9,6 +9,7 @@ import {
   currentTerm, passMark, downloadXlsx, downloadXlsxMulti, printReportPdf
 } from '../../utils.js';
 import { openDrawer } from '../../router.js';
+import { documentBrand } from '../../auth.js';
 import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
 import resultFooter from '../../../assets/result-footer.png';
@@ -17,7 +18,10 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const currentUser = getCurrentUser();
   const s = Data.student(studentId);
   if (!s) return null;
-  const school = Data.activeSchool();
+  const brand = documentBrand();
+  const isDemo = !!Data.isDemoMode?.();
+  // First line of every exported sheet: demo keeps HMA, tenants get their name.
+  const brandRow = [isDemo ? `${brand.name} (${brand.initials})` : brand.name];
 
   const [reportTerm, setReportTerm] = useState(termProp || currentTerm());
   const [selectedSessionId, setSelectedSessionId] = useState(null);
@@ -56,9 +60,14 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           onSelect={(id, name) => { setSelectedSessionId(id); setSelectedSessionName(name); }}
         />
         {selectedSessionId !== null ? (
-          <PreviousSessionPanel studentId={studentId} sessionId={selectedSessionId} sessionName={selectedSessionName} />
+          <PreviousSessionPanel
+            studentId={studentId}
+            sessionId={selectedSessionId}
+            sessionName={selectedSessionName}
+            onPrint={printReportPdf}
+          />
         ) : <>
-        <ReportCardHead school={school} term={term} />
+        <ReportCardHead brand={brand} term={term} />
         <h2>{s.name}</h2>
         <p className="drawer-meta">{`${cl?.name || '—'} · ${esc(s.admissionNo || '—')}`}</p>
         <div className="report-score">
@@ -77,7 +86,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           </div>
         </div>
         {mentor && <MentorChip mentor={mentor} />}
-        <ReportCardFooter />
+        <ReportCardFooter brand={brand} isDemo={isDemo} />
         <div className="drawer-actions">
           <button className="btn-primary" disabled>Download report ↓</button>
           <button className="outline-button" disabled>Print / PDF ↗</button>
@@ -102,6 +111,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
       ? ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
       : ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total', 'Grade'];
     const rows = [
+      brandRow,
       ['Student', s.name], ['Class', cl?.name || ''], ['Term', term],
       ['Average', avg], ['Status', status], [],
       headers
@@ -166,7 +176,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
 
       return {
         name: `Term ${termNum}`,
-        rows: [['Student', s.name], ['Session', selectedSessionName || ''], [], headers, ...dataRows]
+        rows: [brandRow, ['Student', s.name], ['Session', selectedSessionName || ''], [], headers, ...dataRows]
       };
     });
 
@@ -193,6 +203,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           sessionId={selectedSessionId}
           sessionName={selectedSessionName}
           onDownload={handlePrevDownload}
+          onPrint={printReportPdf}
         />
       ) : (
         <>
@@ -207,7 +218,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
               <option key={t.term} value={t.term}>{t.name}</option>
             ))}
           </select>
-          <ReportCardHead school={school} term={term} />
+          <ReportCardHead brand={brand} term={term} />
           <h2>{s.name}</h2>
           <p className="drawer-meta">{`${cl?.name || '—'} · ${s.admissionNo || '—'}`}</p>
           <div className="report-score">
@@ -293,10 +304,15 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
             </div>
           </div>
           {mentor && <MentorChip mentor={mentor} />}
-          <ReportCardFooter />
+          <ReportCardFooter brand={brand} isDemo={isDemo} />
           <div className="drawer-actions">
             <button className="btn-primary" onClick={handleDownload}>Download report ↓</button>
-            <button className="outline-button" onClick={printReportPdf}>Print / PDF ↗</button>
+            <button
+              className="outline-button"
+              onClick={() => printReportPdf(`${brand.name} · ${s.name} · Term ${term} report`)}
+            >
+              Print / PDF ↗
+            </button>
           </div>
         </>
       )}
@@ -319,25 +335,31 @@ function MentorChip({ mentor }) {
   );
 }
 
-function ReportCardHead({ school, term }) {
-  const name = school?.name || 'School';
+function ReportCardHead({ brand, term }) {
+  const name = brand.name;
   return (
     <div className="report-card-head">
-      {school?.logoUrl
-        ? <img className="report-card-logo" src={school.logoUrl} alt={`${name} logo`} />
-        : <span className="report-card-logo report-card-logo-fallback">{name.slice(0, 2).toUpperCase()}</span>}
+      {brand.logoUrl
+        ? <img className="report-card-logo" src={brand.logoUrl} alt={`${name} logo`} />
+        : <span className="report-card-logo report-card-logo-fallback">{brand.initials}</span>}
       <div className="report-card-heading">
         <h3 className="report-card-school">{name}</h3>
         <p className="eyebrow">{`Term ${term} report · ${Data.session().name}`}</p>
+        <p className="report-card-tagline">{brand.tagline}</p>
       </div>
     </div>
   );
 }
 
-function ReportCardFooter() {
+function ReportCardFooter({ brand, isDemo }) {
   return (
     <div className="report-card-footer" aria-hidden="true">
-      <img src={resultFooter} alt="" />
+      {isDemo
+        ? <img className="report-card-footer-demo" src={resultFooter} alt="" />
+        : <div className="report-card-footer-tenant">
+            <strong>{brand.name}</strong>
+            <span>{brand.tagline}</span>
+          </div>}
     </div>
   );
 }

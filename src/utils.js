@@ -309,9 +309,21 @@ export function downloadXlsxMulti(filename, sheets) {
 }
 
 // ── PDF export ───────────────────────────────────────────────
-export function printReportPdf() {
-  document.body.classList.add('printing-report');
-  const done = () => { document.body.classList.remove('printing-report'); window.removeEventListener('afterprint', done); };
+// Printing hands off to the browser's "Save as PDF" option. Give the print
+// job a useful title/filename hint (React click handlers pass the event,
+// which is ignored here). A second class lets the session-history view print
+// its own panel instead of the report drawer.
+export function printReportPdf(filenameHint, printClass = 'printing-report') {
+  const hint = typeof filenameHint === 'string' ? filenameHint : '';
+  const cls  = /^[a-z][a-z-]*$/.test(printClass) ? printClass : 'printing-report';
+  const previousTitle = document.title;
+  if (hint) document.title = hint;
+  document.body.classList.add(cls);
+  const done = () => {
+    document.body.classList.remove(cls);
+    if (hint) document.title = previousTitle;
+    window.removeEventListener('afterprint', done);
+  };
   window.addEventListener('afterprint', done);
   requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
 }

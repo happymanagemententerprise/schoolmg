@@ -28,63 +28,69 @@ export async function renderCampus() {
     $('campus-content').innerHTML = '<div class="panel empty-state">Campus operations are available to school administrators and security staff.</div>';
     return;
   }
-  // Gate the whole view behind the campus_gate feature — a Basic or Pro school
-  // should never reach this screen, but guard here too in case of direct navigation.
-  if (!Data.hasFeature('campus_gate')) {
+  const hostelEnabled = Data.hasFeature('hostel');
+  // Gate and hostel are separate add-ons. A hostel-only school must still be
+  // able to use its register without enabling the campus gate.
+  const gateEnabled = ['campus_gate', 'security_guard', 'pickup_alerts'].some(feature => Data.hasFeature(feature)) || isGuard();
+  const admin = isAdmin(getCurrentUser());
+  const canGate = gateEnabled && (admin || isGuard());
+  const canHostel = hostelEnabled && (admin || isHostelStaff());
+  if (!canGate && !canHostel) {
     $('campus-content').innerHTML = `<div class="panel mt16">
       <div class="panel-heading"><div><p class="eyebrow">Plan required</p><h2>Campus safety</h2></div></div>
       <p class="role-muted" style="padding:24px">Campus safety, gate check-in/out, hostel tracking and parent pickup alerts are included in the <strong>Premium</strong> plan. Contact your school owner to upgrade.</p>
     </div>`;
     return;
   }
-  if (Data.isDemoMode() && (isGuard() || isHostelStaff())) {
+  if (Data.isDemoMode()) {
     renderLocalCampusDemo();
     return;
   }
-  const hostelEnabled = Data.hasFeature('hostel');
   if (!stopCampusEvents) stopCampusEvents = watchCampusEvents((type) => {
     if ($('view-campus')?.hidden) return;
     if (type === 'residence-updated') {
-      if (isAdmin(getCurrentUser()) || isGuard()) loadGateRoster();
-      if (hostelEnabled && (isAdmin(getCurrentUser()) || isHostelStaff())) loadHostelDashboard();
+      if (canGate) loadGateRoster();
+      if (canHostel) loadHostelDashboard();
     }
-    if (type === 'gate-event') loadGateRoster();
-    if (hostelEnabled && type === 'hostel-event') loadHostelDashboard();
-    if (type === 'swap-updated') loadPeriodsAndSwaps();
+    if (type === 'gate-event' && canGate) loadGateRoster();
+    if (type === 'hostel-event' && canHostel) loadHostelDashboard();
+    if (type === 'swap-updated' && admin) loadPeriodsAndSwaps();
   });
   const content = $('campus-content');
-  const admin = isAdmin(getCurrentUser());
   const sections = [];
-  if (admin || isGuard()) sections.push(renderGateSection());
-  if (hostelEnabled && (admin || isHostelStaff())) sections.push(renderHostelSection());
+  if (canGate) sections.push(renderGateSection());
+  if (canHostel) sections.push(renderHostelSection());
   if (admin) sections.push(renderPeriodSection());
-  if (hostelEnabled && admin) sections.push(renderHostelSetup());
+  if (canHostel && admin) sections.push(renderHostelSetup());
   content.innerHTML = sections.join('') || '<div class="panel empty-state">Your account does not have a campus operations assignment.</div>';
   $('campus-refresh').onclick = renderCampus;
   await Promise.all([
-    (admin || isGuard()) ? loadGateRoster() : Promise.resolve(),
-    (hostelEnabled && (admin || isHostelStaff())) ? loadHostelDashboard() : Promise.resolve(),
+    canGate ? loadGateRoster() : Promise.resolve(),
+    canHostel ? loadHostelDashboard() : Promise.resolve(),
     admin ? loadPeriodsAndSwaps() : Promise.resolve(),
-    (hostelEnabled && admin) ? bindHostelSetup() : Promise.resolve()
+    (canHostel && admin) ? bindHostelSetup() : Promise.resolve()
   ]);
 }
 
 function renderLocalCampusDemo() {
   const content = $('campus-content');
   const students = Data.students();
-  if (isGuard()) {
-    const parents = Data.users().filter(user => user.role === 'Parent');
-    const dayStudents = students.filter(s => s.residenceStatus === 'DAY_STUDENT' && s.status !== 'archived').map(s => ({
-      id: s.id, admission_no: s.admissionNo, users: { name: s.name }, classes: { class_name: s.className || Data.cls(s.classId)?.name || '—' },
-      guardians: parents.filter(parent => (parent.childIds || []).map(String).includes(String(s.id))).map(parent => ({ id: parent.id, name: parent.name }))
-    }));
-    content.innerHTML = `${renderGateSection()}<p class="muted-cell mt8">Local demo register · sample day students only. Events stay in this browser.</p>`;
-    renderLocalGateRoster(dayStudents);
-  } else {
-    const boarders = students.filter(s => Number(s.id) % 2 === 0);
-    content.innerHTML = `${renderHostelSection()}<p class="muted-cell mt8">Local demo hostel · sample boarders only. Presence changes stay in this browser.</p>`;
-    renderLocalHostelRoster(boarders);
-  }
+  const parents = Data.users().filter(user => user.role === 'Parent');
+  const dayStudents = students.filter(s => s.residenceStatus === 'DAY_STUDENT' && s.status !== 'archived').map(s => ({
+    id: s.id, admission_no: s.admissionNo, users: { name: s.name }, classes: { class_name: s.className || Data.cls(s.classId)?.name || '—' },
+    guardians: parents.filter(parent => (parent.childIds || []).map(String).includes(String(s.id))).map(parent => ({ id: parent.id, name: parent.name }))
+  }));
+  const boarders = students.filter(s => Number(s.id) % 2 === 0);
+  const showGate = isGuard() || isAdmin(getCurrentUser());
+  const showHostel = isHostelStaff() || isAdmin(getCurrentUser());
+
+  content.innerHTML = [
+    showGate ? `${renderGateSection()}<p class="muted-cell mt8">Local demo register · sample day students only. Events stay in this browser.</p>` : '',
+    showHostel ? `${renderHostelSection()}<p class="muted-cell mt8">Local demo hostel · sample boarders only. Presence changes stay in this browser.</p>` : ''
+  ].join('') || '<div class="panel empty-state">Your account does not have a campus operations assignment.</div>';
+
+  if (showGate) renderLocalGateRoster(dayStudents);
+  if (showHostel) renderLocalHostelRoster(boarders);
   $('campus-refresh').onclick = renderCampus;
 }
 
@@ -128,12 +134,19 @@ function wireGateForm(onSave) {
   if (!form) return;
   const thumbInput = $('gate-thumbprint');
   const thumbPreview = $('gate-thumbprint-preview');
+  let thumbUrl = null;
+  const clearPreview = () => {
+    if (thumbUrl) { URL.revokeObjectURL(thumbUrl); thumbUrl = null; }
+    if (thumbPreview) { thumbPreview.hidden = true; thumbPreview.innerHTML = ''; }
+  };
 
   thumbInput?.addEventListener('change', () => {
     const file = thumbInput.files?.[0];
     if (!thumbPreview) return;
-    if (!file) { thumbPreview.hidden = true; thumbPreview.innerHTML = ''; return; }
-    thumbPreview.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Thumbprint preview">`;
+    clearPreview();
+    if (!file) return;
+    thumbUrl = URL.createObjectURL(file);
+    thumbPreview.innerHTML = `<img src="${thumbUrl}" alt="Thumbprint preview">`;
     thumbPreview.hidden = false;
   });
 
@@ -155,7 +168,7 @@ function wireGateForm(onSave) {
       }
       await onSave(payload);
       form.reset();
-      if (thumbPreview) { thumbPreview.hidden = true; thumbPreview.innerHTML = ''; }
+      clearPreview();
       feedback('');
     } catch (error) { feedback(error.message || 'Could not save the check-in.', true); }
     finally { gateSubmitting = false; if (submit) { submit.disabled = false; submit.textContent = 'Check in and notify parent'; } }

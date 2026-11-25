@@ -8,7 +8,7 @@ import { getCurrentUser } from '../state.js';
 import {
   _prRows, set_prRows, getSensitiveRun, set_sensitiveRun,
   _placementId, set_placementId, _editingUserId, set_editingUserId,
-  _resetUserId
+  _resetUserId, set_resetUserId
 } from '../state.js';
 import {
   $, $q, $all, esc, toast, formatDate, ordinal,
@@ -19,8 +19,8 @@ import {
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
-import { compressImage } from '../image.js';
-import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, schoolBrandName } from '../auth.js';
+import { compressImage, compressToDataUrl } from '../image.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -289,9 +289,13 @@ export function bindStudentRowMenus() {
         ? `${s.name} will be able to sign in again. Their records stay in the database.`
         : `${s.name} will no longer be able to sign in, but their academic records are kept — you can still open every past report.`,
       async () => {
-        await Data.setStudentStatus(sid, archived ? 'active' : 'archived', archived ? null : 'archived', { userId: currentUser.id });
-        renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
-        toast(archived ? `${s.name} restored.` : `${s.name} archived.`);
+        try {
+          await Data.setStudentStatus(sid, archived ? 'active' : 'archived', archived ? null : 'archived', { userId: currentUser.id });
+          renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
+          toast(archived ? `${s.name} restored.` : `${s.name} archived.`);
+        } catch (err) {
+          toast(err?.message || 'Could not update this student.', 'error');
+        }
       });
   });
 }
@@ -304,13 +308,20 @@ function openStudentPhotoPicker(sid) {
     const file = input.files?.[0];
     if (!file) return;
     try {
-      const blob = await compressImage(file, { maxSize: 900, quality: 0.86 });
-      const form = new FormData();
-      form.append('photo', blob, `student-${sid}.jpg`);
-      const result = await campusApi(`/api/students/${encodeURIComponent(sid)}/photo`, { method: 'POST', body: form });
       const student = Data.student(sid);
-      if (student) student.photoUrl = result.photo_url;
-      toast('Student photo updated.');
+      if (Data.isDemoMode()) {
+        // Demo edits stay in this browser only — no campus API call.
+        const photoUrl = await compressToDataUrl(file, { maxSize: 900, quality: 0.86 });
+        if (student) student.photoUrl = photoUrl;
+        toast('Demo photo updated in this browser only.');
+      } else {
+        const blob = await compressImage(file, { maxSize: 900, quality: 0.86 });
+        const form = new FormData();
+        form.append('photo', blob, `student-${sid}.jpg`);
+        const result = await campusApi(`/api/students/${encodeURIComponent(sid)}/photo`, { method: 'POST', body: form });
+        if (student) student.photoUrl = result.photo_url;
+        toast('Student photo updated.');
+      }
       renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');
     } catch (err) {
       toast(err.message || 'Could not upload the student photo.', 'error');
@@ -429,6 +440,7 @@ export function renderAdminPeople() {
     $('nu-first-name').value = ''; $('nu-middle-name').value = ''; $('nu-last-name').value = '';
     $('nu-email').value = ''; $('nu-phone').value = '';
     $('nu-password').value = ''; $('nu-admission').value = '';
+    $all('#nu-children option').forEach(option => { option.selected = false; });
     $('nu-role').value = 'Subject Teacher';
     $('nu-gender').value = 'M';
     $('nu-mentor-flag').checked = false;
@@ -537,6 +549,17 @@ function directoryStudents() {
   ];
 }
 
+function refreshParentChildrenSelect(selectedIds = null) {
+  const sel = $('nu-children');
+  if (!sel) return;
+  const chosen = new Set((selectedIds || [...sel.selectedOptions].map(option => option.value)).map(String));
+  const students = Data.students().filter(s => s.status !== 'archived');
+  sel.innerHTML = students.length
+    ? students.map(s => `<option value="${esc(s.id)}">${esc(s.name)} — ${esc(Data.cls(s.classId)?.name || 'No class')}</option>`).join('')
+    : '<option value="">No students on roll</option>';
+  [...sel.options].forEach(option => { option.selected = chosen.has(option.value); });
+}
+
 export function syncPersonForm() {
   const role = $('nu-role').value;
   const isParentRole  = role === 'Parent';
@@ -548,6 +571,13 @@ export function syncPersonForm() {
   $('nu-phone-group').hidden   = !isParentRole && !isStaff;
   $('nu-phone-required').hidden = !isParentRole;
   $('nu-phone').placeholder    = isParentRole ? 'e.g. 08031234567 (required)' : 'Optional';
+  $('nu-children-group').hidden = !isParentRole;
+  if (isParentRole) refreshParentChildrenSelect();
+  $all('#nu-role option').forEach(option => {
+    const required = option.value === 'Security Guard' ? 'campus_gate'
+      : option.value === 'Hostel Supervisor' ? 'hostel' : null;
+    option.disabled = !!required && !Data.hasFeature(required) && option.value !== role;
+  });
   $('nu-class-group').hidden    = !isStudentRole;
   $('nu-gender-group').hidden   = !isStudentRole;
   $('nu-admission-group').hidden = !isStudentRole;
@@ -607,6 +637,9 @@ export async function saveUserFromForm() {
   const role  = $('nu-role').value;
   const pw    = $('nu-password').value.trim();
   const phone = $('nu-phone').value.trim();
+  const childIds = role === 'Parent'
+    ? [...new Set([...$all('#nu-children option:checked')].map(option => option.value).filter(Boolean))]
+    : undefined;
   const customTitle = $('nu-custom-title')?.value.trim() || '';
   const customFeatures = Object.fromEntries(
     [...$all('.nu-custom-feature:checked')].map(input => [
@@ -680,7 +713,11 @@ export async function saveUserFromForm() {
     const saveButton = $('save-user-btn');
     saveButton.disabled = true;
     try {
-      await Data.updateUser(editingUserId, { name, phone, role, isMentor, ...(pw ? { password: pw } : {}) });
+      await Data.updateUser(editingUserId, {
+        name, phone, role, isMentor,
+        ...(childIds !== undefined ? { childIds } : {}),
+        ...(pw ? { password: pw } : {})
+      });
 
       // Keep the role and its assignments in step in every direction.
       // Moving away from a teacher role clears assignments that role owns,
@@ -745,7 +782,7 @@ export async function saveUserFromForm() {
         admissionNo: $('nu-admission').value.trim(), mentorId: $('nu-class').value && $('nu-mentor').value
       })
     : Data.addUser({
-        name, email, password: pw, phone: phone || null, role,
+        name, email, password: pw, phone: phone || null, role, childIds,
         initials: avatarInitials(name), tone: 'blue',
         ...(role === 'Custom staff' ? { customTitle, customFeatures } : {}),
         isMentor: ['Class Teacher', 'Subject Teacher', 'HOD'].includes(role) && !!$('nu-mentor-flag')?.checked
@@ -824,6 +861,7 @@ function openEditPersonModal(userId) {
   $('nu-mentor-flag').checked = !!p.isMentor;
   $('nu-class-lead').value = '';
   $('nu-dept').value = '';
+  if (p.role === 'Parent') refreshParentChildrenSelect(p.childIds || []);
   syncPersonForm();
 
   // Preselect the class this teacher leads or the department they head.
@@ -949,19 +987,32 @@ export function bindResetPasswordModal() {
     const pw1  = $('rp-password').value.trim();
     const pw2  = $('rp-confirm').value.trim();
     const fb   = $('rp-feedback');
+    const save = $('save-reset-btn');
     fb.textContent = '';
     if (!pw1) { fb.textContent = 'Enter a new password.';                 fb.className = 'form-feedback error mt8'; return; }
     if (pw1.length < 8) { fb.textContent = 'Use at least 8 characters.'; fb.className = 'form-feedback error mt8'; return; }
     if (pw1 !== pw2) { fb.textContent = 'The passwords do not match.';    fb.className = 'form-feedback error mt8'; return; }
     const target = Data.user(_resetUserId);
-    const result = await Data.resetPassword(_resetUserId, pw1, currentUser);
-    if (!result) {
-      fb.textContent = 'You do not have permission to reset this account.';
+    if (!target) {
+      fb.textContent = 'This account is no longer available. Reopen the student row and try again.';
       fb.className = 'form-feedback error mt8';
       return;
     }
-    closeModal('reset-password-modal');
-    toast(`Password reset for ${target?.name || 'that account'}.`);
+    save.disabled = true;
+    save.textContent = 'Saving…';
+    try {
+      const result = await Data.resetPassword(_resetUserId, pw1, currentUser);
+      if (!result) throw new Error('You do not have permission to reset this account.');
+      set_resetUserId(null);
+      closeModal('reset-password-modal');
+      toast(`Password reset for ${target.name}.`);
+    } catch (err) {
+      fb.textContent = err?.message || 'Could not reset this password. Check your connection and try again.';
+      fb.className = 'form-feedback error mt8';
+    } finally {
+      save.disabled = false;
+      save.textContent = 'Reset password';
+    }
   });
 }
 

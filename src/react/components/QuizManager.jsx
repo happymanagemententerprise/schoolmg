@@ -19,6 +19,17 @@ function emptyQuestion() {
   return { questionText: '', questionType: 'mc', points: 1, options: { A: '', B: '', C: '', D: '' }, correctAnswer: '' };
 }
 
+function duplicateQuestion(questions) {
+  const seen = new Set();
+  return questions.find(q => {
+    const key = String(q.questionText || '').trim().toLowerCase();
+    if (!key) return false;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+}
+
 // ── QuizManager (root) ────────────────────────────────────────
 export default function QuizManager() {
   const currentUser = getCurrentUser();
@@ -44,23 +55,35 @@ export default function QuizManager() {
   const handleCreate = async () => {
     if (!title.trim()) { setMsg({ text: 'A title is required.', kind: 'error' }); return; }
     if (!subjectId || !classId) { setMsg({ text: 'Pick the subject and class first.', kind: 'error' }); return; }
-    await Data.createQuiz({ subjectId, classId, title: title.trim(), description: desc.trim() }, currentUser.id);
-    setTitle(''); setDesc('');
-    setMsg({ text: 'Quiz created. Add questions below.', kind: 'success' });
-    setV(n => n + 1);
+    try {
+      await Data.createQuiz({ subjectId, classId, title: title.trim(), description: desc.trim() }, currentUser.id);
+      setTitle(''); setDesc('');
+      setMsg({ text: 'Quiz created. Add questions below.', kind: 'success' });
+      setV(n => n + 1);
+    } catch (err) {
+      setMsg({ text: err?.message || 'Could not create this quiz.', kind: 'error' });
+    }
   };
 
   const handleTogglePublish = async (quiz) => {
-    await Data.setQuizPublished(quiz.id, !quiz.isPublished);
-    setV(n => n + 1);
-    if (detail?.quiz?.id === quiz.id) setDetail(d => ({ ...d, quiz: { ...d.quiz, isPublished: !quiz.isPublished } }));
+    try {
+      await Data.setQuizPublished(quiz.id, !quiz.isPublished);
+      setV(n => n + 1);
+      if (detail?.quiz?.id === quiz.id) setDetail(d => ({ ...d, quiz: { ...d.quiz, isPublished: !quiz.isPublished } }));
+    } catch (err) {
+      toast(err?.message || 'Could not update this quiz.', 'error');
+    }
   };
 
   const handleDelete = async (quiz) => {
-    await Data.deleteQuiz(quiz.id, currentUser.id);
-    toast('Quiz deleted.');
-    if (detail?.quiz?.id === quiz.id) setDetail(null);
-    setV(n => n + 1);
+    try {
+      await Data.deleteQuiz(quiz.id, currentUser.id);
+      toast('Quiz deleted.', 'success');
+      if (detail?.quiz?.id === quiz.id) setDetail(null);
+      setV(n => n + 1);
+    } catch (err) {
+      toast(err?.message || 'Could not delete this quiz.', 'error');
+    }
   };
 
   return (
@@ -197,6 +220,7 @@ function QuizEditorPanel({ quiz, onDone }) {
   const existing = Data.questionsForQuiz(quiz.id);
   const [questions, setQuestions] = useState(
     existing.length ? existing.map(q => ({
+      id:            q.id,
       questionText:  q.questionText  || '',
       questionType:  q.questionType === 'tf' ? 'tf' : 'mc',
       points:        Number(q.points) || 1,
@@ -241,9 +265,17 @@ function QuizEditorPanel({ quiz, onDone }) {
   const handleSave = async () => {
     const valid = questions.filter(q => q.questionText.trim());
     if (!valid.length) { setMsg({ text: 'Add at least one question with text.', kind: 'error' }); return; }
-    await Data.saveQuizQuestions(quiz.id, valid);
-    setMsg({ text: 'Questions saved.', kind: 'success' });
-    onDone(quiz);
+    if (duplicateQuestion(valid)) {
+      setMsg({ text: 'Duplicate question text. Remove or reword the repeated question.', kind: 'error' });
+      return;
+    }
+    try {
+      await Data.saveQuizQuestions(quiz.id, valid);
+      setMsg({ text: 'Questions saved.', kind: 'success' });
+      onDone(quiz);
+    } catch (err) {
+      setMsg({ text: err?.message || 'Could not save these questions.', kind: 'error' });
+    }
   };
 
   const clsName = Data.classNameOf ? Data.classNameOf(quiz.classId) : Data.cls(quiz.classId)?.name || '—';

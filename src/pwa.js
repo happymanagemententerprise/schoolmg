@@ -99,8 +99,9 @@ async function saveSubscription(subscription, token) {
   const saved = school ? await Data.savePushSubscription(subscription.toJSON()) : null;
   if (saved) return;
   if (!apiBase) throw new Error('Push alerts are not configured for this site yet.');
+  if (!school?.id) throw new Error('Select an active school before enabling alerts.');
   const response = await fetch(`${apiBase}/api/push/subscribe`, {
-    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription })
+    method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(school.id), 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription })
   });
   if (!response.ok) {
     const result = await response.json().catch(() => ({}));

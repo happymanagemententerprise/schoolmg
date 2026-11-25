@@ -568,6 +568,16 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !['security_guard', 'hostel_staff'].includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a campus staff role.' });
   }
+  // Operational roles are premium features. Legacy schools with no
+  // subscription row keep full access, so their admins are not blocked.
+  const staffFeatures = await getSchoolPlanFeatures(req.schoolId);
+  if (role === 'security_guard' && staffFeatures !== null
+      && !staffFeatures.some(feature => ['campus_gate', 'security_guard', 'pickup_alerts'].includes(feature))) {
+    return res.status(403).json({ error: 'Security Guard accounts require the campus gate feature on this school’s plan.' });
+  }
+  if (role === 'hostel_staff' && staffFeatures !== null && !staffFeatures.includes('hostel')) {
+    return res.status(403).json({ error: 'Hostel Supervisor accounts require the hostel feature on this school’s plan.' });
+  }
   const { data: created, error: authError } = await db.auth.admin.createUser({
     email, password, email_confirm: true, user_metadata: { full_name: name, school_admin_created: true }
   });
@@ -704,9 +714,14 @@ app.post('/api/users/:id/password', ...auth, requireRoles('admin', 'teacher'), a
   res.status(204).end();
 }));
 
-app.post('/api/students/:id/residence', ...auth, requireModuleAccess('hostel', 'manage', 'admin'), asyncRoute(async (req, res) => {
+app.post('/api/students/:id/residence', ...auth, requireFeature('hostel'), requireModuleAccess('hostel', 'manage', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
   const studentId = Number(req.params.id), residence = req.body?.residenceStatus, hostelId = req.body?.hostelId ? Number(req.body.hostelId) : null;
   if (!Number.isInteger(studentId) || !['BOARDER', 'DAY_STUDENT'].includes(residence) || residence === 'BOARDER' && !Number.isInteger(hostelId)) return res.status(400).json({ error: 'Boarders must be assigned to a hostel.' });
+  if (residence === 'BOARDER' && !['admin', 'custom_staff'].includes(req.schoolUser.role)) {
+    const { data: assignment, error: assignmentError } = await req.db.from('hostel_staff_assignments').select('id').eq('hostel_id', hostelId).eq('user_id', req.schoolUser.id).maybeSingle();
+    if (assignmentError) throw assignmentError;
+    if (!assignment) return res.status(403).json({ error: 'You are not assigned to this hostel.' });
+  }
   const { data, error } = await req.db.from('students').update({ residence_status: residence, hostel_id: residence === 'BOARDER' ? hostelId : null }).eq('id', studentId).select('id,residence_status,hostel_id').maybeSingle();
   if (error) throw error;
   if (!data) return res.status(404).json({ error: 'Student not found.' });
@@ -748,8 +763,11 @@ app.get('/api/teacher/periods', ...auth, requireRoles('admin', 'teacher'), async
   res.json(results);
 }));
 
-app.post('/api/gate/pickup-pin', ...auth, requireFeature('campus_gate'), requireRoles('admin', 'parent'), asyncRoute(async (req, res) => {
-  const userId = req.schoolUser.role === 'parent' ? Number(req.schoolUser.id) : Number(req.body?.userId);
+app.post('/api/gate/pickup-pin', ...auth, requireFeature('campus_gate'), requireRoles('parent'), asyncRoute(async (req, res) => {
+  // A PIN is a parent credential: never let a client (including an admin)
+  // nominate whose PIN is being set. The authenticated school user is always
+  // the subject, and req.db keeps the write inside that user's school.
+  const userId = Number(req.schoolUser.id);
   const pin = String(req.body?.pin || '');
   if (!Number.isInteger(userId) || !/^\d{6}$/.test(pin)) return res.status(400).json({ error: 'Enter a six-digit pickup PIN.' });
   const { data: parent, error: parentError } = await req.db.from('users').select('id,role').eq('id', userId).maybeSingle();
@@ -994,7 +1012,7 @@ async function dispatchUpcomingClasses() {
   if (schoolError) throw schoolError;
   for (const school of schools || []) {
     const features = await getSchoolPlanFeatures(String(school.id));
-    if (features !== null && !features.includes('campus_gate')) continue; // skip non-premium
+    if (features !== null && !features.includes('push')) continue; // attendance reminders are a push feature, not a gate feature
     await dispatchUpcomingClassesForSchool(createSchoolDb(String(school.id)));
   }
 }

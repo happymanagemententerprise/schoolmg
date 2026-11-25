@@ -13,6 +13,7 @@ export default function QuizTaker() {
   const [mode,    setMode]    = useState('list');  // 'list' | 'taker' | 'result'
   const [quizId,  setQuizId]  = useState(null);
   const [answers, setAnswers] = useState({});
+  const [submitting, setSubmitting] = useState(false);
   const [v,       setV]       = useState(0);
 
   if (!s) {
@@ -38,13 +39,25 @@ export default function QuizTaker() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const quiz      = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(quizId));
-    const questions = Data.questionsForQuiz(quizId);
-    const result    = await Data.submitQuizAttempt(quiz.id, s.id, answers);
-    if (!result) { toast('This quiz has no questions yet.', 'error'); return; }
-    toast(`You scored ${result.score} / ${result.total} — well done.`);
-    setV(n => n + 1);
-    openResult(quizId);
+    if (submitting) return;
+    const quiz = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(quizId));
+    if (!quiz) { toast('This quiz is no longer available.', 'error'); return; }
+    if (!Data.questionsForQuiz(quizId).length) {
+      toast('This quiz has no questions yet.', 'error');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const result = await Data.submitQuizAttempt(quiz.id, s.id, answers);
+      if (!result) { toast('This quiz has no questions yet.', 'error'); return; }
+      toast(`You scored ${result.score} / ${result.total} — well done.`, 'success');
+      setV(n => n + 1);
+      openResult(quizId);
+    } catch (err) {
+      toast(err?.message || 'Could not submit this quiz. Please try again.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   // ── List view ──────────────────────────────────────────────
@@ -177,8 +190,8 @@ export default function QuizTaker() {
                   )}
                 </fieldset>
               ))}
-              <button className="btn-primary mt16 quiz-action-btn" type="submit">
-                Submit quiz
+              <button className="btn-primary mt16 quiz-action-btn" type="submit" disabled={submitting}>
+                {submitting ? 'Submitting…' : 'Submit quiz'}
               </button>
             </form>
           </div>

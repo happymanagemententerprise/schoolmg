@@ -10,6 +10,7 @@ import {
 import { openStudentReport } from './reports.js';
 import { renderTimetableFor, resultsLockedNote, termNameOf, renderEventsList, attendanceGridHTML, monthlyAttendanceHTML, assignmentRowsHTML } from './shared.js';
 import { campusApi } from '../campus-api.js';
+import { assertParentChild, currentChildId, rememberChild } from '../parent-state.js';
 
 // ── Parent dashboard ──────────────────────────────────────────
 export function renderParentDashboard() {
@@ -57,22 +58,37 @@ export function renderParentDashboard() {
   }).join('') || '<p class="muted-cell">No children are linked to this account.</p>';
 
   $all('[data-child]').forEach(btn => btn.addEventListener('click', () => {
+    if (!assertParentChild(currentUser, btn.dataset.child)) return;
+    rememberChild(currentUser, btn.dataset.child);
     showChildResults(btn.dataset.child);
   }));
-  $all('[data-student]').forEach(btn => btn.addEventListener('click', () => openStudentReport(btn.dataset.student)));
-  $all('[data-report-child]').forEach(btn => btn.addEventListener('click', () => openStudentReport(btn.dataset.reportChild)));
+  $all('[data-student]').forEach(btn => btn.addEventListener('click', () => {
+    if (assertParentChild(currentUser, btn.dataset.student)) openStudentReport(btn.dataset.student);
+  }));
+  $all('[data-report-child]').forEach(btn => btn.addEventListener('click', () => {
+    if (assertParentChild(currentUser, btn.dataset.reportChild)) openStudentReport(btn.dataset.reportChild);
+  }));
 
   if (children.length) {
     const sel = $('par-child-sel');
+    const selected = currentChildId(currentUser, children[0].id);
     sel.innerHTML = children.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
-    showChildResults(sel.value || children[0].id);
-    sel.onchange = () => showChildResults(sel.value);
+    sel.value = selected;
+    showChildResults(selected);
+    sel.onchange = () => {
+      if (!rememberChild(currentUser, sel.value)) return;
+      showChildResults(sel.value);
+    };
   } else {
     $('par-results-table').innerHTML = '<tr><td colspan="8" class="muted-cell">No children linked.</td></tr>';
     $('par-results-meta').textContent = '';
   }
 
   renderEventsList('par-events-list', 5);
+  const pinPanel = $('parent-pickup-pin-form')?.closest('.panel');
+  if (pinPanel) {
+    pinPanel.hidden = !['campus_gate', 'security_guard', 'pickup_alerts'].some(feature => Data.hasFeature(feature));
+  }
   bindPickupPinForm();
 }
 
@@ -113,6 +129,7 @@ function bindPickupPinForm() {
 }
 
 export function showChildResults(studentId) {
+  if (!assertParentChild(getCurrentUser(), studentId)) return;
   const s     = Data.student(studentId);
   if (!s) return;
   const term  = currentTerm();
@@ -161,8 +178,13 @@ function parentChildSelect(selId, onPick) {
   const children = (currentUser.childIds || []).map(id => Data.student(String(id))).filter(Boolean);
   sel.innerHTML = children.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
   if (!children.length) return;
-  onPick(children[0].id);
-  sel.onchange = () => onPick(sel.value);
+  const selected = currentChildId(currentUser, children[0].id);
+  sel.value = selected;
+  onPick(selected);
+  sel.onchange = () => {
+    if (!rememberChild(currentUser, sel.value)) return;
+    onPick(sel.value);
+  };
 }
 
 export function renderParentAttendance() {
