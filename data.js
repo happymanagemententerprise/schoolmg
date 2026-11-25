@@ -3500,7 +3500,7 @@ const Data = {
         // Teachers enter either a letter (A–D) or the option text. Students
         // submit the option text, so store the text the taker will send.
         const answer = String(q.correctAnswer || '').trim();
-        const letter = /^[abcd]$/i.exec(answer)?.[1]?.toUpperCase();
+        const letter = /^([abcd])$/i.exec(answer)?.[1]?.toUpperCase();
         return {
           id: String(q.id || uid('qq_')), quizId: String(quizId),
           questionText: String(q.questionText).trim(),
@@ -3571,7 +3571,7 @@ const Data = {
         total += points;
         const got = String(map[question.id] ?? '').trim().toLowerCase();
         const expected = String(question.correctAnswer ?? '').trim();
-        const letter = /^[abcd]$/i.exec(expected)?.[1]?.toUpperCase();
+        const letter = /^([abcd])$/i.exec(expected)?.[1]?.toUpperCase();
         const accepted = [expected, letter ? question.options?.[letter] : '']
           .filter(Boolean).map(value => String(value).trim().toLowerCase());
         if (accepted.includes(got)) score += points;
