@@ -419,14 +419,15 @@ export function login(user) {
 }
 
 export async function logout() {
-  const wasDemo = Data.isDemoMode?.();
   window.dispatchEvent(new Event('hma:logout'));
   await Data.signOut();
   const demoBanner = $('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = true;
   setCurrentUser(null);
   resetTenantBranding();
-  if (wasDemo) restoreProductBranding();
+  // The signed-out shell is product-branded again: a school name (or colours)
+  // must never bleed into the public login screen.
+  restoreProductBranding();
   clearPrevSessionCache();
   $('app-shell').hidden    = true;
   $('login-screen').hidden = false;
