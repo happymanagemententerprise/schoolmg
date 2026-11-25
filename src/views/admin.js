@@ -1484,6 +1484,28 @@ export function timetableCsv(schedule) {
 }
 
 // ── Admin · Analytics ─────────────────────────────────────────
+export async function renderAdminAbsentees() {
+  const input = $('admin-absent-date'), body = $('admin-absent-body');
+  if (!input || !body) return;
+  if (!input.value) input.value = Data.todayDate();
+  const date = input.value;
+  body.innerHTML = '<tr><td colspan="4" class="muted-cell">Checking attendance…</td></tr>';
+  const rows = await Data.absenteesOnDate(date);
+  const note = $('admin-absent-note');
+  if (Data.isHoliday(date)) {
+    note.textContent = 'This date is marked as a public holiday — no attendance is expected.';
+  } else {
+    note.textContent = `${rows.length} student${rows.length === 1 ? '' : 's'} recorded absent on ${formatDate(date)}.`;
+  }
+  body.innerHTML = rows.length
+    ? rows.map(st => `<tr>
+        <td><div class="student"><button type="button" class="student-avatar ${toneClass(st.tone)}" data-student-report="${esc(st.id)}" aria-label="Open report for ${esc(st.name)}" title="Open report for ${esc(st.name)}">${esc(st.initials)}</button>${esc(st.name)}</div></td>
+        <td>${esc(st.className)}</td><td>${esc(st.admissionNo)}</td>
+        <td><span class="status repeat">Absent</span></td>
+      </tr>`).join('')
+    : '<tr><td colspan="4" class="muted-cell">No absent students recorded for this day.</td></tr>';
+}
+
 export function renderAdminAnalytics() {
   const classSel = $('analytics-class');
   classSel.innerHTML = Data.classes().map(cl => `<option value="${cl.id}">${esc(cl.name)}</option>`).join('');
@@ -1584,6 +1606,9 @@ export function renderAdminAnalytics() {
   draw();
   classSel.onchange = draw;
   $('analytics-term').onchange = draw;
+  renderAdminAbsentees();
+  $('admin-absent-load').onclick = () => renderAdminAbsentees();
+  $('admin-absent-date').onchange = () => renderAdminAbsentees();
 }
 
 // ── Admin · Leaderboard ───────────────────────────────────────
@@ -2141,9 +2166,18 @@ export function renderSetupEventsList() {
   const el = $('events-list-mini'); if (!el) return;
   el.innerHTML = Data.events().map(ev => `
     <div class="event-mini-row">
-      <span class="event-dot event-${ev.type}"></span>
-      <div><strong>${esc(ev.title)}</strong><small>${formatDate(ev.date)} · ${esc(ev.note || '')}</small></div>
+      <span class="event-dot event-${esc(ev.type)}"></span>
+      <div>
+        <strong>${esc(ev.title)}</strong>
+        <small>${formatDate(ev.date)} · ${esc(ev.type === 'holiday' ? 'Public holiday' : ev.type)}${ev.note ? ` · ${esc(ev.note)}` : ''}</small>
+      </div>
+      <button type="button" class="event-delete" data-event-delete="${esc(ev.id)}" aria-label="Delete ${esc(ev.title)}">✕</button>
     </div>`).join('') || '<p class="muted-cell">No events yet.</p>';
+  el.querySelectorAll('[data-event-delete]').forEach(btn => btn.addEventListener('click', async () => {
+    const ok = await Data.deleteEvent(btn.dataset.eventDelete);
+    renderSetupEventsList();
+    toast(ok ? 'Event removed.' : 'The event could not be removed from the server.', ok ? 'success' : 'error');
+  }));
 }
 
 export function renderDayStructureBreaks(breaks) {

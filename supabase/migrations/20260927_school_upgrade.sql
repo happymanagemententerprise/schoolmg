@@ -104,7 +104,7 @@ create table if not exists events (
   title      text        not null,
   date       date        not null,
   type       text        not null default 'academic'
-             check (type in ('academic','meeting','event','session')),
+             check (type in ('academic','meeting','event','session','holiday')),
   note       text,
   created_at timestamptz not null default now()
 );

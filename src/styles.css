@@ -888,6 +888,14 @@ tr:last-child td { border-bottom: 0; }
 .event-meeting  { background: var(--coral);  }
 .event-event    { background: var(--green);  }
 .event-session  { background: var(--yellow); }
+.event-holiday  { background: var(--purple, #8b5cf6); }
+.event-mini-row > div { flex: 1; min-width: 0; }
+.event-delete {
+  border: 0; background: transparent; color: var(--muted);
+  font-size: 12px; cursor: pointer; padding: 2px 4px; border-radius: 4px;
+}
+.event-delete:hover { background: var(--coral-soft, #ffe6e2); color: var(--coral); }
+.absent-date-row { align-items: flex-end; }
 
 /* ── Tab bar ───────────────────────────────────────────────── */
 .tab-bar { display: flex; gap: 4px; margin-bottom: 0; }

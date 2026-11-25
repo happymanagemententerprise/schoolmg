@@ -573,6 +573,23 @@
         </div>
       </div>
       <div class="panel mt16">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Attendance</p><h2>Students not in school</h2></div>
+          <span class="role-muted">by day</span>
+        </div>
+        <div class="form-row tight mt16">
+          <label class="form-group"><span>Date</span><input id="admin-absent-date" type="date"></label>
+          <button class="btn-primary" id="admin-absent-load" type="button" style="width:auto;margin:0">Check day</button>
+        </div>
+        <p class="role-muted mt8" id="admin-absent-note"></p>
+        <div class="table-wrap mt16">
+          <table>
+            <thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Status</th></tr></thead>
+            <tbody id="admin-absent-body"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel mt16">
         <div class="panel-heading"><div><p class="eyebrow">Mid-term report</p><h2>Mid-term scores uploaded so far</h2></div>
           <div class="midterm-actions">
             <button class="outline-button" id="midterm-download-btn" style="width:auto;margin:0;background:var(--blue-soft);border-color:var(--blue);color:var(--blue)">&darr; Download mid-term report (.xlsx)</button>
@@ -834,12 +851,14 @@
                 <option value="meeting">Meeting</option>
                 <option value="event">Event</option>
                 <option value="session">Session</option>
+                <option value="holiday">Public holiday</option>
               </select>
             </div>
             <div class="form-group">
               <label for="ev-note">Note</label>
               <input id="ev-note" type="text" placeholder="e.g. Main hall &middot; 9:00 AM">
             </div>
+            <p class="role-muted mt8">Choose <strong>Public holiday</strong> to mark a no-school day. It will be flagged when you review attendance for that date.</p>
             <button class="btn-primary mt16" id="add-event-btn">Add event</button>
           </div>
           <div id="events-list-mini" class="mt16"></div>

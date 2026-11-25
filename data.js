@@ -2552,14 +2552,19 @@ const Data = {
 
   // ── Events ────────────────────────────────────────────────
   events()  { return _cache.events; },
+  isHoliday(date) {
+    return !!date && (this.events() || []).some(e => e.type === 'holiday' && e.date === date);
+  },
   async addEvent(e) {
     let record = { id: uid('EV'), ...e };
     try {
-      const { data, error } = await _sb.from('events')
-        .insert({ title: e.title, date: e.date, type: e.type, note: e.note })
-        .select().single();
+      const { data, error } = await this.isDemoMode()
+        ? { data: null, error: null }
+        : await _sb.from('events')
+            .insert({ title: e.title, date: e.date, type: e.type, note: e.note })
+            .select().single();
       if (error) throw error;
-      record.id = String(data.id);
+      if (data?.id) record.id = String(data.id);
     } catch (err) {
       console.warn('[HMA] event not saved remotely:', err?.message || err);
     }
@@ -2567,6 +2572,21 @@ const Data = {
     _cache.events.sort((a, b) => String(a.date).localeCompare(String(b.date)));
     DB.set('events', _cache.events);
     return record;
+  },
+  async deleteEvent(id) {
+    const key = String(id);
+    try {
+      if (!this.isDemoMode()) {
+        const { error } = await _sb.from('events').delete().eq('id', Number(key));
+        if (error) throw error;
+      }
+    } catch (err) {
+      console.warn('[HMA] event not deleted remotely:', err?.message || err);
+      return false;
+    }
+    _cache.events = _cache.events.filter(e => String(e.id) !== key);
+    DB.set('events', _cache.events);
+    return true;
   },
 
   // ── Teacher assignments ───────────────────────────────────
@@ -2691,6 +2711,51 @@ const Data = {
   dailyAttendance(term) { return _cache.attendanceDaily[term || this.currentTerm()] || {}; },
   dailyAttendanceDates(term) { return _cache.attendanceDailyDates[term || this.currentTerm()] || {}; },
   todayDate() { return _isoDateInSchoolTimezone(); },
+  // Students marked absent on a real calendar date. Both the class-teacher
+  // daily register and period attendance are checked so an admin sees a
+  // student who was absent from school even when only one register was used.
+  async absenteesOnDate(date) {
+    const day = String(date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return [];
+    const ids = new Set();
+    try {
+      if (this.isDemoMode()) {
+        Object.entries(_cache.attendanceDailyDates || {}).forEach(([term, weeks]) => {
+          Object.entries(weeks || {}).forEach(([week, byStudent]) => {
+            Object.entries(byStudent || {}).forEach(([sid, dates]) => {
+              (dates || []).forEach((d, idx) => {
+                if (d !== day) return;
+                if (_cache.attendanceDaily?.[term]?.[week]?.[sid]?.[idx] === 'absent') ids.add(String(sid));
+              });
+            });
+          });
+        });
+      } else {
+        const [daily, periods] = await Promise.all([
+          _sb.from('attendance_daily').select('student_id').eq('attendance_date', day).eq('status', 'absent'),
+          _sb.from('class_period_attendance').select('student_id').eq('attendance_date', day).eq('status', 'absent')
+        ]);
+        if (daily.error) throw daily.error;
+        if (periods.error) throw periods.error;
+        (daily.data || []).forEach(row => ids.add(String(row.student_id)));
+        (periods.data || []).forEach(row => ids.add(String(row.student_id)));
+      }
+    } catch (err) {
+      console.warn('[HMA] could not load absentees:', err?.message || err);
+    }
+    return [...ids]
+      .map(id => this.student(id))
+      .filter(st => st && st.status !== 'archived')
+      .sort((a, b) => (a.className || '').localeCompare(b.className || '') || a.name.localeCompare(b.name))
+      .map(st => ({
+        id: st.id,
+        name: st.name,
+        initials: st.initials,
+        tone: st.tone,
+        className: st.className || '—',
+        admissionNo: st.admissionNo || '—'
+      }));
+  },
   attendanceDates(term) {
     const termRow = this.session()?.terms?.find(t => t.term === Number(term || this.currentTerm()));
     if (!termRow?.start) return [];
