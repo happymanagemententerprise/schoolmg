@@ -17,6 +17,7 @@
 
 // ── Supabase client (inline to avoid module issues in plain HTML) ──
 import { createClient } from '@supabase/supabase-js';
+import { getCurrentUser } from './src/state.js';
 
 const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) || 'https://erlhyrswcqpqpqzbgmgb.supabase.co';
 const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVybGh5cnN3Y3FwcXBxemJnbWdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0MzczNzQsImV4cCI6MjEwNjAxMzM3NH0.64Swd6hsUE0h3jzpmJFbq1z4aTTey4YoTxuxlJV0pUc';
@@ -4807,7 +4808,11 @@ const Progression = {
 
 // ── Current signed-in user for live writes (set by app.js) ──
 let _activeUserId = null;
-function currentUserActiveId() { return _activeUserId ? Number(_activeUserId) : null; }
+function currentUserActiveId() {
+  const signedIn = getCurrentUser?.();
+  const id = signedIn?.id ?? _activeUserId;
+  return id ? Number(id) : null;
+}
 function setActiveUserForData(user) { _activeUserId = user ? String(user.id || user) : null; }
 
 // ============================================================
