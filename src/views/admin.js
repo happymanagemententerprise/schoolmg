@@ -2248,19 +2248,28 @@ export async function runProgressionCommit() {
   if (!_prRows.length) renderProgressionDecisions();
   const rows = _prRows;
   const poolId = Progression.poolClass()?.id || null;
+  const sessionId = Data.session()._id;
   for (const r of rows) {
     const d = r.decision, ch = d.check || {};
+    // A committed session is immutable on a rerun: reuse the recorded decision
+    // instead of recomputing it from the student's class after they have moved.
+    const prior = Data.promotions().find(p =>
+      String(p.sessionId) === String(sessionId) && String(p.studentId) === String(r.id));
+    const fromClassId = prior?.fromClassId || r.classId;
+    const outcome     = prior?.outcome || d.outcome;
+    const toClassId   = prior?.toClassId ||
+      (outcome === 'pooled' ? poolId : outcome === 'promoted' ? Progression.classAfter(fromClassId) : null);
     await Progression.snapshotPromotions([{
-      studentId: r.id, fromClassId: r.classId,
-      toClassId: d.outcome === 'pooled' ? poolId : d.outcome === 'promoted' ? Progression.classAfter(r.classId) : null,
-      outcome:   d.outcome,
-      avg:       ch.avg ?? null, en: ch.english ?? null, ma: ch.maths ?? null
+      studentId: r.id, fromClassId, toClassId, outcome,
+      avg: prior?.avg ?? ch.avg ?? null,
+      en:  prior?.en  ?? ch.english ?? null,
+      ma:  prior?.ma  ?? ch.maths ?? null
     }]);
-    if (d.outcome === 'pooled' && poolId) {
-      await Progression.assignClass(r.id, poolId, { reason: 'pool_placement', note: 'End-of-session promotion', userId: currentUser.id });
-    } else if (d.outcome === 'promoted') {
-      const next = Progression.classAfter(r.classId);
-      if (next) await Progression.assignClass(r.id, next, { reason: 'promotion', note: 'Met the promotion rule', userId: currentUser.id });
+    const currentClassId = Data.student(r.id)?.classId;
+    if (outcome === 'pooled' && toClassId && String(currentClassId) !== String(toClassId)) {
+      await Progression.assignClass(r.id, toClassId, { reason: 'pool_placement', note: 'End-of-session promotion', userId: currentUser.id });
+    } else if (outcome === 'promoted' && toClassId && String(currentClassId) !== String(toClassId)) {
+      await Progression.assignClass(r.id, toClassId, { reason: 'promotion', note: 'Met the promotion rule', userId: currentUser.id });
     }
   }
   renderProgressionDecisions();
