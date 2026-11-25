@@ -641,14 +641,15 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
     message = `${studentName} has arrived at school by ${time}.`;
   } else {
     // Pickup SMS: name, leave time, and today's class attendance count.
-    const today = dayKey(new Date());
+    const eventDate = new Date(event.event_at);
+    const today = dayKey(eventDate);
     const termId = await currentTermId();
     let attendanceLine = '';
     if (termId) {
       const { data: studentRow } = await db.from('students').select('class_id').eq('id', studentId).maybeSingle();
       const classId = studentRow?.class_id;
       if (classId) {
-        const parts = localParts(new Date());
+        const parts = localParts(eventDate);
         const { data: slots } = await db.from('time_slots').select('id').eq('day_of_week', parts.weekday);
         const slotIds = (slots || []).map(s => s.id);
         const { data: periods } = slotIds.length
