@@ -499,7 +499,7 @@ app.delete('/api/push/subscribe', ...auth, asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-app.get('/api/campus/roster', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'view', 'admin', 'security_guard'), asyncRoute(async (_req, res) => {
+app.get('/api/campus/roster', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'view', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
   const { data, error } = await req.db.from('students').select('id,admission_no,class_id,residence_status,status,users!students_user_id_fkey(name),classes(class_name)')
     .eq('residence_status', 'DAY_STUDENT').neq('status', 'archived').order('admission_no');
   if (error) throw error;

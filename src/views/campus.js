@@ -41,30 +41,31 @@ export async function renderCampus() {
     renderLocalCampusDemo();
     return;
   }
+  const hostelEnabled = Data.hasFeature('hostel');
   if (!stopCampusEvents) stopCampusEvents = watchCampusEvents((type) => {
     if ($('view-campus')?.hidden) return;
     if (type === 'residence-updated') {
       if (isAdmin(getCurrentUser()) || isGuard()) loadGateRoster();
-      if (isAdmin(getCurrentUser()) || isHostelStaff()) loadHostelDashboard();
+      if (hostelEnabled && (isAdmin(getCurrentUser()) || isHostelStaff())) loadHostelDashboard();
     }
     if (type === 'gate-event') loadGateRoster();
-    if (type === 'hostel-event') loadHostelDashboard();
+    if (hostelEnabled && type === 'hostel-event') loadHostelDashboard();
     if (type === 'swap-updated') loadPeriodsAndSwaps();
   });
   const content = $('campus-content');
   const admin = isAdmin(getCurrentUser());
   const sections = [];
   if (admin || isGuard()) sections.push(renderGateSection());
-  if (admin || isHostelStaff()) sections.push(renderHostelSection());
+  if (hostelEnabled && (admin || isHostelStaff())) sections.push(renderHostelSection());
   if (admin) sections.push(renderPeriodSection());
-  if (admin) sections.push(renderHostelSetup());
+  if (hostelEnabled && admin) sections.push(renderHostelSetup());
   content.innerHTML = sections.join('') || '<div class="panel empty-state">Your account does not have a campus operations assignment.</div>';
   $('campus-refresh').onclick = renderCampus;
   await Promise.all([
     (admin || isGuard()) ? loadGateRoster() : Promise.resolve(),
-    (admin || isHostelStaff()) ? loadHostelDashboard() : Promise.resolve(),
+    (hostelEnabled && (admin || isHostelStaff())) ? loadHostelDashboard() : Promise.resolve(),
     admin ? loadPeriodsAndSwaps() : Promise.resolve(),
-    admin ? bindHostelSetup() : Promise.resolve()
+    (hostelEnabled && admin) ? bindHostelSetup() : Promise.resolve()
   ]);
 }
 
