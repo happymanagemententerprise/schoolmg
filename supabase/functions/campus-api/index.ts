@@ -34,7 +34,7 @@ const SCHOOL_SCOPED_TABLES = new Set([
   'class_period_attendance', 'classes', 'commendations', 'departments', 'events', 'gate_events',
   'grades', 'hostel_daily_summaries', 'hostel_presence_events', 'hostel_staff_assignments',
   'hostels', 'lms_attempts', 'lms_discussions', 'lms_lessons', 'lms_posts', 'lms_questions',
-  'lms_quizzes', 'notification_dispatches', 'parent_engagements', 'parent_pickup_pins',
+  'lms_quizzes', 'notification_dispatches', 'school_notifications', 'parent_engagements', 'parent_pickup_pins',
   'parent_students', 'path_requests', 'portfolio_artifacts', 'promotion_overrides', 'promotions',
   'push_subscriptions', 'remarks', 'rooms', 'score_uploads', 'sessions', 'student_transfers',
   'students', 'subject_selection_rules', 'subject_selections', 'subjects', 'teacher_classes',
@@ -191,8 +191,8 @@ const auth = [authenticate];
 // full access so it is never locked out. Only schools onboarded through
 // platform_onboard_school — which always stamp a plan — are gated.
 const PLAN_FEATURES: Record<string, string[]> = {
-  basic:    ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','fees'],
-  pro:      ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
+  basic:    ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','fees'],
+  pro:      ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
   premium:  ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel','priority_support','fees']
 };
 
@@ -411,6 +411,25 @@ async function deliverPush(userId, payload, schoolDb) {
       else console.error('[push] delivery failed', err.message);
     }
   }));
+}
+
+// One notification row per linked parent, plus a best-effort browser push.
+// dedupe_key keeps retries from producing duplicate alerts in the panel.
+async function notifyParents(parents, { kind, title, body, dedupePrefix }, schoolDb) {
+  if (!parents?.length) return;
+  const rows = parents.map(parent => ({
+    user_id: parent.id,
+    kind,
+    title,
+    body,
+    dedupe_key: `${dedupePrefix}:parent:${parent.id}`
+  }));
+  const { error } = await schoolDb.from('school_notifications')
+    .upsert(rows, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+  if (error) throw error;
+  await Promise.all(parents.map(parent =>
+    deliverPush(parent.id, { title, body, url: '/' }, schoolDb).catch(() => {})
+  ));
 }
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, pushEnabled: vapidReady, smsEnabled: !!process.env.ROBASE_API_KEY }));
@@ -840,7 +859,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
     notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError,
     thumbprint_url: thumbprintUrl
   }).eq('id', event.id).select().single();
-  await Promise.all(parents.map(parent => deliverPush(parent.id, { title: 'School gate update', body: message, url: '/' }, req.db).catch(() => {})));
+  await notifyParents(parents, { kind: 'gate_arrival', title: 'School gate update', body: message, dedupePrefix: `gate:${event.id}:arrival` }, req.db);
   res.status(201).json(gateEventForClient(updated));
 }));
 
@@ -913,7 +932,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
     notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError
   }).eq('id', event.id).select().single();
   if (updateError) throw updateError;
-  await Promise.all(parents.map(parent => deliverPush(parent.id, { title: 'School gate update', body: message, url: '/' }, req.db).catch(() => {})));
+  await notifyParents(parents, { kind: eventType === 'arrival' ? 'gate_arrival' : 'gate_pickup', title: 'School gate update', body: message, dedupePrefix: `gate:${event.id}:${eventType}` }, req.db);
   res.status(201).json(gateEventForClient(updated));
 }));
 
@@ -1093,12 +1112,83 @@ async function autoCheckoutHostelsForSchool(schoolDb) {
   }
 }
 
+// At 12:00 school time, tell each linked parent when a day student has no
+// gate arrival recorded for the day. Weekends and public holidays are skipped,
+// and notification_dispatches makes the sweep safe to re-run.
+async function notifyAbsentParents() {
+  const { data: schools, error: schoolError } = await rawFrom('schools').select('id').eq('status', 'active');
+  if (schoolError) throw schoolError;
+  for (const school of schools || []) {
+    const features = await getSchoolPlanFeatures(String(school.id));
+    if (features !== null && !features.includes('campus_gate')) continue;
+    await notifyAbsentParentsForSchool(createSchoolDb(String(school.id)), String(school.id));
+  }
+}
+
+async function notifyAbsentParentsForSchool(schoolDb, schoolId) {
+  const now = new Date(), local = localParts(now);
+  if (Number(local.hour) !== 12) return;
+  if (local.weekday === 'Saturday' || local.weekday === 'Sunday') return;
+  const date = dayKey(now);
+
+  const { data: holidays, error: holidayError } = await schoolDb.from('events')
+    .select('id').eq('date', date).eq('type', 'holiday').limit(1);
+  if (holidayError) throw holidayError;
+  if (holidays?.length) return;
+
+  const { data: arrivals, error: arrivalError } = await schoolDb.from('gate_events')
+    .select('student_id,event_at').eq('event_type', 'arrival');
+  if (arrivalError) throw arrivalError;
+  const checkedIn = new Set((arrivals || [])
+    .filter(event => dayKey(new Date(event.event_at)) === date)
+    .map(event => Number(event.student_id)));
+
+  const { data: students, error: studentError } = await schoolDb.from('students')
+    .select('id,users!students_user_id_fkey(name)')
+    .eq('residence_status', 'DAY_STUDENT').neq('status', 'archived');
+  if (studentError) throw studentError;
+
+  for (const student of students || []) {
+    if (checkedIn.has(Number(student.id))) continue;
+    const parents = await linkedParents(student.id, schoolDb);
+    if (!parents.length) continue;
+    const studentName = student.users?.name || 'Your child';
+    const message = `${studentName} has not checked in by 12:00 today. Please confirm they are safe and let the school know if they will be late.`;
+    for (const parent of parents) {
+      const dispatchKey = `no_checkin:${schoolId}:${date}:${student.id}:parent:${parent.id}`;
+      const { error: dispatchError } = await schoolDb.from('notification_dispatches').insert({
+        dispatch_key: dispatchKey, user_id: parent.id, notification_type: 'no_checkin_by_noon'
+      });
+      if (dispatchError?.code === '23505') continue;
+      if (dispatchError) throw dispatchError;
+
+      try {
+        const { error: notifyError } = await schoolDb.from('school_notifications').upsert({
+          user_id: parent.id, kind: 'absence_alert', title: 'Attendance alert',
+          body: message, dedupe_key: dispatchKey
+        }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+        if (notifyError) throw notifyError;
+
+        if (parent.phone) {
+          const sms = await sendSms(parent.phone, message);
+          if (sms.status === 'failed') console.warn('[absence] SMS failed for parent', parent.id, sms.error);
+        }
+        await deliverPush(parent.id, { title: 'Attendance alert', body: message, url: '/' }, schoolDb).catch(() => {});
+      } catch (error) {
+        // Release the lock so the next scheduler tick can try again.
+        await schoolDb.from('notification_dispatches').delete().eq('dispatch_key', dispatchKey);
+        throw error;
+      }
+    }
+  }
+}
+
 app.post('/internal/scheduler/tick', asyncRoute(async (req, res) => {
   const expected = process.env.CAMPUS_SCHEDULER_SECRET || '';
   const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   const a = Buffer.from(expected), b = Buffer.from(supplied);
   if (!expected || a.length !== b.length || !timingSafeEqual(a, b)) return res.status(401).json({ error: 'Not authorized.' });
-  await Promise.all([dispatchUpcomingClasses(), autoCheckoutHostels()]);
+  await Promise.all([dispatchUpcomingClasses(), autoCheckoutHostels(), notifyAbsentParents()]);
   res.status(204).end();
 }));
 

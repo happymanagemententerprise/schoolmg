@@ -64,9 +64,9 @@ INSERT INTO public.subscription_plans
   (code, name, price_per_student_per_term, currency, is_available, display_order, features)
 VALUES
   ('basic', 'Basic', 2500, 'NGN', true, 1,
-    '{"people":true,"classes":true,"subjects":true,"timetable":true,"attendance":true,"grades":true,"report_cards":true,"promotion":true,"student_portal":true,"parent_portal":true}'::jsonb),
+    '{"people":true,"classes":true,"subjects":true,"timetable":true,"attendance":true,"grades":true,"report_cards":true,"promotion":true,"student_portal":true,"parent_portal":true,"campus_gate":true}'::jsonb),
   ('pro', 'Pro', 3000, 'NGN', true, 2,
-    '{"people":true,"classes":true,"subjects":true,"timetable":true,"attendance":true,"grades":true,"report_cards":true,"promotion":true,"student_portal":true,"parent_portal":true,"assignments":true,"lms":true,"analytics":true,"leaderboards":true,"parent_attendance":true,"push":true}'::jsonb),
+    '{"people":true,"classes":true,"subjects":true,"timetable":true,"attendance":true,"grades":true,"report_cards":true,"promotion":true,"student_portal":true,"parent_portal":true,"assignments":true,"lms":true,"analytics":true,"leaderboards":true,"parent_attendance":true,"push":true,"campus_gate":true}'::jsonb),
   ('premium', 'Premium', 5000, 'NGN', true, 3,
     '{"people":true,"classes":true,"subjects":true,"timetable":true,"attendance":true,"grades":true,"report_cards":true,"promotion":true,"student_portal":true,"parent_portal":true,"assignments":true,"lms":true,"analytics":true,"leaderboards":true,"parent_attendance":true,"push":true,"campus_gate":true,"security_guard":true,"pickup_alerts":true,"hostel":true,"priority_support":true}'::jsonb)
 ON CONFLICT (code) DO UPDATE SET
