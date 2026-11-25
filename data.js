@@ -4326,6 +4326,11 @@ const Progression = {
     const fromClassId = st.classId;
     const fromCls = Data.cls(fromClassId);
     const toCls   = Data.cls(toClassId);
+    // The transfers table only accepts the five legacy reasons. Promotion and
+    // pool placement are recorded in the note, so map them to a valid value
+    // instead of letting the whole assignment fail the check constraint.
+    const transferReasons = ['academic_performance', 'stream_change', 'section_change', 'admin_correction', 'appeal'];
+    const transferReason  = transferReasons.includes(reason) ? reason : 'academic_performance';
     const movedStream = (fromCls?.stream || null) !== (toCls?.stream || null);
 
     _cache.students = _cache.students.map(s => s.id === String(studentId)
@@ -4342,7 +4347,7 @@ const Progression = {
           term_id:       Number(termId),
           from_class_id: fromClassId ? Number(fromClassId) : null,
           to_class_id:   Number(toClassId),
-          reason,
+          reason:        transferReason,
           reason_note:   note,
           status:        'approved',
           requested_by:  userId ? Number(userId) : null,
@@ -4352,7 +4357,7 @@ const Progression = {
           _cache.transfers.push({
             id: String(data[0].id), studentId: String(studentId), sessionId: String(sessionId),
             termId: String(termId), fromClassId, toClassId: String(toClassId),
-            reason, note, status: 'approved'
+            reason: transferReason, note, status: 'approved'
           });
         }
       }
