@@ -1,7 +1,7 @@
 // ============================================================
 //  Happy Man Academy — AdminProgression React component
 // ============================================================
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Data, Academic, Progression } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import { _prRows, set_prRows } from '../../state.js';
@@ -683,6 +683,7 @@ function PlacementModal({ open, studentId, classId: presetClassId, stream, onClo
   const [note,     setNote]     = useState('');
   const [password, setPassword] = useState('');
   const [error,    setError]    = useState('');
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -700,24 +701,30 @@ function PlacementModal({ open, studentId, classId: presetClassId, stream, onClo
   if (!targets.length) targets = Data.classes().filter(c => c.level === 'SS' && c.stream && c.selectionMode !== 'pool');
 
   const handlePlace = async () => {
-    const currentUser = getCurrentUser();
-    const { ok, error: pwError } = await Data.verifyPassword({ userId: currentUser.id, password });
-    if (!ok) {
-      setError(pwError || 'That password is not right for this account.');
-      return;
+    if (busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const currentUser = getCurrentUser();
+      const { ok, error: pwError } = await Data.verifyPassword({ userId: currentUser.id, password });
+      if (!ok) {
+        setError(pwError || 'That password is not right for this account.');
+        return;
+      }
+      if (!classId) { setError('Choose a target class first.'); return; }
+      setError('');
+      onClose();
+      const target = Data.cls(classId);
+      await Progression.assignClass(s.id, classId, {
+        reason: stream ? 'stream_placement' : 'pool_placement',
+        note: note.trim() || (stream ? `Placed into ${stream} stream` : ''),
+        userId: currentUser.id
+      });
+      toast(`${s?.name || 'Student'} confirmed in ${target?.name || 'their track class'}.`);
+      setPassword(''); setNote(''); setClassId('');
+      onDone();
+    } finally {
+      busyRef.current = false;
     }
-    if (!classId) { setError('Choose a target class first.'); return; }
-    setError('');
-    onClose();
-    const target = Data.cls(classId);
-    await Progression.assignClass(s.id, classId, {
-      reason: stream ? 'stream_placement' : 'pool_placement',
-      note: note.trim() || (stream ? `Placed into ${stream} stream` : ''),
-      userId: currentUser.id
-    });
-    toast(`${s?.name || 'Student'} confirmed in ${target?.name || 'their track class'}.`);
-    setPassword(''); setNote(''); setClassId('');
-    onDone();
   };
 
   const handleClose = () => {

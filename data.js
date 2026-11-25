@@ -4472,17 +4472,35 @@ const Progression = {
     const sessionId = Data.session()._id;
     if (!sessionId || !st) return;
     try {
-      await _sb.from('subject_selections').delete().eq('student_id', Number(studentId));
-      if (subjectIds.length) {
-        await _sb.from('subject_selections').insert(subjectIds.map(sid => ({
-          student_id: Number(studentId),
-          session_id: Number(sessionId),
-          term_id:    _termIdFromNum(Data.currentTerm()),
-          subject_id: Number(sid),
-          status,
-          requested_by: userId ? Number(userId) : null,
-          decided_by:   status === 'effective' ? (userId ? Number(userId) : null) : null
-        })));
+      const rows = subjectIds.map(sid => ({
+        student_id: Number(studentId),
+        session_id: Number(sessionId),
+        term_id:    _termIdFromNum(Data.currentTerm()),
+        subject_id: Number(sid),
+        status,
+        requested_by: userId ? Number(userId) : null,
+        decided_by:   status === 'effective' ? (userId ? Number(userId) : null) : null
+      }));
+      if (rows.length) {
+        const { error: upsertError } = await _sb.from('subject_selections').upsert(rows, {
+          onConflict: 'student_id,session_id,subject_id'
+        });
+        if (upsertError) throw upsertError;
+      }
+      // Remove selections dropped by the new path. RLS used to block this,
+      // which made the next insert collide with the existing row.
+      const { data: existing, error: selectError } = await _sb.from('subject_selections')
+        .select('id,subject_id')
+        .eq('student_id', Number(studentId))
+        .eq('session_id', Number(sessionId));
+      if (selectError) throw selectError;
+      const wanted = new Set(rows.map(r => Number(r.subject_id)));
+      const staleIds = (existing || [])
+        .filter(r => !wanted.has(Number(r.subject_id)))
+        .map(r => r.id);
+      if (staleIds.length) {
+        const { error: deleteError } = await _sb.from('subject_selections').delete().in('id', staleIds);
+        if (deleteError) throw deleteError;
       }
     } catch (err) {
       console.warn('[HMA] subject selection not saved:', err?.message || err);
