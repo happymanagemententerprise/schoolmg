@@ -3,7 +3,7 @@
 //
 //  Shows either a plain eyebrow label (no past sessions with data)
 //  or a <select> dropdown listing the current session + all past
-//  sessions that have grade data for the given student.
+//  sessions with published final results for the given student.
 // ============================================================
 import { useState, useEffect } from 'react';
 import { Data } from '../../data/index.js';

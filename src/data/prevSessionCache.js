@@ -14,6 +14,18 @@ const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env &
 
 const _sb = createClient(supabaseUrl, supabaseAnonKey);
 
+// The terms table stores human labels ("1st Term"), not a numeric term column.
+// Derive 1/2/3 so published results line up with the student report layout.
+function termNumberFromName(name) {
+  const match = String(name || '').match(/\b(1st|2nd|3rd|first|second|third|1|2|3)\b/i);
+  if (!match) return null;
+  const token = match[0].toLowerCase();
+  if (token === '1st' || token === 'first' || token === '1') return 1;
+  if (token === '2nd' || token === 'second' || token === '2') return 2;
+  if (token === '3rd' || token === 'third' || token === '3') return 3;
+  return null;
+}
+
 // ── LRU cache ────────────────────────────────────────────────
 // Map preserves insertion order.  Oldest entry = first key.
 const MAX_ENTRIES = 50;
@@ -41,8 +53,8 @@ function _cacheGet(key) {
 // ── Exports ──────────────────────────────────────────────────
 
 /**
- * Returns the list of closed previous sessions that have at least
- * one grade row for the given student.
+ * Returns closed previous sessions with at least one published final-term
+ * grade row for the given student.
  *
  * @param {string|number} studentId
  * @returns {Promise<Array>}  session rows from the sessions table
@@ -59,32 +71,30 @@ export async function getSessionsWithData(studentId) {
   if (sessErr) throw new Error('[prevSessionCache] getSessionsWithData sessions: ' + sessErr.message);
   if (!sessions || sessions.length === 0) return [];
 
-  // Filter to sessions that actually have grade data for this student
+  // Only published final term results are visible for a past session. A session
+  // with just mid-term marks never appears in the selector.
   const result = [];
   for (const session of sessions) {
-    // Fetch term ids for this session
     const { data: terms, error: termErr } = await _sb
       .from('terms')
-      .select('id')
+      .select('id,name,results_published')
       .eq('session_id', session.id);
 
     if (termErr) throw new Error('[prevSessionCache] getSessionsWithData terms: ' + termErr.message);
-    if (!terms || terms.length === 0) continue;
+    const publishedTermIds = (terms || [])
+      .filter(t => t.results_published && termNumberFromName(t.name))
+      .map(t => t.id);
+    if (!publishedTermIds.length) continue;
 
-    const termIds = terms.map(t => t.id);
-
-    // Count grade rows for this student in these terms
     const { count, error: gradeErr } = await _sb
       .from('grades')
       .select('id', { count: 'exact', head: true })
-      .in('term_id', termIds)
+      .in('term_id', publishedTermIds)
       .eq('student_id', studentId);
 
     if (gradeErr) throw new Error('[prevSessionCache] getSessionsWithData grades count: ' + gradeErr.message);
 
-    if (count && count > 0) {
-      result.push(session);
-    }
+    if (count && count > 0) result.push(session);
   }
 
   return result;
@@ -97,8 +107,9 @@ export async function getSessionsWithData(studentId) {
  * Returned shape:
  * {
  *   terms:           Array   — raw term rows for the session
+ *   publishedTerms:  Array   — term numbers with published final results
  *   gradesByTerm:    Object  — { [termNumber]: [{subject_id, test, exam}] }
- *   attendanceByTerm:Object  — { [termNumber]: { [week_label]: days_present } }
+ *   attendanceByTerm:Object  — { [termNumber]: { W<week>: days_present } }
  *   fetchedAt:       number  — Date.now() at fetch time
  * }
  *
@@ -116,22 +127,29 @@ export async function fetchPrevSession(studentId, sessionId) {
   // ── 1. Fetch terms for this session ────────────────────────
   const { data: terms, error: termErr } = await _sb
     .from('terms')
-    .select('*')
+    .select('id,name,results_published')
     .eq('session_id', sessionId);
 
   if (termErr) throw new Error('[prevSessionCache] fetchPrevSession terms: ' + termErr.message);
   if (!terms || terms.length === 0) {
-    const empty = { terms: [], gradesByTerm: {}, attendanceByTerm: {}, fetchedAt: Date.now() };
+    const empty = { terms: [], publishedTerms: [], gradesByTerm: {}, attendanceByTerm: {}, fetchedAt: Date.now() };
     _cacheSet(cacheKey, empty);
     return empty;
   }
 
   const termIds = terms.map(t => t.id);
 
-  // Build a lookup: term.id → term.term (integer 1/2/3)
+  // Build lookups from term id → term number and published-flag.
   const termNumberById = {};
+  const publishedTermIds = new Set();
+  const publishedTerms = [];
   for (const t of terms) {
-    termNumberById[t.id] = t.term;
+    const num = termNumberFromName(t.name);
+    termNumberById[t.id] = num;
+    if (t.results_published && num) {
+      publishedTermIds.add(String(t.id));
+      publishedTerms.push(num);
+    }
   }
 
   // ── 2. Fetch grades ─────────────────────────────────────────
@@ -153,8 +171,11 @@ export async function fetchPrevSession(studentId, sessionId) {
   if (attErr) throw new Error('[prevSessionCache] fetchPrevSession attendance: ' + attErr.message);
 
   // ── 4. Build gradesByTerm keyed by term number (1/2/3) ──────
+  // Unpublished terms are skipped: a past session shows final published
+  // term results only, never mid-term-only or draft marks.
   const gradesByTerm = {};
   for (const g of grades || []) {
+    if (!publishedTermIds.has(String(g.term_id))) continue;
     const termNum = termNumberById[g.term_id];
     if (termNum == null) continue;
     if (!gradesByTerm[termNum]) gradesByTerm[termNum] = [];
@@ -169,16 +190,17 @@ export async function fetchPrevSession(studentId, sessionId) {
   // ── 5. Build attendanceByTerm keyed by term number (1/2/3) ──
   const attendanceByTerm = {};
   for (const a of attendance || []) {
+    if (!publishedTermIds.has(String(a.term_id))) continue;
     const termNum = termNumberById[a.term_id];
     if (termNum == null) continue;
     if (!attendanceByTerm[termNum]) attendanceByTerm[termNum] = {};
-    // week_label → days_present
-    attendanceByTerm[termNum][a.week_label] = a.days_present;
+    attendanceByTerm[termNum][`W${a.week_number}`] = a.days_present;
   }
 
   // ── 6. Cache and return ─────────────────────────────────────
   const payload = {
     terms,
+    publishedTerms: [...new Set(publishedTerms)].sort(),
     gradesByTerm,
     attendanceByTerm,
     fetchedAt: Date.now()

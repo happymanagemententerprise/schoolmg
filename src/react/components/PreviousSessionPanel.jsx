@@ -57,6 +57,7 @@ export default function PreviousSessionPanel({
 
   return (
     <div className="prev-session-panel">
+      <p className="eyebrow">Final published term results only</p>
       <SessionSummaryCards data={data} subjects={subjects} />
       <TermTabs data={data} activeTerm={activeTerm} setActiveTerm={setActiveTerm} />
       {activeTerm !== null && (

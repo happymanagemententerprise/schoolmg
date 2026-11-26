@@ -569,20 +569,30 @@ function _hydrate(raw) {
     decidedBy:   p.decided_by ? String(p.decided_by) : null
   }));
 
-  // ── path requests — stream/subject requests from the student portal
-  _cache.pathRequests = (raw.pathRequests || []).map(r => ({
-    id:         String(r.id),
-    studentId:  String(r.student_id),
-    sessionId:  String(r.session_id),
-    stream:     r.requested_stream || null,
-    targetClassId: r.target_class_id ? String(r.target_class_id) : null,
-    status:     r.status || 'pending',
-    requestedBy: r.requested_by ? String(r.requested_by) : null,
-    decidedBy:  r.decided_by ? String(r.decided_by) : null,
-    decidedAt:  r.decided_at || null,
-    note:       r.note || '',
-    at:         r.created_at || null
-  }));
+  // ── path requests — the student's preference is kept separately from the
+  // school's final decision. `stream` stays the preference for compatibility;
+  // `effectiveStream` is what actually wins.
+  _cache.pathRequests = (raw.pathRequests || []).map(r => {
+    const studentStream = r.requested_stream || null;
+    const adminStream   = r.admin_stream || null;
+    return {
+      id:         String(r.id),
+      studentId:  String(r.student_id),
+      sessionId:  String(r.session_id),
+      stream:     studentStream,
+      studentStream,
+      adminStream,
+      effectiveStream: adminStream || studentStream,
+      decisionSource: r.decision_source || (adminStream ? 'admin' : 'student'),
+      targetClassId: r.target_class_id ? String(r.target_class_id) : null,
+      status:     r.status || 'pending',
+      requestedBy: r.requested_by ? String(r.requested_by) : null,
+      decidedBy:  r.decided_by ? String(r.decided_by) : null,
+      decidedAt:  r.decided_at || null,
+      note:       r.note || '',
+      at:         r.created_at || null
+    };
+  });
 
   // ── subject selections — one row per chosen subject; group per student
   _cache.subjectSelections = {};
@@ -4316,11 +4326,21 @@ const Progression = {
     const sid       = String(studentId);
     const sessionId = Data.session()._id;
     const existing  = this.pathRequest(sid);
+    const adminStream = existing?.adminStream || null;
     const record = {
       id: existing?.id || uid('pth_'), studentId: sid,
       sessionId: sessionId ? String(sessionId) : null,
-      stream: stream || null, status: 'pending',
-      requestedBy: userId ? String(userId) : null, note: note || '', at: new Date().toISOString()
+      studentStream: stream || null,
+      stream: stream || null,
+      adminStream,
+      effectiveStream: adminStream || stream || null,
+      decisionSource: adminStream ? 'admin' : 'student',
+      targetClassId: existing?.targetClassId || null,
+      status: adminStream ? (existing?.status || 'approved') : 'pending',
+      requestedBy: userId ? String(userId) : null,
+      decidedBy: existing?.decidedBy || null,
+      decidedAt: existing?.decidedAt || null,
+      note: note || '', at: existing?.at || new Date().toISOString()
     };
     _cache.pathRequests = [
       ...(_cache.pathRequests || []).filter(r => r.studentId !== sid),
@@ -4328,14 +4348,33 @@ const Progression = {
     ];
     if (!sessionId) return record;
     try {
-      await _sb.from('path_requests').upsert({
-        student_id: Number(sid), session_id: Number(sessionId),
-        requested_stream: stream || null, status: 'pending',
-        requested_by: userId ? Number(userId) : null,
-        decided_by: null, decided_at: null, note: note || ''
-      }, { onConflict: 'student_id,session_id' });
+      // The RPC writes only the preference fields. An existing admin decision
+      // (admin_stream / decided_by / status) is left untouched by design.
+      const { data: saved, error } = await _sb.rpc('submit_path_preference', {
+        p_stream: stream || null,
+        p_note: note || ''
+      });
+      if (error) throw error;
+      if (saved) {
+        const savedAdmin = saved.admin_stream || null;
+        Object.assign(record, {
+          id: String(saved.id),
+          sessionId: String(saved.session_id),
+          studentStream: saved.requested_stream || null,
+          stream: saved.requested_stream || null,
+          adminStream: savedAdmin,
+          effectiveStream: savedAdmin || saved.requested_stream || null,
+          decisionSource: saved.decision_source || (savedAdmin ? 'admin' : 'student'),
+          status: saved.status || 'pending',
+          requestedBy: saved.requested_by ? String(saved.requested_by) : null,
+          decidedBy: saved.decided_by ? String(saved.decided_by) : null,
+          decidedAt: saved.decided_at || null,
+          note: saved.note || '',
+          at: saved.created_at || record.at
+        });
+      }
     } catch (err) {
-      console.warn('[HMA] path request not saved:', err?.message || err);
+      console.warn('[HMA] path preference not saved:', err?.message || err);
     }
     return record;
   },
@@ -4593,12 +4632,18 @@ const Progression = {
     const decidedAt = new Date().toISOString();
     const existing = (_cache.pathRequests || []).find(r =>
       String(r.studentId) === sid && (!sessionId || String(r.sessionId) === String(sessionId)));
+    // Keep the student's saved preference; the admin choice is a separate field.
+    const studentStream = existing?.studentStream ?? existing?.stream ?? null;
     const record = {
       ...(existing || {}),
       id: existing?.id || uid('pth_'),
       studentId: sid,
       sessionId: sessionId ? String(sessionId) : null,
-      stream,
+      stream: studentStream,
+      studentStream,
+      adminStream: stream,
+      effectiveStream: stream,
+      decisionSource: 'admin',
       status: 'approved',
       targetClassId: String(classId),
       decidedBy: userId ? String(userId) : null,
@@ -4612,9 +4657,12 @@ const Progression = {
     if (!sessionId) return record;
     try {
       await _sb.from('path_requests').upsert({
+        school_id: Data.activeSchool()?.id || null,
         student_id: Number(studentId),
         session_id: Number(sessionId),
-        requested_stream: stream,
+        requested_stream: studentStream,
+        admin_stream: stream,
+        decision_source: 'admin',
         target_class_id: Number(classId),
         status: 'approved',
         requested_by: existing?.requestedBy ? Number(existing.requestedBy) : null,

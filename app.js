@@ -4361,11 +4361,15 @@ function renderStudentPathway() {
   };
   const req  = Progression.pathRequest(s.id);
   const chosen = req?.stream || '';
+  const finalStream = req?.adminStream || req?.effectiveStream || null;
 
   const statusHTML = req ? `<div class="path-status ${req.status}">
-      ${req.status === 'approved'
-        ? `<strong>Your path is decided.</strong> The school placed you on the ${esc(req.stream || '—')} stream.`
+      ${finalStream
+        ? `<strong>School decision: ${esc(finalStream)}.</strong> This is the path that applies.`
         : `<strong>Preference recorded: ${esc(req.stream || '—')}.</strong> The school will confirm it — you can change it any time before they decide.`}
+      ${finalStream && req.stream && req.stream !== finalStream
+        ? `<div class="muted-cell mt8">You picked ${esc(req.stream)}, but the school placed you on ${esc(finalStream)}. Both choices are kept; the school's decision wins.</div>`
+        : ''}
       ${req.note ? `<div class="muted-cell mt8">Your note to the school: ${esc(req.note)}</div>` : ''}
     </div>` : '';
 

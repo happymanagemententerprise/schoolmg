@@ -311,16 +311,21 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
       <div className="table-wrap mt16">
         <table>
           <thead>
-            <tr><th>Name</th><th>Path (student pick)</th><th>Decision</th></tr>
+            <tr><th>Name</th><th>Student pick</th><th>School decision</th><th>Decision</th></tr>
           </thead>
           <tbody>
             {entrants.length ? entrants.map(s => {
               const pr = Progression.pathRequest(s.id);
-              const chosenStream = pr?.stream || null;
-              const allStreams   = ['Science', 'Arts', 'Commercial'];
-              const pathBadge   = chosenStream
-                ? <span className={`status ${chosenStream === 'Science' ? 'promoted' : chosenStream === 'Arts' ? 'review' : 'repeat'}`}>{chosenStream}</span>
+              const studentStream = pr?.studentStream ?? pr?.stream ?? null;
+              const adminStream   = pr?.adminStream || null;
+              const chosenStream  = studentStream;
+              const allStreams    = ['Science', 'Arts', 'Commercial'];
+              const pathBadge = studentStream
+                ? <span className={`status ${studentStream === 'Science' ? 'promoted' : studentStream === 'Arts' ? 'review' : 'repeat'}`}>{studentStream}</span>
                 : <span className="muted-cell">—</span>;
+              const decisionBadge = adminStream
+                ? <span className="status promoted">Admin: {adminStream}</span>
+                : <span className="muted-cell">Awaiting school</span>;
 
               let decisionButtons;
               if (chosenStream) {
@@ -349,12 +354,13 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
                     <small style={{ display: 'block', color: 'var(--muted)' }}>{Data.cls(s.classId)?.name || '—'}</small>
                   </td>
                   <td>{pathBadge}</td>
+                  <td>{decisionBadge}</td>
                   <td className="role-row-actions">{decisionButtons}</td>
                 </tr>
               );
             }) : (
               <tr>
-                <td colSpan={3} className="muted-cell">
+                <td colSpan={4} className="muted-cell">
                   {poolClass ? 'No entrants in the pool right now.' : 'No Grade 10 Pool class configured yet.'}
                 </td>
               </tr>

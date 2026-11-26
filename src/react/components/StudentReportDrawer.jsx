@@ -2,7 +2,7 @@
 //  Happy Man Academy — StudentReportDrawer React component
 // ============================================================
 import { useState, useEffect } from 'react';
-import { Data, Academic } from '../../data/index.js';
+import { Data, Academic, Progression } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import {
   esc, toneClass, gradeLabel, statusClass,
@@ -33,7 +33,11 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const mentor = Data.mentor(s.mentorId);
 
   const isConsumer    = currentUser && (currentUser.role === 'Student' || currentUser.role === 'Parent');
-  const locked        = isConsumer && !Data.published(term);
+  const currentTermNum = currentTerm();
+  const hasMidtermRelease = term === currentTermNum
+    && Progression.midtermPublished(term)
+    && Academic.termScores(studentId, term).some(score => score.midterm !== null);
+  const locked        = isConsumer && !Data.published(term) && !hasMidtermRelease;
   const isConsumerView = !!isConsumer;
   const allTermsPublished = [1, 2, 3].every(t => Data.published(t));
   const showStatus    = !isConsumerView || allTermsPublished;
@@ -96,6 +100,70 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
     );
   }
 
+  // Current term with only the mid-term (20) marks released.
+  if (isConsumer && !Data.published(term) && hasMidtermRelease) {
+    const midtermRows = Academic.termScores(studentId, term).filter(score => score.midterm !== null);
+    return (
+      <div className="drawer-content">
+        <SessionSelector
+          studentId={studentId}
+          currentSessionName={Data.session().name}
+          selectedSessionId={selectedSessionId}
+          onSelect={(id, name) => { setSelectedSessionId(id); setSelectedSessionName(name); }}
+        />
+        {selectedSessionId !== null ? (
+          <PreviousSessionPanel
+            studentId={studentId}
+            sessionId={selectedSessionId}
+            sessionName={selectedSessionName}
+            onPrint={printReportPdf}
+          />
+        ) : <>
+          <ReportCardHead brand={brand} term={term} />
+          <h2>{s.name}</h2>
+          <p className="drawer-meta">{`${cl?.name || '—'} · ${esc(s.admissionNo || '—')}`}</p>
+          <div className="report-score">
+            <div><span>Overall score</span><strong>—</strong></div>
+            <span className="promotion-badge review">Mid-term released</span>
+          </div>
+          <p className="formula">
+            Mid-term marks are released. Second-half CA, exam scores, totals and grades stay hidden until the school publishes full term results.
+          </p>
+          <div className="report-subjects">
+            <div className="table-wrap mt8">
+              <table className="cr-report-table">
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>Subject</th>
+                    <th>Type</th>
+                    <th>Mid-term (20)</th>
+                    <th>Release</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {midtermRows.map(sc => (
+                    <tr key={sc.subjectId || sc.name}>
+                      <td>{esc(sc.name)}</td>
+                      <td className="muted-cell">{sc.type === 'core' ? 'Core' : 'Elective'}</td>
+                      <td><strong>{sc.midterm}</strong></td>
+                      <td><span className="status promoted">Released</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {mentor && <MentorChip mentor={mentor} />}
+          <ReportCardFooter brand={brand} isDemo={isDemo} />
+          <div className="drawer-actions">
+            <button className="btn-primary" disabled>Download full report ↓</button>
+            <button className="outline-button" disabled>Print / PDF ↗</button>
+          </div>
+        </>}
+      </div>
+    );
+  }
+
   const history = Data.promotionsFor(studentId);
   const scores  = Academic.termScores(studentId, term);
   const isTerm3 = term === 3;
@@ -130,10 +198,13 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
     downloadXlsx(`report_${s.name.replace(/\s+/g, '_')}_term${term}.xlsx`, rows, `Term ${term}`);
   };
 
-  // Build a 3-sheet xlsx for a previous session
+  // Export only the published final terms from a previous session.
   const handlePrevDownload = (prevData) => {
     const allSubjects = Data.subjects();
-    const sheets = [1, 2, 3].map(termNum => {
+    const exportedTerms = prevData.publishedTerms?.length
+      ? prevData.publishedTerms
+      : [1, 2, 3].filter(termNum => (prevData.gradesByTerm[termNum]?.length ?? 0) > 0);
+    const sheets = exportedTerms.map(termNum => {
       const isT3 = termNum === 3;
       const headers = isT3
         ? ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
@@ -214,7 +285,10 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
             value={term}
             onChange={e => setReportTerm(Number(e.target.value))}
           >
-            {Data.session().terms.filter(t => t.term <= currentTerm() && Data.published(t.term)).map(t => (
+            {Data.session().terms.filter(t =>
+              t.term <= currentTermNum
+              && (Data.published(t.term) || (t.term === currentTermNum && Progression.midtermPublished(t.term)))
+            ).map(t => (
               <option key={t.term} value={t.term}>{t.name}</option>
             ))}
           </select>

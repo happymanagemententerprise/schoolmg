@@ -7,7 +7,7 @@
 //  SessionSelector.
 // ============================================================
 import { useState, useEffect } from 'react';
-import { Data, Academic } from '../../data/index.js';
+import { Data, Academic, Progression } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import {
   gradeLabel, passMark, currentTerm,
@@ -131,10 +131,15 @@ export default function StudentResults() {
   }
 
   // ── Current session branch ───────────────────────────────
+  // Past terms need published full results. Only the current term may show
+  // a mid-term release; a past session never exposes mid-term marks.
+  const currentTermNum = currentTerm();
   const visibleTerms = session.terms.filter(t => {
-    if (t.term > currentTerm()) return false;
+    if (t.term > currentTermNum) return false;
     if (Data.published(t.term)) return true;
-    return Academic.termScores(sid, t.term).some(score => score.midterm !== null);
+    return t.term === currentTermNum
+      && Progression.midtermPublished(t.term)
+      && Academic.termScores(sid, t.term).some(score => score.midterm !== null);
   });
   const displayTerm = visibleTerms.some(t => t.term === activeTerm)
     ? activeTerm

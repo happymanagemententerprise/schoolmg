@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 let src = readFileSync('data.js', 'utf8')
-  .replace(/^import \{ createClient \} from .*?;\n/gm, 'const createClient = () => ({});\n')
-  .replace(/^const _sb = createClient\([\s\S]*?\);\n/gm,
+  .replace(/^import \{ createClient \} from .*?;\r?\n/gm, 'const createClient = () => ({});\n')
+  .replace(/^import \{ getCurrentUser \} from .*?;\r?\n/gm, 'const getCurrentUser = () => null;\n')
+  .replace(/^const _sb = createClient\([\s\S]*?\);\r?\n/gm,
     "const _sbChain = () => new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : _sbChain) });\n" +
     'const _sb = { from: () => _sbChain(), rpc: () => Promise.resolve({ data: [], error: null }) };\n');
 
@@ -354,6 +355,7 @@ const harness = `
   await Progression.requestPathway('4', 'Science', 'I love physics', '1002');
   const pr = Progression.pathRequest('4');
   eq('grade9 request stream', pr.stream, 'Science');
+  eq('grade9 effective stream', pr.effectiveStream, 'Science');
   eq('grade9 request status', pr.status, 'pending');
   eq('grade9 note saved',     pr.note, 'I love physics');
   eq('unknown student nil',   Progression.pathRequest('99'), null);
@@ -367,7 +369,9 @@ const harness = `
   // Placement closes the request and rebuilds the subject bundle.
   await Progression.assignClass('4', '13', { reason: 'stream_placement', userId: 1002 });
   eq('placement approves request', Progression.pathRequest('4').status, 'approved');
-  eq('placement sets stream',      Progression.pathRequest('4').stream, 'Science');
+  eq('placement keeps student pick', Progression.pathRequest('4').stream, 'Arts');
+  eq('placement sets admin stream', Progression.pathRequest('4').adminStream, 'Science');
+  eq('admin decision wins',         Progression.pathRequest('4').effectiveStream, 'Science');
   eq('placement keeps core subjects', Progression.effectiveSubjects('4')?.sort(), ['1', '2', '3']);
 
   // ── daily attendance (migration 20260930_attendance_daily.sql) ──
