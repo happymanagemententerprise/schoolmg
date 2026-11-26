@@ -210,6 +210,26 @@ async function getSchoolPlanFeatures(schoolId: string): Promise<string[] | null>
   return [...new Set([...(PLAN_FEATURES[sub.plan_code] || []), ...addOns])];
 }
 
+// Parent-facing alerts always identify the school. Read the name with the
+// unscoped client: scheduler ticks have no request school context.
+function formatAlertSchoolName(name: string): string {
+  return String(name || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(word => {
+      const letters = word.replace(/[^A-Za-z]/g, '');
+      return letters.length === 2 ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ') || 'School';
+}
+
+async function schoolAlertPrefix(schoolId: string): Promise<string> {
+  const { data: school, error } = await rawFrom('schools').select('name').eq('id', schoolId).maybeSingle();
+  if (error) console.warn('[alerts] school name lookup failed:', error.message);
+  return `${formatAlertSchoolName(school?.name || '')}: `;
+}
+
 const requireFeature = (feature: string) => asyncRoute(async (req: any, res: any, next: any) => {
   // Cache on req so multiple requireFeature calls in one request hit DB once.
   if (!req._planFeatures) {
@@ -849,7 +869,8 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }
 
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
-  const message = `${storedName || studentName} has arrived at school by ${time}.`;
+  const prefix = await schoolAlertPrefix(req.schoolId);
+  const message = `${prefix}${storedName || studentName} has arrived at school by ${time}.`;
   const parents = await linkedParents(student.id, req.db);
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -908,9 +929,10 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
   const studentName = student.users?.name || 'Student';
 
+  const prefix = await schoolAlertPrefix(req.schoolId);
   let message: string;
   if (eventType === 'arrival') {
-    message = `${studentName} has arrived at school by ${time}.`;
+    message = `${prefix}${studentName} has arrived at school by ${time}.`;
   } else {
     // Pickup SMS: name, leave time, and attended / (attended + missed) for that day.
     const eventDate = new Date(event.event_at);
@@ -922,7 +944,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
       const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
       attendanceLine = ` Attended ${attended} out of ${totalClasses} classes today.`;
     }
-    message = `${studentName} has left school by ${time}.${attendanceLine}`;
+    message = `${prefix}${studentName} has left school by ${time}.${attendanceLine}`;
   }
   const sends = await Promise.all(parents.filter(parent => parent.phone).map(parent => sendSms(parent.phone, message)));
   const statuses = sends.map(result => result.status);
@@ -1153,7 +1175,8 @@ async function notifyAbsentParentsForSchool(schoolDb, schoolId) {
     const parents = await linkedParents(student.id, schoolDb);
     if (!parents.length) continue;
     const studentName = student.users?.name || 'Your child';
-    const message = `${studentName} has not checked in by 12:00 today. Please confirm they are safe and let the school know if they will be late.`;
+    const prefix = await schoolAlertPrefix(schoolId);
+    const message = `${prefix}${studentName} has not checked in by 12:00 today. Please confirm they are safe and let the school know if they will be late.`;
     for (const parent of parents) {
       const dispatchKey = `no_checkin:${schoolId}:${date}:${student.id}:parent:${parent.id}`;
       const { error: dispatchError } = await schoolDb.from('notification_dispatches').insert({
