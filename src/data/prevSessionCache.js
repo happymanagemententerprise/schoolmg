@@ -2,26 +2,22 @@
 //  Happy Man Academy — Previous Session Cache
 //
 //  Lazy-fetch + LRU cache (max 50 entries) for previous-session
-//  grade and attendance data.  Uses a short-lived Supabase client
-//  with the signed-in user's token so RLS tenant scoping applies.
+//  grade and attendance data.  Reuses the app's single Supabase client so the
+//  signed-in session, tenant scoping and demo shim all stay in one place.
 // ============================================================
 
-import { createClient } from '@supabase/supabase-js';
 import { Data } from './index.js';
 
-const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) || 'https://erlhyrswcqpqpqzbgmgb.supabase.co';
-const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVybGh5cnN3Y3FwcXBxemJnbWdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0MzczNzQsImV4cCI6MjEwNjAxMzM3NH0.64Swd6hsUE0h3jzpmJFbq1z4aTTey4YoTxuxlJV0pUc';
-
-const _anon = createClient(supabaseUrl, supabaseAnonKey);
-
-// Previous-session tables are tenant-scoped to authenticated users. Reuse the
-// signed-in user's access token so RLS can expose only that user's school.
+// Previous-session tables are tenant-scoped to authenticated users. The shared
+// client is the one that performs sign-in, so it already carries the active
+// JWT; calling getSession() also hydrates it after a page reload. Building a
+// separate client here would create a second GoTrueAuthClient and trigger the
+// "Multiple GoTrueClient instances detected" warning.
 async function _sb() {
-  const token = await Data.getAccessToken?.();
-  if (!token) return _anon;
-  return createClient(supabaseUrl, supabaseAnonKey, {
-    global: { headers: { Authorization: `Bearer ${token}` } }
-  });
+  const client = Data.supabaseClient?.();
+  if (!client) throw new Error('[prevSessionCache] Supabase client is not ready.');
+  await client.auth.getSession();
+  return client;
 }
 
 // The terms table stores human labels ("1st Term"), not a numeric term column.

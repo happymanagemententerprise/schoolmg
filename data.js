@@ -2268,6 +2268,11 @@ const Data = {
     flushAttendanceQueue();
   },
 
+  // Shared browser client. prevSessionCache.js must reuse this instance instead
+  // of constructing another Supabase client: every client creates its own
+  // GoTrueAuthClient, which triggers "Multiple GoTrueClient instances detected"
+  // and can silently miss session updates made after an earlier client was built.
+  supabaseClient: () => _sb,
   getAccessToken: async () => _demoMode ? null : (await _sb.auth.getSession()).data?.session?.access_token || null,
   lastDailySaveQueued: () => _attendanceSaveQueued,
 
