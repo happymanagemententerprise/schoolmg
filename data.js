@@ -2483,8 +2483,6 @@ const Data = {
     const _student = this.student(sid);
     const _level   = _student ? (this.cls(_student.classId)?.level) : null;
     const _norm    = !_level ? 'JSS' : _level === 'SS' ? 'SSS' : _level;
-    const _comps   = _cache.gradingStructuresCache?.[_norm]?.components
-                  || _cache.gradingStructuresCache?.['JSS']?.components;
     const _maxFor  = (key) => this.scoreLimitForField(_norm, key);
     const cleanMidterm = Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
     const cleanCa      = Math.min(_maxFor('test'),    Math.max(0, Number(ca)      || 0));
