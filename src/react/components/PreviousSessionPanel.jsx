@@ -23,6 +23,7 @@ export default function PreviousSessionPanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeTerm, setActiveTerm] = useState(null);
+  const grading = Data.gradingBreakdownForLevel(Data.cls(Data.student(studentId)?.classId)?.level);
 
   useEffect(() => {
     setLoading(true);
@@ -61,7 +62,7 @@ export default function PreviousSessionPanel({
       <SessionSummaryCards data={data} subjects={subjects} />
       <TermTabs data={data} activeTerm={activeTerm} setActiveTerm={setActiveTerm} />
       {activeTerm !== null && (
-        <ScoreTable data={data} activeTerm={activeTerm} subjects={subjects} />
+        <ScoreTable data={data} activeTerm={activeTerm} subjects={subjects} grading={grading} />
       )}
       <AttendanceSummary data={data} />
       <GrowthSnapshot studentId={studentId} sessionId={sessionId} data={data} />
@@ -156,7 +157,7 @@ function scoresForTerm(data, termNum, subjects) {
   });
 }
 
-function ScoreTable({ data, activeTerm, subjects }) {
+function ScoreTable({ data, activeTerm, subjects, grading }) {
   const isTerm3 = activeTerm === 3;
 
   const t3Scores = isTerm3 ? scoresForTerm(data, 3, subjects) : [];
@@ -187,9 +188,9 @@ function ScoreTable({ data, activeTerm, subjects }) {
           <tr>
             <th>Subject</th>
             <th>Type</th>
-            <th>Mid-term (20)</th>
-            <th>Second-half CA (20)</th>
-            <th>Exam (60)</th>
+            <th>{grading.fields.midterm.label} ({grading.fields.midterm.max})</th>
+            <th>{grading.fields.test.label} ({grading.fields.test.max})</th>
+            <th>{grading.fields.exam.label} ({grading.fields.exam.max})</th>
             {isTerm3 ? (
               <>
                 <th>T3 Total</th>

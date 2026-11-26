@@ -134,7 +134,16 @@ export function showChildResults(studentId) {
   if (!s) return;
   const term  = currentTerm();
   const cl    = Data.cls(s.classId);
+  const grading = Data.gradingBreakdownForLevel(cl?.level);
   const check = Academic.promotionCheck(studentId, term);
+  const headRow = $('par-results-head');
+  if (headRow) {
+    headRow.innerHTML = `<th>Subject</th>
+      <th>${esc(grading.fields.midterm.label)} (${grading.fields.midterm.max})</th>
+      <th>${esc(grading.fields.test.label)} (${grading.fields.test.max})</th>
+      <th>${esc(grading.fields.exam.label)} (${grading.fields.exam.max})</th>
+      <th>Total</th><th>Grade</th><th>Breakdown</th><th>Status</th>`;
+  }
 
   const termPublished    = Data.published(term);
   const midtermPublished = Progression.midtermPublished(term);

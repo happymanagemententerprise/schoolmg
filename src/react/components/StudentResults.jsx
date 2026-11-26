@@ -32,6 +32,9 @@ export default function StudentResults() {
   if (!sid || !Data.student(sid)) {
     return <p className="muted-cell">This login is not linked to a student record.</p>;
   }
+  const grading = Data.gradingBreakdownForLevel(Data.cls(Data.student(sid)?.classId)?.level);
+  const scoreHeaders = ['midterm', 'test', 'exam']
+    .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
 
   // ── handlePrevDownload ───────────────────────────────────
   function handlePrevDownload(fetchedData) {
@@ -63,8 +66,8 @@ export default function StudentResults() {
         const pm = passMark();
 
         const header = isTerm3
-          ? ['Subject', 'Type', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade', 'Status']
-          : ['Subject', 'Type', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total', 'Grade', 'Status'];
+          ? ['Subject', 'Type', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade', 'Status']
+          : ['Subject', 'Type', ...scoreHeaders, 'Total', 'Grade', 'Status'];
 
         const dataRows = rows.map(row => {
           const sub = subjects.find(s => String(s.id) === String(row.subject_id));
@@ -185,7 +188,7 @@ export default function StudentResults() {
             </select>
           </div>
           <div className="table-wrap mt16"><table className="student-results-table">
-            <thead><tr><th>Subject</th><th>Type</th><th>Mid-term / 20</th><th>Release</th></tr></thead>
+            <thead><tr><th>Subject</th><th>Type</th><th>{grading.fields.midterm.label} / {grading.fields.midterm.max}</th><th>Release</th></tr></thead>
             <tbody>{scores.filter(sub => sub.midterm !== null).map(sub => (
               <tr key={sub.subjectId}>
                 <td><div className="student"><span dangerouslySetInnerHTML={{ __html: subjectChip(sub) }} />{esc(sub.name)}</div></td>
@@ -224,7 +227,10 @@ export default function StudentResults() {
                       <th rowSpan={2}>Status</th>
                     </tr>
                     <tr className="cr-sub-row">
-                      <th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>T3 Total</th>
+                      <th>{grading.fields.midterm.label}</th>
+                      <th>{grading.fields.test.label}</th>
+                      <th>{grading.fields.exam.label}</th>
+                      <th>T3 Total</th>
                     </tr>
                   </>
                 ) : (
@@ -237,7 +243,10 @@ export default function StudentResults() {
                       <th rowSpan={2}>Status</th>
                     </tr>
                     <tr className="cr-sub-row">
-                      <th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>Total</th>
+                      <th>{grading.fields.midterm.label}</th>
+                      <th>{grading.fields.test.label}</th>
+                      <th>{grading.fields.exam.label}</th>
+                      <th>Total</th>
                     </tr>
                   </>
                 )}

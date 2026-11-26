@@ -24,6 +24,7 @@ export function renderStudentDashboard() {
   if (!s) { toast('This login is not linked to a student record.', 'error'); return; }
   const term    = currentTerm();
   const cl      = Data.cls(s.classId);
+  const grading = Data.gradingBreakdownForLevel(cl?.level);
   const avg     = Academic.termAverage(sid, term);
   const att     = Academic.attendancePct(sid);
   const status  = Academic.promotionStatus(sid, term);
@@ -125,10 +126,12 @@ export function renderStudentDashboard() {
   $('std-mentor-card').innerHTML = mentorCard(mentor);
   $('std-view-report-btn').onclick = () => openStudentReport(sid);
   $('std-download-btn').onclick = () => {
+    const scoreColumns = ['midterm', 'test', 'exam']
+      .map(field => `${grading.fields[field].label} / ${grading.fields[field].max}`);
     const columns = termPublished
-      ? ['Subject', 'Mid-term / 20', 'Second-half CA / 20', 'Exam / 60', 'Total / 100', 'Grade']
+      ? ['Subject', ...scoreColumns, 'Total / 100', 'Grade']
       : midtermPublished
-        ? ['Subject', 'Mid-term / 20']
+        ? ['Subject', scoreColumns[0]]
         : ['Subject'];
     const rows = [[s.name, cl?.name || '', termNameOf(term), Data.session().name], columns];
     releasedScores.forEach(sc => rows.push(termPublished

@@ -108,6 +108,9 @@ export function openClassReportModal(classId) {
   if (cl && String(cl.id) !== String(classId)) return;
   const klass = cl || Data.cls(classId);
   if (!klass) return;
+  const grading = Data.gradingBreakdownForLevel(klass.level);
+  const scoreHeaders = ['midterm', 'test', 'exam']
+    .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
 
   const termSel = $('register-term-sel');
   termSel.innerHTML = Data.session().terms.map(t =>
@@ -129,7 +132,7 @@ export function openClassReportModal(classId) {
             <th rowspan="2">Remark</th>
           </tr>
           <tr class="cr-sub-row">
-            ${report.subjects.map(() => `<th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>Total</th>`).join('')}
+            ${report.subjects.map(() => `<th>${esc(grading.fields.midterm.label)}</th><th>${esc(grading.fields.test.label)}</th><th>${esc(grading.fields.exam.label)}</th><th>Total</th>`).join('')}
           </tr>
         </thead><tbody>` +
         report.students.map(row => `<tr>
@@ -155,7 +158,7 @@ export function openClassReportModal(classId) {
     const brandRow = [Data.isDemoMode?.() ? `${brand.name} (${brand.initials})` : brand.name];
     const summaryRows = [
         brandRow,
-        ['Admission No', 'Student', ...report.subjects.flatMap(s => [`${s.name} Mid-term`, `${s.name} Second-half CA`, `${s.name} Exam`]), 'Average', 'Status']
+        ['Admission No', 'Student', ...report.subjects.flatMap(s => scoreHeaders.map(label => `${s.name} ${label}`)), 'Average', 'Status']
     ];
     report.students.forEach(r => {
       summaryRows.push([r.student.admissionNo || '', r.student.name,
@@ -166,7 +169,7 @@ export function openClassReportModal(classId) {
       const subRows = [
         brandRow,
         [`${klass.name} · ${sub.name} · Term ${term}`],
-        ['Admission No', 'Student', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total']
+        ['Admission No', 'Student', ...scoreHeaders, 'Total']
       ];
       report.students.forEach(r => {
         const sc = r.rows.find(x => x.subjectId === sub.id);
@@ -258,6 +261,7 @@ export function renderPassport(studentId) {
   const sess = Data.session();
   const term = currentTerm();
   const cl   = Data.cls(s.classId);
+  const grading = Data.gradingBreakdownForLevel(cl?.level);
   const avg  = Academic.termAverage(sid, term);
   const att  = Academic.attendancePct(sid);
   const xp   = Growth.studentXp(sid);
@@ -305,9 +309,9 @@ export function renderPassport(studentId) {
       </div>
     </div>
     <div class="p-section">
-      <h4>Term ${term} academic record — Mid-term (20) + Second-half CA (20) + Exam (60) = Total (100)</h4>
+      <h4>Term ${term} academic record — ${esc(grading.formula)} = ${esc(grading.totalLabel)}</h4>
       <table class="p-table">
-        <thead><tr><th>Subject</th><th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>Total</th><th>Grade</th></tr></thead>
+        <thead><tr><th>Subject</th><th>${esc(grading.fields.midterm.label)}</th><th>${esc(grading.fields.test.label)}</th><th>${esc(grading.fields.exam.label)}</th><th>Total</th><th>Grade</th></tr></thead>
         <tbody>${table}</tbody>
       </table>
     </div>

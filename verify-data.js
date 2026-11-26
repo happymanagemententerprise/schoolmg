@@ -210,6 +210,9 @@ const harness = `
   eq('midtermBreak end',   Data.session().midtermBreak?.end,   '2026-11-02');
   const mt = Data.studentScores('1')[1]?.[1];
   eq('midterm CA vehicle', mt && Number.isFinite(mt.test) ? true : false, true);
+  eq('default grading formula', Data.gradingBreakdownForLevel('JSS').formula,
+     'Mid-term (20) + Second-half CA (20) + Exam (60)');
+  eq('default grading midterm column', Data.gradingBreakdownForLevel('JSS').fields.midterm.label, 'Mid-term');
 
   // day structure via the generator
   const slots = Timetable.slotTimes(Timetable.dayStructure());

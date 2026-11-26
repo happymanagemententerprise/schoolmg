@@ -3133,6 +3133,40 @@ const Data = {
       exam:    this.scoreLimitForField(schoolLevel, 'exam')
     };
   },
+  // User-facing labels follow the school's configured grading structure. The
+  // formula lists every configured component (so two components sharing a
+  // stored field are still shown separately), while the field labels are used
+  // for the three score columns every report table renders.
+  gradingBreakdownForLevel(schoolLevel) {
+    const components = this.gradingComponentsForLevel(schoolLevel);
+    const defaults = {
+      midterm: { label: 'Mid-term', max: 20 },
+      test:    { label: 'Second-half CA', max: 20 },
+      exam:    { label: 'Exam', max: 60 }
+    };
+    const grouped = Object.fromEntries(Object.keys(defaults).map(field =>
+      [field, { labels: [], max: 0 }]));
+    components.forEach(component => {
+      const field = this.scoreFieldForComponent(component) || 'test';
+      if (!grouped[field]) return;
+      const label = String(component.label || '').trim() || defaults[field].label;
+      if (!grouped[field].labels.includes(label)) grouped[field].labels.push(label);
+      grouped[field].max = Math.max(grouped[field].max, Number(component.max) || 0);
+    });
+    const fields = {};
+    Object.keys(defaults).forEach(field => {
+      fields[field] = grouped[field].labels.length
+        ? { label: grouped[field].labels.join(' / '), max: grouped[field].max }
+        : { ...defaults[field] };
+    });
+    const totalMax = components.reduce((sum, c) => sum + (Number(c.max) || 0), 0) || 100;
+    const formula = components.map(component => {
+      const field = this.scoreFieldForComponent(component) || 'test';
+      const label = String(component.label || '').trim() || defaults[field]?.label || 'Component';
+      return `${label} (${Number(component.max) || 0})`;
+    }).join(' + ');
+    return { fields, formula, totalMax, totalLabel: 'Total (100)' };
+  },
   async gradingStructures() {    const { data, error } = await _sb.from('grading_structures')
       .select('id,school_level,components,is_active').order('school_level');
     if (error) throw new Error(error.message);

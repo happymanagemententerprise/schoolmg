@@ -376,7 +376,7 @@ export function openChangeStreamModal(sid) {
 
 export function renderUploadToggles() {
   const sess = Data.session();
-  const labels = { midterm: 'Mid-term (20)', test: 'Second-half CA (20)', exam: 'Exam (60)' };
+  const labels = { midterm: 'Mid-term', test: 'Second-half CA', exam: 'Exam' };
   $('admin-upload-toggles').innerHTML = ['midterm','test','exam'].map(type => `
     <div class="upload-toggle-row">
       <div>
@@ -1580,6 +1580,7 @@ export function renderAdminAnalytics() {
       : '<tr><td colspan="2" class="muted-cell">No attendance recorded for this term.</td></tr>';
 
     const mb = Data.session().midtermBreak || {};
+    const midtermMax = Data.scoreLimitForField(cl?.level, 'midterm');
     $('midterm-break-label').textContent = (mb.start || mb.end)
       ? `${mb.start ? formatDate(mb.start) : '—'} → ${mb.end ? formatDate(mb.end) : '—'}`
       : 'not set';
@@ -1592,11 +1593,11 @@ export function renderAdminAnalytics() {
       return { s, cas, avg };
     });
     $('midterm-report-head').innerHTML =
-      `<tr><th>Student</th>${subs.map(sub => `<th>${esc(sub.name)}</th>`).join('')}<th>Avg (20)</th></tr>`;
+      `<tr><th>Student</th>${subs.map(sub => `<th>${esc(sub.name)}</th>`).join('')}<th>Avg (${midtermMax})</th></tr>`;
     $('midterm-report-body').innerHTML = mrows.map(r => `<tr>
       <td><div class="student"><button type="button" class="student-avatar ${toneClass(r.s.tone)}" data-student-report="${r.s.id}" aria-label="Open report for ${esc(r.s.name)}" title="Open report for ${esc(r.s.name)}">${r.s.initials}</button>${esc(r.s.name)}</div></td>
       ${r.cas.map(c => `<td>${c === '' ? '<span class="muted-cell">—</span>' : c}</td>`).join('')}
-      <td><strong>${r.avg === '' ? '—' : r.avg + ' / 20'}</strong></td>
+      <td><strong>${r.avg === '' ? '—' : `${r.avg} / ${midtermMax}`}</strong></td>
     </tr>`).join('');
     $('midterm-download-btn').onclick = () => {
       const rows = [[`${schoolBrandName()} — ${cl?.name || ''} mid-term report · ${termNameOf(term)}`],

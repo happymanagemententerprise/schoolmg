@@ -384,13 +384,15 @@ export function renderSubjectScores() {
       ? [classId]
       : [...new Set(mine.filter(ts => ts.subjectId === subjectId).map(ts => ts.classId))];
 
-    const limits = Data.scoreLimitsForLevel(Data.cls(classIds[0])?.level);
+    const level   = Data.cls(classIds[0])?.level;
+    const limits  = Data.scoreLimitsForLevel(level);
+    const grading = Data.gradingBreakdownForLevel(level);
     const headRow = $('st-scores-table')?.closest('table')?.querySelector('thead tr');
     if (headRow) {
       headRow.innerHTML = `<th>Student</th><th>Class</th>
-        <th>Mid-term (max ${limits.midterm})</th>
-        <th>Second-half CA (max ${limits.test})</th>
-        <th>Exam (max ${limits.exam})</th><th>Total (100)</th><th>Grade</th>`;
+        <th>${esc(grading.fields.midterm.label)} (max ${limits.midterm})</th>
+        <th>${esc(grading.fields.test.label)} (max ${limits.test})</th>
+        <th>${esc(grading.fields.exam.label)} (max ${limits.exam})</th><th>${esc(grading.totalLabel)}</th><th>Grade</th>`;
     }
 
     const sess     = Data.session();
@@ -849,6 +851,9 @@ export function renderClassReport() {
   const currentUser = getCurrentUser();
   const cl = myClassRecord(currentUser);
   if (!cl) { toast('You are not assigned a class yet.', 'error'); return; }
+  const grading = Data.gradingBreakdownForLevel(cl.level);
+  const scoreHeaders = ['midterm', 'test', 'exam']
+    .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
   const termSel = $('cr-term');
   termSel.innerHTML = Data.session().terms.map(t =>
     `<option value="${t.term}" ${t.term === currentTerm() ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
@@ -876,7 +881,7 @@ export function renderClassReport() {
             <th rowspan="2"></th>
           </tr>
           <tr class="cr-sub-row">
-            ${subjects.map(() => `<th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>Total</th>`).join('')}
+            ${subjects.map(() => `<th>${esc(grading.fields.midterm.label)}</th><th>${esc(grading.fields.test.label)}</th><th>${esc(grading.fields.exam.label)}</th><th>Total</th>`).join('')}
           </tr>
         </thead><tbody>` +
         report.students.map(row => `<tr>
@@ -927,7 +932,7 @@ export function renderClassReport() {
     report.subjects.forEach(sub => {
       const subRows = [
         [`${cl.name} · ${sub.name} · Term ${term}`],
-        ['Admission No', 'Student', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total', 'Grade', 'Status']
+        ['Admission No', 'Student', ...scoreHeaders, 'Total', 'Grade', 'Status']
       ];
       report.students.forEach(r => {
         const sc = r.rows.find(x => x.subjectId === sub.id);

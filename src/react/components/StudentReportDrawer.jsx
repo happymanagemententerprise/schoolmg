@@ -28,6 +28,9 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const [selectedSessionName, setSelectedSessionName] = useState(null);
   const term   = reportTerm;
   const cl     = Data.cls(s.classId);
+  const grading = Data.gradingBreakdownForLevel(cl?.level);
+  const scoreHeaders = ['midterm', 'test', 'exam']
+    .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
   const avg    = Academic.termAverage(studentId, term);
   const status = Academic.promotionStatus(studentId, term);
   const mentor = Data.mentor(s.mentorId);
@@ -79,7 +82,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           <span className="promotion-badge review">Locked</span>
         </div>
         <p className="formula">
-          Score = Mid-term (20) + Second-half CA (20) + Exam (60) · Attendance <strong>{Academic.attendancePct(studentId, term)}</strong>
+          Score = {grading.formula} · Attendance <strong>{Academic.attendancePct(studentId, term)}</strong>
         </p>
         <div className="report-subjects">
           <div className="subject-row">
@@ -100,7 +103,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
     );
   }
 
-  // Current term with only the mid-term (20) marks released.
+  // Current term with only the mid-term marks released.
   if (isConsumer && !Data.published(term) && hasMidtermRelease) {
     const midtermRows = Academic.termScores(studentId, term).filter(score => score.midterm !== null);
     return (
@@ -136,7 +139,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
                   <tr>
                     <th style={{ textAlign: 'left' }}>Subject</th>
                     <th>Type</th>
-                    <th>Mid-term (20)</th>
+                    <th>{esc(scoreHeaders[0])}</th>
                     <th>Release</th>
                   </tr>
                 </thead>
@@ -176,8 +179,8 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
 
   const handleDownload = () => {
     const headers = isTerm3
-      ? ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
-      : ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total', 'Grade'];
+      ? ['Subject', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
+      : ['Subject', ...scoreHeaders, 'Total', 'Grade'];
     const rows = [
       brandRow,
       ['Student', s.name], ['Class', cl?.name || ''], ['Term', term],
@@ -207,8 +210,8 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
     const sheets = exportedTerms.map(termNum => {
       const isT3 = termNum === 3;
       const headers = isT3
-        ? ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
-        : ['Subject', 'Mid-term (20)', 'Second-half CA (20)', 'Exam (60)', 'Total', 'Grade'];
+        ? ['Subject', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
+        : ['Subject', ...scoreHeaders, 'Total', 'Grade'];
       const gradeRows = prevData.gradesByTerm[termNum] || [];
 
       // For T3: build lookups for T2/T1 totals
@@ -302,7 +305,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
             </span>
           </div>
           <p className="formula">
-            Score = Mid-term (20) + Second-half CA (20) + Exam (60) · Attendance <strong>{Academic.attendancePct(studentId, term)}</strong>
+            Score = {grading.formula} · Attendance <strong>{Academic.attendancePct(studentId, term)}</strong>
           </p>
           <div className="report-subjects">
             {s.status === 'archived' && (
@@ -335,7 +338,10 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
                     <th rowSpan={2}>Grade</th>
                   </tr>
                   <tr className="cr-sub-row">
-                    <th>Mid-term</th><th>Second-half CA</th><th>Exam</th><th>Total</th>
+                    <th>{esc(grading.fields.midterm.label)}</th>
+                    <th>{esc(grading.fields.test.label)}</th>
+                    <th>{esc(grading.fields.exam.label)}</th>
+                    <th>Total</th>
                   </tr>
                 </thead>
                 <tbody>
