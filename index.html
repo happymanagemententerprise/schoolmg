@@ -991,6 +991,13 @@
             <span>Accepted: .xlsx, .xls, .csv</span>
             <span>Required columns: Admission No, CA Score, Exam Score</span>
           </div>
+          <div class="form-group mt16">
+            <label for="st-dashboard-ca-target">New CA goes to</label>
+            <select id="st-dashboard-ca-target">
+              <option value="test">Second-half CA</option>
+              <option value="midterm">Mid-term</option>
+            </select>
+          </div>
           <button class="outline-button mt16" id="st-download-sheet-btn" style="background:var(--blue-soft);border-color:var(--blue);color:var(--blue)">
             &darr; Download score sheet (.csv)
           </button>
@@ -1041,6 +1048,11 @@
           <select id="st-score-class" class="select-inline" aria-label="Class"></select>
           <select id="st-score-term" class="select-inline" aria-label="Term">
             <option value="1">Term 1</option><option value="2">Term 2</option><option value="3">Term 3</option>
+          </select>
+          <span class="role-muted">New CA goes to</span>
+          <select id="st-ca-target" class="select-inline" aria-label="New CA destination">
+            <option value="test">Second-half CA</option>
+            <option value="midterm">Mid-term</option>
           </select>
           <button class="outline-button" id="st-download-xls-btn" style="width:auto;margin:0;background:var(--blue-soft);border-color:var(--blue);color:var(--blue)">&darr; Download score sheet</button>
           <button class="outline-button" id="st-scores-upload-btn" style="width:auto;margin:0">&#8593; Upload scores</button>
@@ -1499,7 +1511,7 @@
         <p class="role-muted" id="gs-rule">&mdash;</p>
         <div class="table-wrap mt16">
           <table>
-            <thead><tr><th>Label</th><th>Key</th><th>Max score</th><th></th></tr></thead>
+            <thead><tr><th>Label</th><th>Key</th><th>Store score in</th><th>Max score</th><th></th></tr></thead>
             <tbody id="gs-components"></tbody>
           </table>
         </div>

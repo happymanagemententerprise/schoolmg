@@ -24,6 +24,19 @@ import {
 } from './shared.js';
 // renderAdminTimetable is never called directly in teacher views; removed from import
 
+// The dashboard and score-management pages both offer a "new CA goes to"
+// selector; keep them in sync so the destination is obvious from either view.
+function syncCaTargets() {
+  const scoreTarget = $('st-ca-target');
+  const dashboardTarget = $('st-dashboard-ca-target');
+  if (!scoreTarget || !dashboardTarget) return;
+  scoreTarget.onchange = () => { dashboardTarget.value = scoreTarget.value; };
+  dashboardTarget.onchange = () => { scoreTarget.value = dashboardTarget.value; };
+}
+function selectedCaTarget() {
+  return $('st-ca-target')?.value || $('st-dashboard-ca-target')?.value || 'test';
+}
+
 // ── Teacher subject helpers ───────────────────────────────────
 export function myTeacherSubjects() {
   const currentUser = getCurrentUser();
@@ -122,6 +135,7 @@ export function renderSubjectDashboard() {
   };
   const dlBtn = $('st-download-sheet-btn');
   if (dlBtn) dlBtn.onclick = downloadScoreSheet;
+  syncCaTargets();
 
   $('st-create-assign-btn').onclick = () => { populateAssignmentModal(); openModal('add-assignment-modal'); };
   $('save-assignment-btn').onclick  = saveAssignment;
@@ -311,7 +325,8 @@ export function renderSubjectScores() {
       if (!inp) return;
       const { sid, sub, term: t, type } = inp.dataset;
       const entry = Data.studentScores(sid)[sub]?.[+t] || {};
-      const scoreLimits = { midterm: 20, test: 20, exam: 60 };
+      const studentLevel = Data.cls(Data.student(sid)?.classId)?.level;
+      const scoreLimits = Data.scoreLimitsForLevel(studentLevel);
       const requestedScore = inp.value.trim() === '' ? 0 : Number(inp.value);
       const feedback = $('st-scores-feedback');
       if (!Number.isFinite(requestedScore) || requestedScore < 0 || requestedScore > scoreLimits[type]) {
@@ -369,6 +384,15 @@ export function renderSubjectScores() {
       ? [classId]
       : [...new Set(mine.filter(ts => ts.subjectId === subjectId).map(ts => ts.classId))];
 
+    const limits = Data.scoreLimitsForLevel(Data.cls(classIds[0])?.level);
+    const headRow = $('st-scores-table')?.closest('table')?.querySelector('thead tr');
+    if (headRow) {
+      headRow.innerHTML = `<th>Student</th><th>Class</th>
+        <th>Mid-term (max ${limits.midterm})</th>
+        <th>Second-half CA (max ${limits.test})</th>
+        <th>Exam (max ${limits.exam})</th><th>Total (100)</th><th>Grade</th>`;
+    }
+
     const sess     = Data.session();
     const midtermOpen = sess?.uploadOpen?.midterm ?? false;
     const caOpen   = sess?.uploadOpen?.test  ?? false;
@@ -388,17 +412,17 @@ export function renderSubjectScores() {
           const midterm = entry?.midterm ?? null;
           const ca    = entry?.test  ?? null;
           const exam  = entry?.exam  ?? null;
-          const total = entry ? (entry.midterm == null ? ca : midterm + ca) + exam : null;
+          const total = Academic.subjectScore(s.id, subjectId, term);
           const grade = total !== null ? gradeLabel(total) : '—';
           const pass  = total !== null && total >= passMark();
           const midtermCell = midtermOpen
-            ? `<input class="score-input" type="number" min="0" max="20" value="${midterm ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm">`
+            ? `<input class="score-input" type="number" min="0" max="${limits.midterm}" value="${midterm ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm">`
             : (midterm ?? '—');
           const caCell = caOpen
-            ? `<input class="score-input" type="number" min="0" max="20" value="${ca ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="test">`
+            ? `<input class="score-input" type="number" min="0" max="${limits.test}" value="${ca ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="test">`
             : (ca ?? '—');
           const examCell = examOpen
-            ? `<input class="score-input" type="number" min="0" max="60" value="${exam ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="exam">`
+            ? `<input class="score-input" type="number" min="0" max="${limits.exam}" value="${exam ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="exam">`
             : (exam ?? '—');
           return `<tr>
             <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
@@ -414,6 +438,7 @@ export function renderSubjectScores() {
   const dlBtn = $('st-download-xls-btn');
   if (dlBtn) dlBtn.onclick = () => downloadScoreSheet(true);
 
+  syncCaTargets();
   const scoresUploadBtn   = $('st-scores-upload-btn');
   const scoresFileInput   = $('st-scores-file-input');
   if (scoresUploadBtn && scoresFileInput) {
@@ -448,12 +473,11 @@ export function downloadScoreSheet(asExcel) {
   const compHeaders  = components.map(c => `${c.label} (max ${c.max})`);
   const header = ['Class', 'Admission No', 'Student Name', ...compHeaders, 'Total', 'Feedback'];
 
-  // Map component keys to the stored entry fields.
-  const keyMap = { midterm: 'midterm', ca1: 'midterm', ca: 'test', ca2: 'test', exam: 'exam' };
-  const getVal = (e, comp) => e ? (e[keyMap[comp.key] ?? comp.key] ?? '') : '';
+  // Resolve each component's destination from the grading config ("Store score in").
+  const getVal = (e, comp) => e ? (e[Data.scoreFieldForComponent(comp)] ?? '') : '';
   const getTotal = (e) => {
     if (!e) return '';
-    const scores = components.map(c => Number(e[keyMap[c.key] ?? c.key] ?? 0));
+    const scores = components.map(c => Number(e[Data.scoreFieldForComponent(c)] ?? 0));
     const maxSum  = components.reduce((s, c) => s + c.max, 0);
     const sum     = scores.reduce((a, b) => a + b, 0);
     return maxSum === 100 ? sum
@@ -540,36 +564,46 @@ export async function processScoreUpload(file) {
   )];
   const firstClassLevel = allowedClassIds[0] ? Data.cls(allowedClassIds[0])?.level : null;
   const components = Data.gradingComponentsForLevel(firstClassLevel);
-  // Map component key → stored entry field
-  const compKeyMap = { midterm: 'midterm', ca1: 'midterm', ca: 'test', ca2: 'test', exam: 'exam' };
+  const caTarget = selectedCaTarget();
+  // Find a component's column and the field that column should write to. A
+  // generic "CA Score" / "New CA" column follows the teacher's destination
+  // selector; explicitly labelled component columns follow grading setup.
+  function componentColumn(header, component) {
+    const find = name => header.findIndex(value => value.includes(name));
+    const first = (...names) => {
+      for (const name of names) { const at = find(name); if (at >= 0) return at; }
+      return -1;
+    };
+    const label = String(component.label || '').toLowerCase().trim();
+    if (label && find(label) >= 0) {
+      return { colIndex: find(label), field: Data.scoreFieldForComponent(component) };
+    }
+    const field = Data.scoreFieldForComponent(component);
+    const genericCa = first('new ca', 'ca score');
+    if ((field === 'test' || /ca/.test(label)) && genericCa >= 0) {
+      return { colIndex: genericCa, field: caTarget };
+    }
+    if (field === 'midterm') return { colIndex: first('mid-term', 'midterm'), field };
+    if (field === 'test') {
+      return { colIndex: first('second-half ca', 'second half ca', 'ca', 'test'), field };
+    }
+    if (field === 'exam') return { colIndex: first('exam'), field };
+    return { colIndex: component.key ? find(String(component.key).toLowerCase()) : -1, field };
+  }
 
   const preparedSheets = sheets.map(sheet => {
     const headerRow = sheet.rows.findIndex(row => {
       const headers = row.map(value => String(value ?? '').toLowerCase().trim());
       const find = name => headers.findIndex(header => header.includes(name));
       const hasIdentity = find('admission') >= 0 || find('student name') >= 0 || find('name') >= 0;
-      // Accept if every component label appears, OR if the old fixed columns appear (backward compat).
-      const hasComponents = components.every(c => find(c.label.toLowerCase()) >= 0);
-      const hasLegacy = (find('mid-term') >= 0 || find('midterm') >= 0)
-        && (find('second-half ca') >= 0 || find('ca') >= 0 || find('test') >= 0)
-        && find('exam') >= 0;
-      return hasIdentity && (hasComponents || hasLegacy);
+      return hasIdentity && components.some(c => componentColumn(headers, c).colIndex >= 0);
     });
     if (headerRow < 0) return null;
 
     const header = sheet.rows[headerRow].map(value => String(value ?? '').toLowerCase().trim());
     const col = name => header.findIndex(value => value.includes(name));
 
-    // Build per-component column index map
-    const compCols = components.map(c => ({
-      comp: c,
-      colIndex: col(c.label.toLowerCase()) >= 0 ? col(c.label.toLowerCase())
-        // fallback to legacy names
-        : c.key === 'midterm' || c.key === 'ca1' ? (col('mid-term') >= 0 ? col('mid-term') : col('midterm'))
-        : c.key === 'ca' || c.key === 'ca2' ? (col('second-half ca') >= 0 ? col('second-half ca') : (col('ca') >= 0 ? col('ca') : col('test')))
-        : c.key === 'exam' ? col('exam')
-        : col(c.key)
-    }));
+    const compCols = components.map(c => ({ comp: c, ...componentColumn(header, c) }));
 
     return {
       ...sheet,
@@ -611,21 +645,26 @@ export async function processScoreUpload(file) {
         Math.min(comp.max, Math.max(0, Number(String(raw ?? '').replace(/[^0-9.]/g, '')) || 0))
       );
 
-      // Map component keys to saveGrade parameters (midterm, ca, exam)
-      let midterm = null, ca = 0, exam = 0;
-      sheet.compCols.forEach(({ comp }, idx) => {
-        const field = compKeyMap[comp.key] ?? comp.key;
-        if (field === 'midterm') midterm = clamped[idx];
-        else if (field === 'test') ca = clamped[idx];
-        else if (field === 'exam') exam = clamped[idx];
-      });
-
       const student = (admVal && byAdm.get(admVal)) || (nameVal && byName.get(nameVal));
       if (!student) {
         if (admVal || nameVal) errors.push(`${sheet.name}, row ${i + 1}: "${admVal || nameVal}" not found`);
         skipped++;
         continue;
       }
+
+      // Start from the saved row so a partial upload only changes the column
+      // it actually contains. Generic CA columns follow the destination selector.
+      const existing = Data.studentScores(student.id)[subjectId]?.[term] || {};
+      let midterm = existing.midterm ?? null;
+      let ca      = existing.test ?? 0;
+      let exam    = existing.exam ?? 0;
+      sheet.compCols.forEach(({ comp, colIndex, field }, idx) => {
+        if (colIndex < 0 || field !== 'midterm' && field !== 'test' && field !== 'exam') return;
+        const value = clamped[idx];
+        if (field === 'midterm') midterm = value;
+        else if (field === 'test') ca = value;
+        else exam = value;
+      });
 
       const ok = await Data.saveGrade(student.id, subjectId, term, midterm, ca, exam);
       if (ok) saved++; else skipped++;
@@ -637,7 +676,8 @@ export async function processScoreUpload(file) {
     currentUser.id
   );
 
-  const msg = `Uploaded ${saved} score${saved !== 1 ? 's' : ''}` +
+  const destination = caTarget === 'midterm' ? 'Mid-term' : 'Second-half CA';
+  const msg = `Uploaded ${saved} score${saved !== 1 ? 's' : ''} · new CA → ${destination}` +
     (skipped ? ` · ${skipped} skipped` : '') +
     (errors.length ? ` · ${errors.length} unmatched` : '') +
     (uploadMarked === false ? ' · upload status not recorded' : '');

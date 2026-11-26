@@ -2485,12 +2485,7 @@ const Data = {
     const _norm    = !_level ? 'JSS' : _level === 'SS' ? 'SSS' : _level;
     const _comps   = _cache.gradingStructuresCache?.[_norm]?.components
                   || _cache.gradingStructuresCache?.['JSS']?.components;
-    const _maxFor  = (key) => {
-      if (!_comps?.length) return key === 'exam' ? 60 : 20;
-      const _keyMap = { midterm: 'midterm', ca1: 'midterm', ca: 'test', ca2: 'test', exam: 'exam' };
-      const _comp = _comps.find(c => (_keyMap[c.key] ?? c.key) === key);
-      return _comp?.max ?? (key === 'exam' ? 60 : 20);
-    };
+    const _maxFor  = (key) => this.scoreLimitForField(_norm, key);
     const cleanMidterm = Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
     const cleanCa      = Math.min(_maxFor('test'),    Math.max(0, Number(ca)      || 0));
     const cleanExam    = Math.min(_maxFor('exam'),     Math.max(0, Number(exam)   || 0));
@@ -3101,10 +3096,44 @@ const Data = {
     if (struct?.components?.length) return struct.components;
     // Legacy fixed model
     return [
-      { key: 'midterm', label: 'Mid-term Score', max: 20 },
-      { key: 'ca',      label: 'Second-half CA Score', max: 20 },
-      { key: 'exam',    label: 'Exam Score', max: 60 }
+      { key: 'midterm', label: 'Mid-term', max: 20, target: 'midterm' },
+      { key: 'ca',      label: 'Second-half CA', max: 20, target: 'test' },
+      { key: 'exam',    label: 'Exam', max: 60, target: 'exam' }
     ];
+  },
+  // A configured component can now choose where its score is stored. Old
+  // configs without `target` are inferred from the key so existing schools
+  // keep their current behaviour.
+  scoreFieldForComponent(component) {
+    if (!component) return null;
+    const target = String(component.target || '').toLowerCase();
+    if (['midterm', 'test', 'exam'].includes(target)) return target;
+    const key = String(component.key || '').toLowerCase();
+    const aliases = {
+      midterm: 'midterm', mid: 'midterm', ca1: 'midterm',
+      ca: 'test', ca2: 'test', test: 'test', secondca: 'test',
+      exam: 'exam'
+    };
+    return aliases[key] || aliases[key.replace(/\d+$/, '')] || null;
+  },
+  // The max for a stored field is the largest configured component that
+  // writes to it. This lets a new CA pushed into Mid-term use that CA's own
+  // maximum while the database still stores a single midterm_score column.
+  scoreLimitForField(schoolLevel, field) {
+    const components = this.gradingComponentsForLevel(schoolLevel);
+    const maxima = components
+      .filter(c => this.scoreFieldForComponent(c) === field)
+      .map(c => Number(c.max))
+      .filter(n => Number.isFinite(n) && n > 0);
+    if (maxima.length) return Math.max(...maxima);
+    return field === 'exam' ? 60 : 20;
+  },
+  scoreLimitsForLevel(schoolLevel) {
+    return {
+      midterm: this.scoreLimitForField(schoolLevel, 'midterm'),
+      test:    this.scoreLimitForField(schoolLevel, 'test'),
+      exam:    this.scoreLimitForField(schoolLevel, 'exam')
+    };
   },
   async gradingStructures() {    const { data, error } = await _sb.from('grading_structures')
       .select('id,school_level,components,is_active').order('school_level');
@@ -3866,11 +3895,13 @@ function _computeScore(entry, schoolLevel) {
   const totalMax = components.reduce((s, c) => s + (Number(c.max) || 0), 0);
   if (totalMax === 0) return null;
 
-  // Map component keys to stored entry fields
-  const keyMap = { midterm: entry.midterm, ca1: entry.midterm, ca: entry.test,
-                   ca2: entry.test, exam: entry.exam };
+  // Every configured component is included, including Mid-term. A component
+  // that was pointed at Mid-term via "Store score in" therefore participates
+  // in the >100 average rule just like a second CA component does.
   const scores = components.map(c => {
-    const raw = keyMap[c.key] ?? keyMap[c.key.replace(/\d+$/, '')] ?? null;
+    const field = Data.scoreFieldForComponent(c);
+    const raw = field ? entry[field] : null;
+    if (raw == null || raw === '') return null;
     return Number.isFinite(Number(raw)) ? Number(raw) : null;
   });
   if (scores.some(s => s === null)) return null;
