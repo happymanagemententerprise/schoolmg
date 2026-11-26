@@ -7,12 +7,19 @@ declare
   v_school constant uuid := 'ca6bba48-cfe8-47aa-aaa1-8834559a8c58';
   v_admin  constant bigint := 238;
   v_student constant bigint := 72;
+  v_pool_student constant bigint := 75;
   v_class  constant bigint := 133;
   v_session bigint;
+  v_current bigint;
   v_t1 bigint;
   v_t2 bigint;
   v_t3 bigint;
 begin
+  select id into v_current
+  from public.sessions
+  where school_id = v_school and is_current = true
+  limit 1;
+
   insert into public.sessions (name, is_current, is_closed, school_id, upload_open, closed_at, closed_by)
   values ('Session 2', false, true, v_school,
           '{"midterm":false,"test":false,"exam":false}'::jsonb, now(), v_admin)
@@ -87,5 +94,42 @@ begin
                  (v_t2, 1, 4), (v_t2, 2, 5), (v_t2, 3, 4), (v_t2, 4, 5)) as x(term_id, week_number, days_present)
   on conflict (student_id, term_id, week_number) do update
      set days_present = excluded.days_present;
+  -- Admin decision deliberately differs from the student's preference.
+  -- Progression must show Science (admin) winning over Arts (student).
+  insert into public.path_requests
+      (student_id, session_id, requested_stream, admin_stream, decision_source,
+       status, target_class_id, requested_by, decided_by, decided_at, school_id, note)
+  values
+      (v_student, v_session, 'Arts', 'Science', 'admin',
+       'approved', 135, null, v_admin, now(), v_school,
+       'Session 2 verification: admin choice overrides student preference')
+  on conflict (student_id, session_id) do update
+      set requested_stream = excluded.requested_stream,
+          admin_stream     = excluded.admin_stream,
+          decision_source  = excluded.decision_source,
+          status           = excluded.status,
+          target_class_id  = excluded.target_class_id,
+          decided_by       = excluded.decided_by,
+          decided_at       = excluded.decided_at,
+          note             = excluded.note;
+
+  -- Current-session test row so the Admin Progression pool visibly shows the
+  -- student preference and the school decision side by side.
+  insert into public.path_requests
+      (student_id, session_id, requested_stream, admin_stream, decision_source,
+       status, target_class_id, requested_by, decided_by, decided_at, school_id, note)
+  values
+      (v_pool_student, v_current, 'Arts', 'Science', 'admin',
+       'approved', 135, null, v_admin, now(), v_school,
+       'Pool verification: admin choice overrides student preference')
+  on conflict (student_id, session_id) do update
+      set requested_stream = excluded.requested_stream,
+          admin_stream     = excluded.admin_stream,
+          decision_source  = excluded.decision_source,
+          status           = excluded.status,
+          target_class_id  = excluded.target_class_id,
+          decided_by       = excluded.decided_by,
+          decided_at       = excluded.decided_at,
+          note             = excluded.note;
 end
 $$;
