@@ -2,17 +2,27 @@
 //  Happy Man Academy — Previous Session Cache
 //
 //  Lazy-fetch + LRU cache (max 50 entries) for previous-session
-//  grade and attendance data.  Uses its own Supabase client
-//  (publishable anon key) because _sb in data.js is module-private
-//  and not exposed on window.
+//  grade and attendance data.  Uses a short-lived Supabase client
+//  with the signed-in user's token so RLS tenant scoping applies.
 // ============================================================
 
 import { createClient } from '@supabase/supabase-js';
+import { Data } from './index.js';
 
 const supabaseUrl = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_URL) || 'https://erlhyrswcqpqpqzbgmgb.supabase.co';
 const supabaseAnonKey = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_SUPABASE_ANON_KEY) || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVybGh5cnN3Y3FwcXBxemJnbWdiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0MzczNzQsImV4cCI6MjEwNjAxMzM3NH0.64Swd6hsUE0h3jzpmJFbq1z4aTTey4YoTxuxlJV0pUc';
 
-const _sb = createClient(supabaseUrl, supabaseAnonKey);
+const _anon = createClient(supabaseUrl, supabaseAnonKey);
+
+// Previous-session tables are tenant-scoped to authenticated users. Reuse the
+// signed-in user's access token so RLS can expose only that user's school.
+async function _sb() {
+  const token = await Data.getAccessToken?.();
+  if (!token) return _anon;
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } }
+  });
+}
 
 // The terms table stores human labels ("1st Term"), not a numeric term column.
 // Derive 1/2/3 so published results line up with the student report layout.
@@ -60,8 +70,9 @@ function _cacheGet(key) {
  * @returns {Promise<Array>}  session rows from the sessions table
  */
 export async function getSessionsWithData(studentId) {
+  const sb = await _sb();
   // Fetch all closed, non-current sessions
-  const { data: sessions, error: sessErr } = await _sb
+  const { data: sessions, error: sessErr } = await sb
     .from('sessions')
     .select('*')
     .eq('is_current', false)
@@ -75,7 +86,7 @@ export async function getSessionsWithData(studentId) {
   // with just mid-term marks never appears in the selector.
   const result = [];
   for (const session of sessions) {
-    const { data: terms, error: termErr } = await _sb
+    const { data: terms, error: termErr } = await sb
       .from('terms')
       .select('id,name,results_published')
       .eq('session_id', session.id);
@@ -86,7 +97,7 @@ export async function getSessionsWithData(studentId) {
       .map(t => t.id);
     if (!publishedTermIds.length) continue;
 
-    const { count, error: gradeErr } = await _sb
+    const { count, error: gradeErr } = await sb
       .from('grades')
       .select('id', { count: 'exact', head: true })
       .in('term_id', publishedTermIds)
@@ -124,8 +135,10 @@ export async function fetchPrevSession(studentId, sessionId) {
   const cached = _cacheGet(cacheKey);
   if (cached) return cached;
 
+  const sb = await _sb();
+
   // ── 1. Fetch terms for this session ────────────────────────
-  const { data: terms, error: termErr } = await _sb
+  const { data: terms, error: termErr } = await sb
     .from('terms')
     .select('id,name,results_published')
     .eq('session_id', sessionId);
@@ -153,7 +166,7 @@ export async function fetchPrevSession(studentId, sessionId) {
   }
 
   // ── 2. Fetch grades ─────────────────────────────────────────
-  const { data: grades, error: gradeErr } = await _sb
+  const { data: grades, error: gradeErr } = await sb
     .from('grades')
     .select('*')
     .in('term_id', termIds)
@@ -162,7 +175,7 @@ export async function fetchPrevSession(studentId, sessionId) {
   if (gradeErr) throw new Error('[prevSessionCache] fetchPrevSession grades: ' + gradeErr.message);
 
   // ── 3. Fetch attendance ─────────────────────────────────────
-  const { data: attendance, error: attErr } = await _sb
+  const { data: attendance, error: attErr } = await sb
     .from('attendance_weekly')
     .select('*')
     .in('term_id', termIds)
