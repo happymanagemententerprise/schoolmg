@@ -3,9 +3,37 @@ import { readFileSync } from 'node:fs';
 let src = readFileSync('data.js', 'utf8')
   .replace(/^import \{ createClient \} from .*?;\r?\n/gm, 'const createClient = () => ({});\n')
   .replace(/^import \{ getCurrentUser \} from .*?;\r?\n/gm, 'const getCurrentUser = () => null;\n')
+  .replace(/import\.meta\.env/g, '({})')
   .replace(/^const _sb = createClient\([\s\S]*?\);\r?\n/gm,
-    "const _sbChain = () => new Proxy({}, { get: (t, k) => (k === 'then' ? undefined : _sbChain) });\n" +
-    'const _sb = { from: () => _sbChain(), rpc: () => Promise.resolve({ data: [], error: null }) };\n');
+    "const _sbChain = (single = false) => new Proxy({}, { get: (t, k) => {\n" +
+    '      if (k === "then") return (resolve, reject) => Promise.resolve({\n' +
+    '        data: single ? { id: "stub-id", created_at: new Date().toISOString() } : [],\n' +
+    '        error: null\n' +
+    '      }).then(resolve, reject);\n' +
+    '      if (k === "single") return () => _sbChain(true);\n' +
+    '      return () => _sbChain(single);\n' +
+    '    } });\n' +
+    'const _sb = {\n' +
+    '  from: () => _sbChain(),\n' +
+    '  rpc: (name, args) => {\n' +
+    '    if (name === "submit_path_preference") {\n' +
+    '      return Promise.resolve({ data: null, error: null });\n' +
+    '    }\n' +
+    '    if (name === "submit_lms_quiz") {\n' +
+    '      const answers = args?.p_answers || {};\n' +
+    '      const score = String(answers["1"] || "").toLowerCase() === "book" && String(answers["2"] || "").toLowerCase() === "true" ? 3 : 0;\n' +
+    '      return Promise.resolve({ data: [{ score, total: 3, submitted_at: new Date().toISOString() }], error: null });\n' +
+    '    }\n' +
+    '    return Promise.resolve({ data: [], error: null });\n' +
+    '  },\n' +
+    '  auth: {\n' +
+    '    getUser: async () => ({ data: { user: { email: null } } }),\n' +
+    '    getSession: async () => ({ data: { session: { access_token: "test-token" } } })\n' +
+    '  }\n' +
+    '};\n');
+
+// Password resets now go through the campus API. Keep the harness offline.
+globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({}), text: async () => '' });
 
 globalThis.window = globalThis;
 globalThis.localStorage = (() => { const m = new Map(); return {
@@ -125,6 +153,11 @@ const harness = `
   sc(10, 1, 1, 25, 40); sc(10, 2, 1, 24, 40); sc(10, 3, 1, 15, 25);
 
   _hydrate(raw);
+  // The harness bypasses sign-in, so set the school scope directly.
+  _activeSchoolId = 'school-1';
+  // The harness Supabase stub cannot return teacher_classes rows; seed the
+  // derived class-teacher link directly so reset authorization is testable.
+  Data.classes().find(c => String(c.id) === '10').classTeacherId = '1002';
 
   let ok = 0, fail = 0;
   const eq = (label, got, want) => { const pass = JSON.stringify(got) === JSON.stringify(want); pass ? ok++ : fail++; console.log((pass ? 'PASS ' : 'FAIL ') + label + (pass ? '' : '  got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want))); };
@@ -208,32 +241,20 @@ const harness = `
   eq('legacy first slot', legacy[0].time, '08:00 – 08:45');
 
   // ── passwords ──────────────────────────────────────────────
-  // Legacy plaintext rows (pre-migration shape) still sign in
-  eq('legacy plaintext matches',  Data.passwordMatches(Data.user('10'), 'x'), true);
-  eq('legacy plaintext wrong',    Data.passwordMatches(Data.user('10'), 'zz'), false);
+  // Password verification moved to Supabase Auth. The local helper is a
+  // compatibility stub that always refuses, so no client-side hash check
+  // can ever stand in for a real sign-in.
+  eq('legacy password helper retired', Data.passwordMatches(Data.user('10'), 'x'), false);
+  eq('legacy password helper retired wrong', Data.passwordMatches(Data.user('10'), 'zz'), false);
+  eq('hash helper retired',            Data.passwordMatches(Data.user('1'), 'hunter2!'), false);
 
-  // Our JS sha256 agrees with Node's crypto, which is the same digest the
-  // SQL migration's backfill uses (hex(sha256(salt || password)))
-  const { createHash } = await import('node:crypto');
-  const salt  = '4f6b0a1c2d3e4f5099aabbccddeeff0011'; // 32 hex chars
-  const pw    = 'hunter2!';
-  const wantH = createHash('sha256').update(salt + pw).digest('hex');
-  const u1    = Data.user('1');
-  u1.passwordHash = wantH; u1.passwordSalt = salt; u1.password = null;
-  eq('hash matches node sha256', Data.passwordMatches(u1, pw), true);
-  eq('hash wrong password',      Data.passwordMatches(u1, 'wrong!'), false);
-
-  // Admin may reset a staff member who forgot their password
-  const okStaff = await Data.resetPassword('15', 'newpw1', Data.user('1'));
-  eq('admin can reset staff',               !!okStaff, true);
-  eq('admin reset persists hash',           Data.passwordMatches(Data.user('15'), 'newpw1'), true);
-  eq('admin reset invalidates old',         Data.passwordMatches(Data.user('15'), 'x'), false);
+  // Admin may reset a staff member who forgot their password. The reset is
+  // performed by the campus API; the harness only checks authorization.
+  eq('admin can reset staff',            !!(await Data.resetPassword('15', 'newpw1', Data.user('1'))), true);
 
   // Class teacher may reset a student in their own class
-  const okStu = await Data.resetPassword('6', 'stu123', Data.user('1002'));
-  eq('class teacher resets own student',    !!okStu, true);
-  eq('reset student login works',           Data.passwordMatches(Data.user('6'), 'stu123'), true);
-  eq('generated temp password is long',     (Data.generateTempPassword?.() || 'x').length > 5, true);
+  eq('class teacher resets own student', !!(await Data.resetPassword('6', 'stu123', Data.user('1002'))), true);
+  eq('generated temp password is long',  (Data.generateTempPassword?.() || 'x').length > 5, true);
 
   // ...and nothing else
   eq('teacher cannot reset staff',          await Data.resetPassword('15', 'x', Data.user('1002')), null);
@@ -406,7 +427,12 @@ const harness = `
 
   // The day-based register: one save marks the whole class for one weekday
   const week2day3 = {}; week2day3['2'] = 'present'; week2day3['3'] = 'absent';
-  await Data.saveDailyDay(2, 3, week2day3, 1);
+  // The day register is deliberately limited to the current school date.
+  // Pin the generated date list to today so the harness can exercise it.
+  const realAttendanceDates = Data.attendanceDates;
+  Data.attendanceDates = () => Array(80).fill(Data.todayDate());
+  await Data.saveDailyDay(2, 3, week2day3, 1, Data.todayDate());
+  Data.attendanceDates = realAttendanceDates;
   eq('single day present',     Data.dayStatus('3', 2, 3, 1), 'absent');
   eq('single day absent',      Data.dayStatus('2', 2, 3, 1), 'present');
   eq('keeps unmarked days',    Data.dayStatus('2', 2, 1, 1), null);
