@@ -42,9 +42,9 @@ export async function renderCampus() {
     return;
   }
   const hostelEnabled = Data.hasFeature('hostel');
-  // Gate and hostel are separate add-ons. A hostel-only school must still be
-  // able to use its register without enabling the campus gate.
-  const gateEnabled = ['campus_gate', 'security_guard', 'pickup_alerts'].some(feature => Data.hasFeature(feature)) || isGuard();
+  // Gate and hostel are separate Premium entitlements. A hostel-only school
+  // must still be able to use its register without enabling the campus gate.
+  const gateEnabled = Data.hasFeature('campus_gate');
   const admin = isAdmin(getCurrentUser());
   const canGate = gateEnabled && (admin || isGuard());
   const canHostel = hostelEnabled && (admin || isHostelStaff());

@@ -19,6 +19,9 @@ let src = readFileSync('data.js', 'utf8')
     '    if (name === "submit_path_preference") {\n' +
     '      return Promise.resolve({ data: null, error: null });\n' +
     '    }\n' +
+    '    if (name === "gate_checkins_for_school_date") {\n' +
+    '      return Promise.resolve({ data: [{ student_id: 1 }, { student_id: 2 }, { student_id: 3 }], error: null });\n' +
+    '    }\n' +
     '    if (name === "submit_lms_quiz") {\n' +
     '      const answers = args?.p_answers || {};\n' +
     '      const score = String(answers["1"] || "").toLowerCase() === "book" && String(answers["2"] || "").toLowerCase() === "true" ? 3 : 0;\n' +

@@ -33,9 +33,10 @@ const _supabaseFrom = _sb.from.bind(_sb);
 const _supabaseRpc = _sb.rpc.bind(_sb);
 const ACTIVE_SCHOOL_KEY = 'hma_active_school_id';
 // Baseline modules are on for every school; add-ons must be explicitly granted.
+// The campus gate and gate-first attendance are Premium entitlements, not baseline.
 const BASELINE_FEATURES = new Set([
   'people','classes','subjects','timetable','attendance','grades',
-  'report_cards','promotion','student_portal','parent_portal','campus_gate','fees'
+  'report_cards','promotion','student_portal','parent_portal','fees'
 ]);
 let _activeSchoolId = null;
 const SCHOOL_SCOPED_TABLES = new Set([
@@ -142,6 +143,7 @@ const DB = {
 };
 
 let _attendanceSaveQueued = false;
+let _lastAttendanceBlock = null;
 let _attendanceFlushRunning = false;
 let _attendanceSyncInstalled = false;
 let _usingSeedFallback = false;
@@ -2313,6 +2315,7 @@ const Data = {
   studentsByClass(cid) { return _cache.students.filter(s => s.classId === String(cid)); },
 
   async updateResidenceStatus(studentId, residenceStatus, hostelId = null) {
+    if (!this.hasFeature('hostel')) throw new Error('Hostel management requires the Premium hostel feature.');
     if (!['BOARDER', 'DAY_STUDENT'].includes(residenceStatus)) throw new Error('Choose boarder or day student.');
     if (residenceStatus === 'BOARDER' && (!hostelId || !Number.isInteger(Number(hostelId)))) throw new Error('Assign a hostel to every boarder.');
     const { data: auth } = await _sb.auth.getUser();
@@ -2327,6 +2330,7 @@ const Data = {
   },
 
   async fetchHostels() {
+    if (!this.hasFeature('hostel')) throw new Error('Hostel management requires the Premium hostel feature.');
     const { data, error } = await _sb.from('hostels').select('id,name,active').eq('active', true).order('name');
     if (error) throw error;
     return data || [];
@@ -2356,6 +2360,7 @@ const Data = {
   supabaseClient: () => _sb,
   getAccessToken: async () => _demoMode ? null : (await _sb.auth.getSession()).data?.session?.access_token || null,
   lastDailySaveQueued: () => _attendanceSaveQueued,
+  lastAttendanceBlock: () => _lastAttendanceBlock,
 
   async addStudent({ name, classId, gender = 'M', admissionNo, email, password = 'demo-only', phone = null, mentorId = null }) {
     let classIdNum = Number(classId);
@@ -2864,11 +2869,66 @@ const Data = {
     const arr = this.dailyAttendance(term)[`W${week || 1}`]?.[String(sid)];
     return (arr && arr[dayIdx]) || null;
   },
+  // Present/late marks only become valid after a same-day gate arrival.
+  // Gate-event details stay on the server: this RPC returns student IDs only.
+  async gateCheckinsForDate(date) {
+    const schoolId = _activeSchoolId || this.activeSchool()?.id;
+    if (!schoolId) throw new Error('No active school selected.');
+    const { data, error } = await _supabaseRpc('gate_checkins_for_school_date', {
+      p_school_id: schoolId,
+      p_date: date
+    });
+    if (error) throw new Error(error.message || 'Could not load gate check-ins.');
+    return new Set((data || []).map(row => String(row?.student_id ?? row)));
+  },
+  // Returns a block description or null. The rule applies only to schools
+  // entitled to gate-first attendance; missing/unavailable check-in data then
+  // fails closed for positive marks. Absences never need a gate arrival.
+  async gateCheckinBlock(pairs) {
+    if (!this.hasFeature('gate_first_attendance')) return null;
+    const byDate = new Map();
+    for (const pair of pairs || []) {
+      if (pair.status !== 'present' && pair.status !== 'late') continue;
+      const key = String(pair.date ?? '');
+      if (!byDate.has(key)) byDate.set(key, new Set());
+      byDate.get(key).add(Number(pair.studentId));
+    }
+    if (!byDate.size) return null;
+    for (const [date, ids] of byDate) {
+      let checked;
+      try {
+        checked = await this.gateCheckinsForDate(date === 'undefined' ? null : date);
+      } catch (err) {
+        return { reason: 'gate_checkin_unavailable', date, studentIds: [...ids], error: err?.message };
+      }
+      const blocked = [...ids].filter(id => !checked.has(String(id)));
+      if (blocked.length) return { reason: 'gate_checkin', date, studentIds: blocked };
+    }
+    return null;
+  },
   // Upload a full week of daily marks. rows: { studentId: [status ×5] }.
   async saveDailyWeek(week, rows, term) {
     const t   = term || this.currentTerm();
     const wk  = `W${week}`;
     const termId = _termIdFromNum(t);
+    const dates = this.attendanceDates(t);
+    const weekDates = Array.from({ length: 5 }, (_, d) => dates[(Number(week) - 1) * 5 + d] || null);
+    const gatePairs = [];
+    for (const [sid, statuses] of Object.entries(rows || {})) {
+      for (let d = 0; d < 5; d++) {
+        const st = statuses && statuses[d];
+        if (st === 'present' || st === 'late') {
+          gatePairs.push({ studentId: Number(sid), status: st, date: weekDates[d] });
+        }
+      }
+    }
+    const block = await this.gateCheckinBlock(gatePairs);
+    if (block) {
+      _lastAttendanceBlock = block;
+      console.warn('[HMA] daily attendance blocked by gate check-in:', block);
+      return false;
+    }
+    _lastAttendanceBlock = null;
     const day   = this.dailyAttendance(t);
     day[wk] = day[wk] || {};
     _cache.attendanceDailyDates[t] = _cache.attendanceDailyDates[t] || {};
@@ -2876,7 +2936,7 @@ const Data = {
     const inserts = [];
     const touched = [];
     const weekly  = [];
-    for (const [sid, statuses] of Object.entries(rows)) {
+    for (const [sid, statuses] of Object.entries(rows || {})) {
       const arr = [];
       let any = false;
       for (let d = 0; d < 5; d++) {
@@ -2885,7 +2945,7 @@ const Data = {
         else arr[d] = '';
       }
       day[wk][String(sid)] = arr;
-      _cache.attendanceDailyDates[t][wk][String(sid)] = Array(5).fill(null);
+      _cache.attendanceDailyDates[t][wk][String(sid)] = weekDates.slice();
       if (!any) continue;
       const presentDays = arr.filter(st => st === 'present' || st === 'late').length;
       touched.push(Number(sid));
@@ -2896,13 +2956,13 @@ const Data = {
       att[String(sid)][wk] = presentDays;
       _cache.attendance[t] = att;
       for (let d = 0; d < 5; d++) {
-        if (arr[d]) inserts.push({ student_id: Number(sid), term_id: termId, week_number: week, day_index: d, status: arr[d] });
+        if (arr[d]) inserts.push({ student_id: Number(sid), term_id: termId, week_number: week, day_index: d, attendance_date: weekDates[d], status: arr[d] });
       }
     }
     DB.set('attendanceDaily', _cache.attendanceDaily);
     DB.set('attendanceDailyDates', _cache.attendanceDailyDates);
     DB.set('attendance', _cache.attendance);
-    if (!termId || !touched.length) return;
+    if (!termId || !touched.length) return true;
     try {
       // a snapshot: delete the week for these students, re-insert the marks,
       // and push the derived weekly roll-up.
@@ -2914,8 +2974,10 @@ const Data = {
       const { error: wErr } = await _sb.from('attendance_weekly')
         .upsert(weekly, { onConflict: 'student_id,term_id,week_number' });
       if (wErr) throw wErr;
+      return true;
     } catch (err) {
       console.warn('[HMA] daily attendance not saved remotely:', err?.message || err);
+      return false;
     }
   },
   // Mark one school day for the whole class.
@@ -2923,6 +2985,7 @@ const Data = {
   // student/parent/admin views all update from this single save.
   async saveDailyDay(week, dayIdx, marks, term, attendanceDate) {
     _attendanceSaveQueued = false;
+    _lastAttendanceBlock = null;
     const t      = term || this.currentTerm();
     const wk     = `W${week}`;
     const termId = _termIdFromNum(t);
@@ -2935,6 +2998,14 @@ const Data = {
     }
     if (_usingSeedFallback && typeof navigator !== 'undefined' && !navigator.onLine) {
       console.warn('[HMA] offline attendance is disabled until the school roster has loaded from Supabase.');
+      return false;
+    }
+    const gateBlock = await this.gateCheckinBlock(
+      Object.entries(marks || {}).map(([sid, st]) => ({ studentId: Number(sid), status: st, date: attendanceDate }))
+    );
+    if (gateBlock) {
+      _lastAttendanceBlock = gateBlock;
+      console.warn('[HMA] daily attendance blocked by gate check-in:', gateBlock);
       return false;
     }
     day[wk] = day[wk] || {};
@@ -3027,9 +3098,19 @@ const Data = {
     }
   },
   // Derive a week of daily marks from a manually-entered weekly total.
-  _writeWeekDaily(term, sid, week, days, termId) {
+  async _writeWeekDaily(term, sid, week, days, termId) {
     const t  = term || this.currentTerm();
     const wk = `W${week}`;
+    const dates = this.attendanceDates(t);
+    const weekDates = Array.from({ length: 5 }, (_, d) => dates[(Number(week) - 1) * 5 + d] || null);
+    const gatePairs = Array.from({ length: days }, (_, d) => ({ studentId: Number(sid), status: 'present', date: weekDates[d] }));
+    const block = await this.gateCheckinBlock(gatePairs);
+    if (block) {
+      _lastAttendanceBlock = block;
+      console.warn('[HMA] daily attendance blocked by gate check-in:', block);
+      return false;
+    }
+    _lastAttendanceBlock = null;
     const arr = [];
     for (let d = 0; d < 5; d++) arr[d] = d < days ? 'present' : '';
     const day = this.dailyAttendance(t);
@@ -3037,10 +3118,10 @@ const Data = {
     day[wk][String(sid)] = arr;
     _cache.attendanceDailyDates[t] = _cache.attendanceDailyDates[t] || {};
     _cache.attendanceDailyDates[t][wk] = _cache.attendanceDailyDates[t][wk] || {};
-    _cache.attendanceDailyDates[t][wk][String(sid)] = Array(5).fill(null);
+    _cache.attendanceDailyDates[t][wk][String(sid)] = weekDates.slice();
     DB.set('attendanceDaily', _cache.attendanceDaily);
     DB.set('attendanceDailyDates', _cache.attendanceDailyDates);
-    if (!termId) return;
+    if (!termId) return true;
     (async () => {
       try {
         await _sb.from('attendance_daily').delete()
@@ -3049,13 +3130,14 @@ const Data = {
           await _sb.from('attendance_daily').insert(
             Array.from({ length: days }, (_, d) => ({
               student_id: Number(sid), term_id: termId, week_number: week,
-              day_index: d, status: 'present'
+              day_index: d, attendance_date: weekDates[d], status: 'present'
             })));
         }
       } catch (err) {
         console.warn('[HMA] attendance daily not synced remotely:', err?.message || err);
       }
     })();
+    return true;
   },
   currentTerm() { return _cache.session?.currentTerm || 1; },
 

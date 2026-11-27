@@ -118,6 +118,16 @@ async function currentTermId(schoolDb) {
   if (error) throw error;
   return data?.id || null;
 }
+// Service-role writes bypass RLS, so attendance checks use the same definer
+// helper as the browser. It returns student IDs only, never gate-event details.
+async function gateCheckedInStudents(schoolId: string, date: string): Promise<Set<number>> {
+  const { data, error } = await db.rpc('gate_checkins_for_school_date', {
+    p_school_id: schoolId,
+    p_date: date,
+  });
+  if (error) throw error;
+  return new Set((data || []).map((row: any) => Number(row?.student_id ?? row)));
+}
 
 async function authenticate(req, res, next) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -190,9 +200,9 @@ const auth = [authenticate];
 // always enabled; add-ons require an explicit entitlement. A school with no
 // active subscription no longer silently receives every feature.
 const PLAN_FEATURES: Record<string, string[]> = {
-  basic:    ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','fees'],
-  pro:      ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
-  premium:  ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel','priority_support','fees']
+  basic:    ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','fees'],
+  pro:      ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
+  premium:  ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','gate_first_attendance','security_guard','pickup_alerts','hostel','priority_support','fees']
 };
 
 async function getSchoolPlanFeatures(schoolId: string): Promise<string[]> {
@@ -203,6 +213,13 @@ async function getSchoolPlanFeatures(schoolId: string): Promise<string[]> {
     return [];
   }
   return Object.keys(data || {}).filter(feature => (data as Record<string, boolean>)[feature] === true);
+}
+// Service-role attendance writes bypass RLS, so the API reads the same Premium
+// entitlement as the database trigger. An RPC error fails closed by throwing.
+async function schoolRequiresGateFirst(schoolId: string): Promise<boolean> {
+  const { data, error } = await db.rpc('school_feature_flags', { p_school_id: schoolId });
+  if (error) throw error;
+  return (data as Record<string, boolean> | null)?.gate_first_attendance === true;
 }
 
 // Parent-facing alerts always identify the school. Read the name with the
@@ -237,6 +254,13 @@ const requireFeature = (feature: string) => asyncRoute(async (req: any, res: any
     feature,
     required_plan: Object.entries(PLAN_FEATURES).find(([, f]) => f.includes(feature))?.[0] || 'premium'
   });
+});
+// Shared campus stream: require at least one premium campus entitlement, and
+// cache the full feature list so realtime events can be filtered per client.
+const requireAnyFeature = (...required: string[]) => asyncRoute(async (req: any, res: any, next: any) => {
+  if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
+  if (required.some(feature => req._planFeatures.includes(feature))) return next();
+  return res.status(403).json({ error: 'This feature requires a higher subscription plan. Contact your school owner to upgrade.' });
 });
 
 async function linkedParents(studentId, schoolDb) {
@@ -394,6 +418,8 @@ async function authorizePrivateMedia(req: any, parsed: { path: string; kind: 'st
   const role = req.schoolUser?.role;
   if (parsed.kind === 'gate') {
     if (!['admin', 'security_guard'].includes(role)) return false;
+    const features = await getSchoolPlanFeatures(req.schoolId);
+    if (!features.includes('campus_gate')) return false;
     const { data, error } = await req.db.from('gate_events').select('id').eq('id', parsed.entityId).maybeSingle();
     return !error && !!data;
   }
@@ -507,7 +533,7 @@ async function notifyParents(parents, { kind, title, body, dedupePrefix }, schoo
 
 app.get('/api/health', (_req, res) => res.json({ ok: true, pushEnabled: vapidReady, smsEnabled: !!process.env.ROBASE_API_KEY }));
 
-app.get('/api/campus/events', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'view', 'admin', 'teacher', 'security_guard', 'hostel_staff'), asyncRoute(async (req, res) => {
+app.get('/api/campus/events', ...auth, requireAnyFeature('campus_gate', 'hostel'), requireModuleAccess(['campus_gate','hostel'], 'view', 'admin', 'teacher', 'security_guard', 'hostel_staff'), asyncRoute(async (req, res) => {
   let hostelIds = [];
   let classIds = [];
   if (req.schoolUser.role === 'hostel_staff') {
@@ -529,7 +555,7 @@ app.get('/api/campus/events', ...auth, requireFeature('campus_gate'), requireMod
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
   res.flushHeaders?.();
-  const client = { userId: Number(req.schoolUser.id), role: req.schoolUser.role, customFeatures: req.schoolUser.custom_features || {}, schoolId: req.schoolId, hostelIds, classIds, res };
+  const client = { userId: Number(req.schoolUser.id), role: req.schoolUser.role, customFeatures: req.schoolUser.custom_features || {}, schoolId: req.schoolId, hostelIds, classIds, features: req._planFeatures || [], res };
   campusEventClients.add(client);
   const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`);
   send('ready', { ok: true });
@@ -542,6 +568,7 @@ db.channel('hma-campus-api-events')
     const event = { studentId: payload.new?.id, residenceStatus: payload.new?.residence_status, hostelId: payload.new?.hostel_id };
     if (!event.studentId) return;
     for (const client of campusEventClients) {
+      if (!client.features.includes('hostel')) continue;
       const allowed = String(payload.new?.school_id) === client.schoolId && (client.role === 'admin' || client.role === 'security_guard'
         || client.role === 'teacher' && client.classIds.includes(Number(payload.new?.class_id))
         || client.role === 'hostel_staff' && (client.hostelIds.includes(Number(payload.new?.hostel_id)) || client.hostelIds.includes(Number(payload.old?.hostel_id))));
@@ -549,12 +576,19 @@ db.channel('hma-campus-api-events')
     }
   })
   .on('postgres_changes', { event: '*', schema: 'public', table: 'gate_events' }, payload => {
-    for (const client of campusEventClients) if (String(payload.new?.school_id) === client.schoolId && (['admin', 'security_guard'].includes(client.role) || client.role === 'custom_staff' && ['view', 'manage'].includes(client.customFeatures?.campus_gate))) client.res.write(`event: gate-event\ndata: ${JSON.stringify({ studentId: payload.new?.student_id, eventType: payload.new?.event_type, eventAt: payload.new?.event_at })}\n\n`);
+    for (const client of campusEventClients) {
+      if (String(payload.new?.school_id) !== client.schoolId) continue;
+      if (!client.features.includes('campus_gate')) continue;
+      const allowed = ['admin', 'security_guard'].includes(client.role)
+        || client.role === 'custom_staff' && ['view', 'manage'].includes(client.customFeatures?.campus_gate);
+      if (allowed) client.res.write(`event: gate-event\ndata: ${JSON.stringify({ studentId: payload.new?.student_id, eventType: payload.new?.event_type, eventAt: payload.new?.event_at })}\n\n`);
+    }
   })
   .on('postgres_changes', { event: '*', schema: 'public', table: 'hostel_presence_events' }, payload => {
     const event = { studentId: payload.new?.student_id, hostelId: Number(payload.new?.hostel_id), eventType: payload.new?.event_type };
     for (const client of campusEventClients) {
       if (String(payload.new?.school_id) !== client.schoolId) continue;
+      if (!client.features.includes('hostel')) continue;
       if (client.role === 'admin' || client.role === 'hostel_staff' && client.hostelIds.includes(event.hostelId)
         || client.role === 'custom_staff' && ['view', 'manage'].includes(client.customFeatures?.hostel)) client.res.write(`event: hostel-event\ndata: ${JSON.stringify(event)}\n\n`);
     }
@@ -569,7 +603,7 @@ db.channel('hma-campus-api-events')
 app.get('/api/push/vapid-public-key', (_req, res) => vapidReady
   ? res.json({ publicKey: process.env.VAPID_PUBLIC_KEY }) : res.status(503).json({ error: 'Push notifications are not configured.' }));
 
-app.post('/api/push/subscribe', ...auth, asyncRoute(async (req, res) => {
+app.post('/api/push/subscribe', ...auth, requireFeature('push'), asyncRoute(async (req, res) => {
   const subscription = req.body?.subscription;
   if (!subscription?.endpoint || !subscription?.keys?.p256dh || !subscription?.keys?.auth) return res.status(400).json({ error: 'Invalid push subscription.' });
   const { data: existing, error: existingError } = await req.db.from('push_subscriptions').select('user_id').eq('endpoint', subscription.endpoint).maybeSingle();
@@ -583,7 +617,7 @@ app.post('/api/push/subscribe', ...auth, asyncRoute(async (req, res) => {
   if (error) throw error;
   res.status(204).end();
 }));
-app.delete('/api/push/subscribe', ...auth, asyncRoute(async (req, res) => {
+app.delete('/api/push/subscribe', ...auth, requireFeature('push'), asyncRoute(async (req, res) => {
   const endpoint = String(req.body?.endpoint || '');
   if (!endpoint) return res.status(400).json({ error: 'Subscription endpoint required.' });
   const { error } = await req.db.from('push_subscriptions').delete().eq('user_id', req.schoolUser.id).eq('endpoint', endpoint);
@@ -668,12 +702,11 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !['security_guard', 'hostel_staff'].includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a campus staff role.' });
   }
-  // Operational roles are explicit entitlements; baseline campus gate access
-  // still permits a security guard account.
+  // Operational roles are explicit entitlements. The campus gate is
+  // Premium-only, so add-on guard/pickup flags cannot substitute for it.
   const staffFeatures = await getSchoolPlanFeatures(req.schoolId);
-  if (role === 'security_guard'
-      && !staffFeatures.some(feature => ['campus_gate', 'security_guard', 'pickup_alerts'].includes(feature))) {
-    return res.status(403).json({ error: 'Security Guard accounts require the campus gate feature on this school’s plan.' });
+  if (role === 'security_guard' && !staffFeatures.includes('campus_gate')) {
+    return res.status(403).json({ error: 'Security Guard accounts require the Premium campus gate feature on this school’s plan.' });
   }
   if (role === 'hostel_staff' && !staffFeatures.includes('hostel')) {
     return res.status(403).json({ error: 'Hostel Supervisor accounts require the hostel feature on this school’s plan.' });
@@ -1103,6 +1136,10 @@ app.post('/api/period-attendance', ...auth, requireRoles('admin', 'teacher'), as
   const { data: student, error: studentError } = await req.db.from('students').select('id,class_id').eq('id', studentId).maybeSingle();
   if (studentError) throw studentError;
   if (!student || Number(student.class_id) !== Number(period.class_id)) return res.status(400).json({ error: 'Student is not in this period’s class.' });
+  if (['present', 'late'].includes(status) && await schoolRequiresGateFirst(String(req.schoolId))) {
+    const checkedIn = await gateCheckedInStudents(String(req.schoolId), date);
+    if (!checkedIn.has(studentId)) return res.status(409).json({ error: 'Student must sign in at the gate before attendance can be recorded.' });
+  }
   const { data, error: writeError } = await req.db.from('class_period_attendance').upsert({ timetable_id: timetableId, student_id: studentId, attendance_date: date, status, recorded_by: req.schoolUser.id }, { onConflict: 'timetable_id,student_id,attendance_date' }).select().single();
   if (writeError) throw writeError;
   res.status(200).json(data);

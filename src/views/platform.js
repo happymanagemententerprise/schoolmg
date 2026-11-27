@@ -15,12 +15,12 @@ const ADDON_LABELS = {
 };
 const MAX_ADDONS = 2;
 
-function isStandardPlan(plan, plans = []) {
+function isStandardPlan(plan) {
   if (!plan) return false;
-  if (/standard/i.test(plan.code || '') || /standard/i.test(plan.name || '')) return true;
-  // Basic / Standard / Premium is the usual three-tier catalogue; the middle
-  // plan is the standard one when no plan is literally named "standard".
-  return plans.length === 3 && plans.indexOf(plan) === 1;
+  // tier_level is authoritative; the catalogue order can change and the code
+  // names are only a fallback for older RPC responses.
+  if (plan.tier_level != null) return Number(plan.tier_level) === 2;
+  return /standard/i.test(plan.code || '') || /standard/i.test(plan.name || '');
 }
 
 export function renderPlatformSchools() {
@@ -336,7 +336,7 @@ function wireOnboarding() {
   // native inputs in the DOM makes the whole flow keyboard and screen-reader
   // usable; CSS only replaces their visual chrome.
   function syncAddons() {
-    const standard = isStandardPlan(selectedPlan(), availablePlans);
+    const standard = isStandardPlan(selectedPlan());
     if (addons) addons.hidden = !standard;
     const boxes = addonBoxes();
     const chosen = boxes.filter(box => box.checked);
@@ -503,7 +503,7 @@ function wireOnboarding() {
     const detail = String(error?.message || '');
     const missingRpc = /platform_available_plans|PGRST202|schema cache|could not find the function/i.test(detail);
     showFormMessage(feedback, missingRpc
-      ? 'Could not load plans: public.platform_available_plans() is missing or not visible in this project’s API schema cache. Apply supabase/migrations/20261024044308_platform_school_onboarding.sql to the project this app uses, then reload the API schema cache. No school was created.'
+      ? 'Could not load plans: public.platform_available_plans() is missing or not visible in this project’s API schema cache. Apply the platform onboarding migrations (latest: 20261127120000_premium_gate_tiering.sql), then reload the API schema cache. No school was created.'
       : 'Could not load subscription tiers. Check your SaaS-owner sign-in and database connection, then try again.', 'error');
   });
   form.onsubmit = async event => {
@@ -523,7 +523,7 @@ function wireOnboarding() {
       groupNames: [...new Set([...selectedGroups, ...newGroups])]
     };
     const chosenPlan = availablePlans.find(plan => plan.code === values.planCode);
-    const addonFeatures = isStandardPlan(chosenPlan, availablePlans)
+    const addonFeatures = isStandardPlan(chosenPlan)
       ? [...form.querySelectorAll('input[name="addonFeature"]:checked')].map(input => input.value).slice(0, MAX_ADDONS)
       : [];
     values.enabledFeatures = addonFeatures;

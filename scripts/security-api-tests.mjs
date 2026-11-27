@@ -63,7 +63,7 @@ async function signIn(email) {
   return { token: body.access_token, userId: body.user?.id };
 }
 
-async function api(session, method, path, body) {
+async function api(session, method, path, body, extraHeaders = {}) {
   const res = await fetch(`${cfg.url}${path}`, {
     method,
     headers: {
@@ -71,6 +71,7 @@ async function api(session, method, path, body) {
       Authorization: `Bearer ${session.token}`,
       Accept: 'application/json',
       ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      ...extraHeaders,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
@@ -159,6 +160,7 @@ check('teacher A cannot read events in school B', deniedRead(await api(sessions.
 
 const own = await api(sessions.student, 'GET', `/rest/v1/students?select=id,user_id&user_id=eq.${studentId}`);
 check('student A can read own student row', allowedRead(own) && own.data.length === 1);
+const studentRowId = own.data?.[0]?.id;
 const assigned = await api(sessions.teacher, 'GET', `/rest/v1/students?select=id,class_id&class_id=eq.${cfg.classId}`);
 check('teacher A can read assigned class students', allowedRead(assigned) && assigned.data.length > 0);
 
@@ -166,6 +168,9 @@ check('admin A cannot escalate user in school B', deniedRpc(await api(sessions.a
 check('admin cannot change own role', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(adminId), p_patch: { role: 'teacher' } })));
 check('admin cannot set protected auth_user_id via RPC', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(studentId), p_patch: { auth_user_id: '99999999-9999-4999-8999-999999999999' } })));
 check('student cannot call admin_update_user', deniedRpc(await api(sessions.student, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(studentId), p_patch: { role: 'admin' } })));
+check('basic school cannot assign a security guard role', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', {
+  p_user_id: Number(await publicUserId(sessions.teacher)), p_patch: { role: 'security_guard' },
+})));
 check('student A cannot record fee payment for school B student', deniedRpc(await api(sessions.student, 'POST', '/rest/v1/rpc/record_fee_payment', {
   p_school_id: cfg.schoolB, p_student_id: Number(cfg.otherSchoolStudentId), p_amount: 5000, p_gateway: 'paystack',
   p_reference: `SEC-PAY-${Date.now()}`, p_parent_id: null, p_status: 'successful', p_fee_id: null,
@@ -216,23 +221,65 @@ if (spoofedId) {
 // Feature flags are server-only; clients see the merged entitlement view only.
 const flagRpc = await api(sessions.admin, 'POST', '/rest/v1/rpc/school_feature_flags', { p_school_id: cfg.schoolA });
 check('authenticated user cannot call raw feature-flag RPC', deniedRpc(flagRpc));
-const entitlement = await api(sessions.admin, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolA}&select=plan_code,features`);
-const ownFeatures = entitlement.data?.[0]?.features || {};
-check('basic school has baseline gate but no hostel add-on',
-  entitlement.status < 400 && ownFeatures.campus_gate === true && ownFeatures.hostel !== true);
+const entitlement = await api(sessions.admin, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolA}&select=plan_code,tier_level,features`);
+const ownEntitlement = entitlement.data?.[0] || {};
+const ownFeatures = ownEntitlement.features || {};
+check('basic school has no campus gate, gate-first or hostel feature',
+  entitlement.status < 400 && Number(ownEntitlement.tier_level) === 1
+    && ownFeatures.campus_gate !== true && ownFeatures.gate_first_attendance !== true
+    && ownFeatures.hostel !== true);
+const gateRowsDenied = await api(sessions.teacher, 'GET', `/rest/v1/gate_events?select=id&school_id=eq.${cfg.schoolA}`);
+check('basic school cannot read gate events', deniedRead(gateRowsDenied));
 const hostelsDenied = await campusApiFor(sessions.admin, 'GET', '/api/hostels');
 check('basic school cannot use the hostel API', hostelsDenied.status === 403);
+const gateRosterDenied = await campusApiFor(sessions.admin, 'GET', '/api/campus/roster');
+check('basic school cannot use the gate roster API', gateRosterDenied.status === 403);
+const gateCheckinDenied = await campusApiFor(sessions.admin, 'POST', '/api/gate/checkin', {
+  student_id: Number(studentRowId), event_type: 'arrival', method: 'manual',
+});
+check('basic school cannot record gate check-ins', gateCheckinDenied.status === 403);
+const pushDenied = await campusApiFor(sessions.admin, 'POST', '/api/push/subscribe', {
+  subscription: { endpoint: 'https://example.invalid/push', keys: { p256dh: 'x', auth: 'y' } },
+});
+check('basic school cannot subscribe to push notifications', pushDenied.status === 403);
 const addonRpcDenied = await api(sessions.admin, 'POST', '/rest/v1/rpc/platform_set_school_enabled_features', {
   p_school_id: cfg.schoolA, p_features: {},
 });
 check('school admin cannot call the platform add-on RPC', deniedRpc(addonRpcDenied));
 
+// Gate-first attendance is Premium-only. Basic attendance keeps its normal
+// behavior; absences never need a gate arrival on any tier.
+const gateDate = '2030-01-04';
+const presentWithoutGate = await api(sessions.teacher, 'POST', '/rest/v1/attendance_daily?on_conflict=student_id,term_id,week_number,day_index', {
+  student_id: Number(studentRowId), term_id: Number(cfg.ownSchoolTermId), school_id: cfg.schoolA,
+  week_number: 16, day_index: 4, attendance_date: gateDate, status: 'present',
+}, { Prefer: 'resolution=merge-duplicates' });
+check('basic school attendance is not gate-first',
+  presentWithoutGate.status >= 200 && presentWithoutGate.status < 300);
+const absentWithoutGate = await api(sessions.teacher, 'POST', '/rest/v1/attendance_daily?on_conflict=student_id,term_id,week_number,day_index', {
+  student_id: Number(studentRowId), term_id: Number(cfg.ownSchoolTermId), school_id: cfg.schoolA,
+  week_number: 15, day_index: 3, attendance_date: '2030-01-03', status: 'absent',
+}, { Prefer: 'resolution=merge-duplicates' });
+check('absent attendance is allowed without a gate check-in',
+  absentWithoutGate.status >= 200 && absentWithoutGate.status < 300);
+const gateListDeniedForTeacher = await api(sessions.teacher, 'POST', '/rest/v1/rpc/gate_checkins_for_school_date', {
+  p_school_id: cfg.schoolA, p_date: gateDate,
+});
+check('basic school staff cannot read gate check-in IDs', deniedRpc(gateListDeniedForTeacher));
+const gateListDenied = await api(sessions.student, 'POST', '/rest/v1/rpc/gate_checkins_for_school_date', {
+  p_school_id: cfg.schoolA, p_date: gateDate,
+});
+check('students cannot read gate check-in IDs', deniedRpc(gateListDenied));
+
 // The premium school's existing hostel access is preserved by an explicit
 // entitlement, and the legacy full-access marker is not client-writable.
-const premiumEntitlement = await api(sessions.studentB, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolB}&select=plan_code,features`);
-const premiumFeatures = premiumEntitlement.data?.[0]?.features || {};
-check('premium school retains its hostel entitlement',
-  premiumEntitlement.status < 400 && premiumFeatures.hostel === true);
+const premiumEntitlement = await api(sessions.studentB, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolB}&select=plan_code,tier_level,features`);
+const premiumRow = premiumEntitlement.data?.[0] || {};
+const premiumFeatures = premiumRow.features || {};
+check('premium school retains gate, gate-first and hostel entitlements',
+  premiumEntitlement.status < 400 && Number(premiumRow.tier_level) === 4
+    && premiumFeatures.campus_gate === true && premiumFeatures.gate_first_attendance === true
+    && premiumFeatures.hostel === true);
 const rawSubscription = await api(sessions.studentB, 'GET', `/rest/v1/school_subscriptions?select=id,plan_code&school_id=eq.${cfg.schoolB}`);
 check('entitlement view does not expose raw subscription rows', deniedRead(rawSubscription));
 

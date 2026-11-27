@@ -39,12 +39,16 @@ Apply these in order to the linked Supabase project:
 6. `supabase/migrations/20261126153000_service_role_least_privilege.sql`
 7. `supabase/migrations/20261126154000_entitlement_authority_and_marker_guard.sql`
 8. `supabase/migrations/20261127000000_platform_onboarding_addon_features.sql`
+9. `supabase/migrations/20261127010000_gate_first_attendance.sql`
+10. `supabase/migrations/20261127120000_premium_gate_tiering.sql`
 
-All are wrapped in transactions, idempotent, and additive. They were applied
-sequentially to the linked project during this review. Avoid parallel
-`--linked` CLI calls; that previously produced a temporary login-role race.
-After migration 8, reload PostgREST with `NOTIFY pgrst, 'reload schema';` so the
-new SaaS-owner RPC is visible.
+All are wrapped in transactions and are safe to rerun. They were applied
+sequentially to the linked project during this review; no account, password,
+`auth_user_id` mapping, or attendance history is deleted or rewritten. Avoid
+parallel `--linked` CLI calls; that previously produced a temporary login-role
+race.
+After migrations 8, 9 and 10, reload PostgREST with
+`NOTIFY pgrst, 'reload schema';` so the new RPCs and view columns are visible.
 
 One-time data step: `node scripts/migrate-private-media.mjs` copies legacy
 private-style objects from `tenant-assets` to `tenant-private`. It uses an
@@ -106,7 +110,13 @@ merge to `main` without review.
 - `public.school_feature_flags(uuid)` and `private.school_has_feature()` are the
   server-side authority. Baseline modules are on for every active school;
   add-ons require an active/trialing entitlement, an explicit add-on toggle,
-  or the reviewed legacy marker.
+  or the reviewed legacy marker. `campus_gate` and `gate_first_attendance`
+  are not baseline: only Premium (`tier_level = 4`) or legacy full access
+  unlocks them.
+- `subscription_plans.tier_level` is a DB-backed rank (basic 1, standard 2,
+  pro 3, premium 4) maintained by trigger. `platform_available_plans()` and
+  `school_entitlements` expose it, so onboarding no longer guesses “Standard”
+  from catalog position.
 - `public.school_entitlements` is a definer view filtered by
   `private.has_school_access()`. This keeps premium plan data visible to the
   premium school without exposing raw `school_subscriptions` rows to clients.
@@ -114,15 +124,36 @@ merge to `main` without review.
   write that changes either is rejected by a trigger. Service-role maintenance
   (`auth.uid()` NULL) remains possible.
 - Standard-tier onboarding can attach up to two premium add-ons through the
-  SaaS-owner-only `platform_set_school_enabled_features(uuid, jsonb)` RPC. It
-  validates an object with at most two allowed keys (`security_guard`,
-  `pickup_alerts`, `hostel`, `priority_support`) and uses a private,
-  transaction-scoped marker table so this definer RPC can pass the marker
-  trigger without giving clients any way to bypass it.
+  SaaS-owner-only `platform_set_school_enabled_features(uuid, jsonb)` RPC. The
+  RPC now checks `tier_level = 2` (or the legacy marker), validates an object
+  with at most two allowed keys (`security_guard`, `pickup_alerts`, `hostel`,
+  `priority_support`), and uses a private, transaction-scoped marker table so
+  this definer RPC can pass the marker trigger without giving clients any way
+  to bypass it. Add-ons cannot grant the campus gate itself.
 - Client `Data.hasFeature()` and both server backends fail closed for unknown
-  schools or RPC errors. The premium school's existing hostel access is
-  preserved by its active premium subscription; basic schools keep baseline
-  gate access but do not receive hostel or other add-ons.
+  schools or RPC errors. The premium school's existing hostel and gate access
+  is preserved by its active premium subscription; basic schools no longer see
+  gate UI, gate APIs, pickup PINs, guard roles, or hostel controls.
+
+### Gate-first attendance (Premium only)
+
+- On schools with the `gate_first_attendance` entitlement, `present` and `late`
+  marks on `attendance`, `attendance_daily`, and `class_period_attendance` are
+  rejected unless the student has an `arrival` gate event on the same
+  Africa/Lagos school date. Basic/Standard/Pro schools keep their normal
+  attendance behavior. Existing rows are untouched.
+- `absent`, `unmarked`, and `excused` remain recordable without a gate event,
+  so a missed check-in is not silently converted into a missing register.
+- Browser writes are enforced by database triggers. Service-role campus API
+  writes are checked in both `campus-api` and `server/index.js` because service
+  role bypasses RLS; entitlement lookup failures fail closed. Service-role
+  maintenance/imports remain possible.
+- `gate_checkins_for_school_date(uuid, date)` returns only checked-in student
+  IDs to Premium school staff and the campus API. Students, parents, and basic
+  school staff cannot call it, and gate-event details are never returned.
+- Offline daily-register saves verify gate check-ins only on Premium-entitled
+  schools; if verification is unavailable there, positive marks are refused.
+  Absence-only saves still queue normally on every tier.
 
 ### Audit actor IDs and service role
 
@@ -134,16 +165,20 @@ merge to `main` without review.
   checked-in code. `TRUNCATE`, `TRIGGER`, and `REFERENCES` were removed; unused
   relations, `platform_owner_invites`, and broad future defaults were revoked.
 - Remaining service-role RPC EXECUTE grants: `confirm_payment(text)`,
-  `school_feature_flags(uuid)`, `birthday_digest()`, `preclass_push_scan()`.
-  `hma_initials(text)` was inherited via `PUBLIC` and is now revoked.
+  `school_feature_flags(uuid)`, `birthday_digest()`, `preclass_push_scan()`,
+  and `gate_checkins_for_school_date(uuid, date)`. `hma_initials(text)` was
+  inherited via `PUBLIC` and is now revoked.
 
 ### Realtime
 
 `students`, `gate_events`, `hostel_presence_events`, and `timetable_swaps`
 remain in `supabase_realtime` because the live UI and both SSE backends rely on
-them. RLS restricts the rows each authenticated session can receive. Removing
-those tables would break live direct-browser Realtime, so this is an accepted
-architectural choice rather than an unfixed bypass.
+them. RLS restricts the rows each authenticated session can receive. Both SSE
+backends also cache each subscriber's plan features at connection time and
+filter gate/hostel events by that entitlement, so an add-on role cannot receive
+Premium gate streams. Removing those tables would break live direct-browser
+Realtime, so this is an accepted architectural choice rather than an unfixed
+bypass.
 
 ## Verification
 
@@ -154,7 +189,7 @@ repo. Configure with `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 `SECURITY_TEST_PASSWORD`, and `SECURITY_TEST_OTHER_SCHOOL_USER_ID`; optional
 IDs/API URL can also be overridden.
 
-Latest live result: **42/42 checks passed**, including:
+Latest live result: **51/51 checks passed**, including:
 
 - cross-school reads for classes, students, assignments, score uploads, and
   events; inactive/unmapped users
@@ -164,9 +199,13 @@ Latest live result: **42/42 checks passed**, including:
 - principal cross-school term publish and exam-portal approval denied; own-school
   approval succeeds
 - `requested_by` / `decided_by` actor spoofing denied
-- raw feature-flag RPC denied; basic school has gate but no hostel; hostel API
-  denied; premium school retains hostel; raw subscription rows stay hidden;
+- raw feature-flag RPC denied; basic tier is rank 1 with no gate, gate-first or
+  hostel features; gate-event reads, gate roster/check-in APIs, hostel API,
+  push subscribe and security-guard role assignment denied; premium tier is
+  rank 4 with gate, gate-first and hostel; raw subscription rows stay hidden;
   school admins cannot call the SaaS-owner add-on RPC
+- basic attendance is not gate-first; absence is allowed; basic staff and
+  students cannot read gate check-in IDs
 - public and private Storage prefixes scoped; private media no longer served
   from the public bucket or uploadable there; cross-school signed URLs denied
 
@@ -178,8 +217,12 @@ Other checks:
   passed; the live column is `NOT NULL DEFAULT true`
 - entitlement marker guard — transaction-local probe confirmed browser writes
   are denied and service/maintenance writes still succeed
+- Premium gate-first probe — with the non-production Basic fixture temporarily
+  entitled, a `present` mark was rejected without an arrival and accepted after
+  a same-day arrival; the entitlement flags, gate event and probe attendance
+  rows were reverted/removed afterwards
 - service-role grants — live SQL audit confirmed only the intended relations
-  and four RPCs remain callable
+  and five RPCs remain callable
 - private media counts — live Storage audit confirmed the migration result
 
 ### Not directly tested
@@ -192,6 +235,10 @@ Other checks:
 - Browser visual regression for signed URL expiry/refresh, gate thumbprint
   clicks, and the new onboarding selector was not automated in this suite; the
   code path builds successfully.
+- The `campus-api` period-attendance gate check was deployed but not exercised
+  with a live timetable because no fixture period had students on the test
+  date. The database trigger, direct browser API path, and staff/student RPC
+  boundaries were exercised live.
 - `TODO.md` still contains older production-drift notes. The live snapshots for
   this review showed those specific items already hardened, so they were not
   re-fixed.

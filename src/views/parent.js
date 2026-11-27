@@ -87,7 +87,7 @@ export function renderParentDashboard() {
   renderEventsList('par-events-list', 5);
   const pinPanel = $('parent-pickup-pin-form')?.closest('.panel');
   if (pinPanel) {
-    pinPanel.hidden = !['campus_gate', 'security_guard', 'pickup_alerts'].some(feature => Data.hasFeature(feature));
+    pinPanel.hidden = !Data.hasFeature('campus_gate');
   }
   bindPickupPinForm();
 }

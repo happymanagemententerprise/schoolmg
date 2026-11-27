@@ -3200,7 +3200,13 @@ function renderClassAttendance(focusSid = null) {
       const st = draft[s.id][w][d];
       marks[s.id] = st || 'absent'; // unmarked → absent on save
     });
-    await Data.saveDailyDay(w, d, marks, term);
+    const saved = await Data.saveDailyDay(w, d, marks, term);
+    if (!saved) {
+      toast(Data.lastAttendanceBlock?.()?.reason === 'gate_checkin'
+        ? 'Gate check-in is required before Present/Late marks can be saved.'
+        : 'Register not saved. Check your connection and try again.', 'error');
+      return;
+    }
     toast(`Register saved · ${ATT_DAYS_FULL[d]}, Week ${w}.`);
     drawWeekly();
     refreshStats();

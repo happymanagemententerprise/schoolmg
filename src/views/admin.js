@@ -931,9 +931,13 @@ export async function renderPeopleTab(tab) {
 
   } else if (tab === 'students-all') {
     const students = directoryStudents();
+    const hostelEnabled = Data.hasFeature('hostel');
     let hostels = [];
-    try { hostels = await Data.fetchHostels(); } catch (err) { console.warn('[HMA] hostel list unavailable:', err.message); }
-    wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Admission no</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Academic status</th><th>Residence</th><th></th></tr></thead><tbody>` +
+    if (hostelEnabled) {
+      try { hostels = await Data.fetchHostels(); } catch (err) { console.warn('[HMA] hostel list unavailable:', err.message); }
+    }
+    const residenceHeader = hostelEnabled ? '<th>Residence</th>' : '';
+    wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Admission no</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Academic status</th>${residenceHeader}<th></th></tr></thead><tbody>` +
       (students.length ? students.map(s => {
         const profile = !s._profileMissing;
         const account = Data.users().find(u => String(u.id) === String(s._userId));
@@ -950,22 +954,24 @@ export async function renderPeopleTab(tab) {
           <td><span class="score">${profile ? `${avg}%` : '—'}</span></td>
           <td class="muted-cell">${rank !== null ? ordinal(rank) : '—'}</td>
           <td>${profile ? `<span class="status ${statusClass(status)}">${status}</span>` : '<span class="status review">Student profile missing</span>'}</td>
-          <td>${profile ? `<div class="form-row tight"><select data-residence-status="${esc(s.id)}" aria-label="Residence status for ${esc(s.name)}"><option value="DAY_STUDENT" ${s.residenceStatus !== 'BOARDER' ? 'selected' : ''}>Day student</option><option value="BOARDER" ${s.residenceStatus === 'BOARDER' ? 'selected' : ''}>Boarder</option></select><select data-residence-hostel="${esc(s.id)}" aria-label="Hostel for ${esc(s.name)}"><option value="">Choose hostel</option>${hostels.map(h => `<option value="${h.id}" ${String(h.id) === String(s.hostelId) ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select><button type="button" class="btn-sm-save" data-save-residence="${esc(s.id)}">Save</button></div>` : '—'}</td>
+          ${hostelEnabled ? `<td>${profile ? `<div class="form-row tight"><select data-residence-status="${esc(s.id)}" aria-label="Residence status for ${esc(s.name)}"><option value="DAY_STUDENT" ${s.residenceStatus !== 'BOARDER' ? 'selected' : ''}>Day student</option><option value="BOARDER" ${s.residenceStatus === 'BOARDER' ? 'selected' : ''}>Boarder</option></select><select data-residence-hostel="${esc(s.id)}" aria-label="Hostel for ${esc(s.name)}"><option value="">Choose hostel</option>${hostels.map(h => `<option value="${h.id}" ${String(h.id) === String(s.hostelId) ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select><button type="button" class="btn-sm-save" data-save-residence="${esc(s.id)}">Save</button></div>` : '—'}</td>` : ''}
           <td>${profile ? studentRowMenu(s.id) : ''}</td>
         </tr>`;
-      }).join('') : '<tr><td colspan="10" class="muted-cell">No student accounts found.</td></tr>') + '</tbody></table>';
+      }).join('') : `<tr><td colspan="${hostelEnabled ? 10 : 9}" class="muted-cell">No student accounts found.</td></tr>`) + '</tbody></table>';
     if (students.length) bindStudentRowMenus();
-    $all('[data-save-residence]').forEach(button => button.addEventListener('click', async () => {
-      const id = button.dataset.saveResidence;
-      const residence = $q(`[data-residence-status="${id}"]`)?.value;
-      const hostelId = $q(`[data-residence-hostel="${id}"]`)?.value || null;
-      button.disabled = true;
-      try {
-        await Data.updateResidenceStatus(id, residence, hostelId);
-        toast('Student residence status updated.');
-      } catch (err) { toast(err.message || 'Could not update residence status.', 'error'); }
-      finally { button.disabled = false; }
-    }));
+    if (hostelEnabled) {
+      $all('[data-save-residence]').forEach(button => button.addEventListener('click', async () => {
+        const id = button.dataset.saveResidence;
+        const residence = $q(`[data-residence-status="${id}"]`)?.value;
+        const hostelId = $q(`[data-residence-hostel="${id}"]`)?.value || null;
+        button.disabled = true;
+        try {
+          await Data.updateResidenceStatus(id, residence, hostelId);
+          toast('Student residence status updated.');
+        } catch (err) { toast(err.message || 'Could not update residence status.', 'error'); }
+        finally { button.disabled = false; }
+      }));
+    }
 
   } else {
     wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Children</th><th></th></tr></thead><tbody>` +

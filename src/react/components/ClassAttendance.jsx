@@ -102,8 +102,17 @@ export default function ClassAttendance({ focusSid = null }) {
     try {
       const saved = await Data.saveDailyDay(week, day, marks, term, selectedDate);
       if (!saved) {
-        setSaveState({ tone: 'error', message: 'Could not save this register. Your previous saved marks have been restored.' });
-        toast('Register not saved. Check your connection and try again.', 'error');
+        const block = Data.lastAttendanceBlock?.();
+        const names = (block?.studentIds || [])
+          .map(id => students.find(student => String(student.id) === String(id))?.name || `Student ${id}`)
+          .join(', ');
+        const gateMessage = block?.reason === 'gate_checkin'
+          ? `${names || 'This student'} must sign in at the gate before Present/Late marks can be saved.`
+          : block?.reason === 'gate_checkin_unavailable'
+            ? 'Gate check-ins could not be verified. Reconnect and try again.'
+            : 'Could not save this register. Your previous saved marks have been restored.';
+        setSaveState({ tone: 'error', message: gateMessage });
+        toast(gateMessage, 'error');
         setDraft(buildDraft());
         return;
       }
