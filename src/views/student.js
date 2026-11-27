@@ -16,6 +16,17 @@ import { mount as _reactMount } from '../react/mount.js';
 import QuizTaker from '../react/components/QuizTaker.jsx';
 import StudentResults from '../react/components/StudentResults.jsx';
 
+// Private photo URLs are short-lived; refresh just this image when it expires.
+document.addEventListener('error', async event => {
+  const img = event.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset.photoPath) return;
+  try {
+    const resolved = await Data.resolvePrivateMedia([img.dataset.photoPath]);
+    const fresh = resolved[img.dataset.photoPath]?.url;
+    if (fresh) img.src = fresh;
+  } catch { /* Non-fatal: initials remain available as the fallback. */ }
+}, true);
+
 // ── Student dashboard ─────────────────────────────────────────
 export function renderStudentDashboard() {
   const currentUser = getCurrentUser();
@@ -37,7 +48,8 @@ export function renderStudentDashboard() {
   $('std-name').textContent         = s.name;
   $('std-class').textContent        = `${cl?.name || '—'} · ${Data.session().name}${cl?.stream ? ' · ' + cl.stream : ''}`;
   if (s.photoUrl) {
-    $('std-avatar').innerHTML = `<img src="${esc(s.photoUrl)}" alt="${esc(s.name)}">`;
+    const pathAttr = s.photoPath ? ` data-photo-path="${esc(s.photoPath)}"` : '';
+    $('std-avatar').innerHTML = `<img src="${esc(s.photoUrl)}"${pathAttr} alt="${esc(s.name)}">`;
     $('std-avatar').className = 'avatar has-photo';
   } else {
     $('std-avatar').textContent = s.initials;

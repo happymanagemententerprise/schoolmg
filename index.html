@@ -294,6 +294,39 @@
           <section class="owner-onboarding-section" aria-labelledby="owner-tier-heading">
             <div class="owner-section-heading"><div><h3 id="owner-tier-heading">Choose a tier</h3><p>Select the subscription plan for this school.</p></div></div>
             <fieldset class="owner-tier-fieldset"><legend class="sr-only">Subscription tier</legend><div id="owner-tier-options" class="owner-tier-options" aria-busy="true"><span class="muted-cell">Loading tiers…</span></div></fieldset>
+            <div id="owner-standard-addons" class="owner-addons" hidden>
+              <div class="owner-addons-head">
+                <div><h4>Add premium features</h4><p>Standard covers the essentials. Add up to two Premium features for this school.</p></div>
+                <span id="owner-addons-count" class="owner-addons-count" aria-live="polite">0 of 2 selected</span>
+              </div>
+              <div class="owner-addons-grid" role="group" aria-label="Premium add-on features">
+                <label class="owner-addon">
+                  <input type="checkbox" name="addonFeature" value="security_guard">
+                  <span class="owner-addon-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="owner-addon-copy"><strong>Security guard desk</strong><small>Guard sign-in and the campus incident register.</small></span>
+                  <span class="owner-addon-tag">Premium</span>
+                </label>
+                <label class="owner-addon">
+                  <input type="checkbox" name="addonFeature" value="pickup_alerts">
+                  <span class="owner-addon-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="owner-addon-copy"><strong>Parent pickup alerts</strong><small>Notify a parent when their child is checked out.</small></span>
+                  <span class="owner-addon-tag">Premium</span>
+                </label>
+                <label class="owner-addon">
+                  <input type="checkbox" name="addonFeature" value="hostel">
+                  <span class="owner-addon-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="owner-addon-copy"><strong>Hostel presence</strong><small>Track boarding students and room movement.</small></span>
+                  <span class="owner-addon-tag">Premium</span>
+                </label>
+                <label class="owner-addon">
+                  <input type="checkbox" name="addonFeature" value="priority_support">
+                  <span class="owner-addon-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg></span>
+                  <span class="owner-addon-copy"><strong>Priority support</strong><small>Front-of-queue help for this school.</small></span>
+                  <span class="owner-addon-tag">Premium</span>
+                </label>
+              </div>
+              <p id="owner-addons-hint" class="owner-addons-hint">Optional. Choose one or two; deselect one to swap a feature.</p>
+            </div>
             <p id="owner-plan-price" class="owner-plan-price" aria-live="polite"></p>
           </section>
           <div id="owner-onboarding-feedback" class="form-feedback mt8" role="status" aria-live="polite" hidden></div>

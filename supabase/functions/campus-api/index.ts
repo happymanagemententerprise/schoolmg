@@ -186,28 +186,23 @@ const requireModuleAccess = (feature: string | string[], access: 'view' | 'manag
 const auth = [authenticate];
 
 // ── Plan / feature guard ─────────────────────────────────────
-// Checks the school's active subscription plan against the required feature.
-// A school with NO active subscription (legacy / bootstrap) is treated as
-// full access so it is never locked out. Only schools onboarded through
-// platform_onboard_school — which always stamp a plan — are gated.
+// The database view/RPC is the single source of truth. Baseline modules are
+// always enabled; add-ons require an explicit entitlement. A school with no
+// active subscription no longer silently receives every feature.
 const PLAN_FEATURES: Record<string, string[]> = {
   basic:    ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','fees'],
   pro:      ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','campus_gate','assignments','lms','analytics','leaderboards','parent_attendance','push','fees'],
   premium:  ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel','priority_support','fees']
 };
 
-async function getSchoolPlanFeatures(schoolId: string): Promise<string[] | null> {
-  const { data: sub } = await rawFrom('school_subscriptions')
-    .select('plan_code, status')
-    .eq('school_id', schoolId)
-    .eq('status', 'active')
-    .order('starts_on', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (!sub) return null; // no subscription = full access (legacy school)
-  const { data: school } = await rawFrom('schools').select('enabled_features').eq('id', schoolId).maybeSingle();
-  const addOns = Object.entries(school?.enabled_features || {}).filter(([, enabled]) => enabled === true).map(([feature]) => feature);
-  return [...new Set([...(PLAN_FEATURES[sub.plan_code] || []), ...addOns])];
+async function getSchoolPlanFeatures(schoolId: string): Promise<string[]> {
+  if (!schoolId) return [];
+  const { data, error } = await db.rpc('school_feature_flags', { p_school_id: schoolId });
+  if (error) {
+    console.warn('[features] could not load entitlements; failing closed:', error.message);
+    return [];
+  }
+  return Object.keys(data || {}).filter(feature => (data as Record<string, boolean>)[feature] === true);
 }
 
 // Parent-facing alerts always identify the school. Read the name with the
@@ -235,9 +230,8 @@ const requireFeature = (feature: string) => asyncRoute(async (req: any, res: any
   if (!req._planFeatures) {
     req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
   }
-  const features: string[] | null = req._planFeatures;
-  // null = no subscription row = legacy full access
-  if (features === null || features.includes(feature)) return next();
+  const features: string[] = req._planFeatures;
+  if (features.includes(feature)) return next();
   return res.status(403).json({
     error: `This feature requires a higher subscription plan. Contact your school owner to upgrade.`,
     feature,
@@ -365,14 +359,6 @@ async function verifyPickupPin(parentId, pin, ip, schoolDb) {
   return { ok: false, locked: failures >= 5 };
 }
 
-function gateEventForClient(event) {
-  if (!event) return event;
-  const { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
-    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message, thumbprint_url } = event;
-  return { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
-    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message, thumbprint_url };
-}
-
 // Gate check-in accepts a compressed thumbprint image as a data URL so the
 // guard can attach it without a second upload round-trip.
 function imageBlobFromDataUrl(value: string): { blob: Blob; extension: string } | null {
@@ -387,6 +373,73 @@ function imageBlobFromDataUrl(value: string): { blob: Blob; extension: string } 
     blob: new Blob([bytes], { type: `image/${match[1]}` }),
     extension: match[1] === 'jpeg' ? 'jpg' : match[1]
   };
+}
+
+// Private media is stored outside the public bucket and only ever exposed as
+// a short-lived signed URL. Paths are validated against the authenticated
+// school and the caller's relationship to the student/event.
+const PRIVATE_MEDIA_TTL_SECONDS = 300;
+function parsePrivateMediaPath(rawPath: unknown) {
+  const value = String(rawPath || '').replace(/^\/+/, '');
+  const schoolPattern = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+  const student = new RegExp(`^schools/(${schoolPattern})/students/(\\d+)/photo-[A-Za-z0-9._-]+\\.(jpe?g|png|webp)$`, 'i').exec(value);
+  if (student) return { path: value, kind: 'student' as const, schoolId: student[1], entityId: Number(student[2]) };
+  const gate = new RegExp(`^schools/(${schoolPattern})/gate/(\\d+)\\.(jpe?g|png|webp)$`, 'i').exec(value);
+  if (gate) return { path: value, kind: 'gate' as const, schoolId: gate[1], entityId: Number(gate[2]) };
+  return null;
+}
+
+async function authorizePrivateMedia(req: any, parsed: { path: string; kind: 'student' | 'gate'; schoolId: string; entityId: number }) {
+  if (parsed.schoolId !== req.schoolId) return false;
+  const role = req.schoolUser?.role;
+  if (parsed.kind === 'gate') {
+    if (!['admin', 'security_guard'].includes(role)) return false;
+    const { data, error } = await req.db.from('gate_events').select('id').eq('id', parsed.entityId).maybeSingle();
+    return !error && !!data;
+  }
+  const { data: student, error } = await req.db.from('students').select('id,user_id,class_id').eq('id', parsed.entityId).maybeSingle();
+  if (error || !student) return false;
+  if (role === 'admin') return true;
+  if (role === 'student') return Number(student.user_id) === Number(req.schoolUser.id);
+  if (role === 'teacher') {
+    const { data: link } = await req.db.from('teacher_classes').select('id')
+      .eq('teacher_id', req.schoolUser.id).eq('class_id', student.class_id).limit(1).maybeSingle();
+    return !!link;
+  }
+  if (role === 'parent') {
+    const { data: link } = await req.db.from('parent_students').select('id')
+      .eq('parent_id', req.schoolUser.id).eq('student_id', student.id).limit(1).maybeSingle();
+    return !!link;
+  }
+  return false;
+}
+
+async function signedPrivateUrls(req: any, paths: string[]) {
+  const expiresAt = new Date(Date.now() + PRIVATE_MEDIA_TTL_SECONDS * 1000).toISOString();
+  const urls: Array<{ path: string; url: string; expiresAt: string }> = [];
+  for (const rawPath of paths) {
+    const parsed = parsePrivateMediaPath(rawPath);
+    if (!parsed || !(await authorizePrivateMedia(req, parsed))) continue;
+    const { data, error } = await db.storage.from('tenant-private').createSignedUrl(parsed.path, PRIVATE_MEDIA_TTL_SECONDS);
+    if (error || !data?.signedUrl) continue;
+    urls.push({ path: parsed.path, url: data.signedUrl, expiresAt });
+  }
+  return urls;
+}
+
+async function gateEventForClient(req: any, event: any) {
+  if (!event) return event;
+  const { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
+    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message,
+    thumbprint_url, thumbprint_path } = event;
+  let signedThumbprint = thumbprint_url || null;
+  if (thumbprint_path) {
+    const signed = await signedPrivateUrls(req, [thumbprint_path]);
+    signedThumbprint = signed[0]?.url || null;
+  }
+  return { id, student_id, event_type, event_at, parent_sms_status, dropoff_by_type,
+    dropoff_person_name, vehicle_color, vehicle_model, vehicle_plate, notification_message,
+    thumbprint_url: signedThumbprint, thumbprint_path };
 }
 
 function toE164(value: string): string {
@@ -562,12 +615,20 @@ app.get('/api/campus/roster', ...auth, requireFeature('campus_gate'), requireMod
     guardiansByStudent.set(String(link.student_id), list);
   }
   const { data: events, error: eventError } = ids.length
-    ? await req.db.from('gate_events').select('student_id,event_type,event_at,parent_sms_status,vehicle_color,vehicle_model,vehicle_plate,dropoff_person_name,notification_message,thumbprint_url').in('student_id', ids).order('event_at', { ascending: false })
+    ? await req.db.from('gate_events').select('student_id,event_type,event_at,parent_sms_status,vehicle_color,vehicle_model,vehicle_plate,dropoff_person_name,notification_message,thumbprint_path').in('student_id', ids).order('event_at', { ascending: false })
     : { data: [], error: null };
   if (eventError) throw eventError;
   const latest = new Map();
   for (const event of events || []) if (!latest.has(String(event.student_id))) latest.set(String(event.student_id), event);
-  res.json((data || []).map(student => ({ ...student, guardians: guardiansByStudent.get(String(student.id)) || [], last_gate_event: latest.get(String(student.id)) || null })));
+  const roster = (data || []).map(student => ({ ...student, guardians: guardiansByStudent.get(String(student.id)) || [], last_gate_event: latest.get(String(student.id)) || null }));
+  const thumbPaths = [...new Set(roster.map(row => row.last_gate_event?.thumbprint_path).filter(Boolean))];
+  const signed = await signedPrivateUrls(req, thumbPaths);
+  const signedByPath = new Map(signed.map(item => [item.path, item]));
+  for (const row of roster) {
+    if (!row.last_gate_event?.thumbprint_path) continue;
+    row.last_gate_event.thumbprint_url = signedByPath.get(row.last_gate_event.thumbprint_path)?.url || null;
+  }
+  res.json(roster);
 }));
 
 app.get('/api/hostels', ...auth, requireFeature('hostel'), requireModuleAccess('hostel', 'view', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
@@ -607,14 +668,14 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !['security_guard', 'hostel_staff'].includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a campus staff role.' });
   }
-  // Operational roles are premium features. Legacy schools with no
-  // subscription row keep full access, so their admins are not blocked.
+  // Operational roles are explicit entitlements; baseline campus gate access
+  // still permits a security guard account.
   const staffFeatures = await getSchoolPlanFeatures(req.schoolId);
-  if (role === 'security_guard' && staffFeatures !== null
+  if (role === 'security_guard'
       && !staffFeatures.some(feature => ['campus_gate', 'security_guard', 'pickup_alerts'].includes(feature))) {
     return res.status(403).json({ error: 'Security Guard accounts require the campus gate feature on this school’s plan.' });
   }
-  if (role === 'hostel_staff' && staffFeatures !== null && !staffFeatures.includes('hostel')) {
+  if (role === 'hostel_staff' && !staffFeatures.includes('hostel')) {
     return res.status(403).json({ error: 'Hostel Supervisor accounts require the hostel feature on this school’s plan.' });
   }
   const { data: created, error: authError } = await db.auth.admin.createUser({
@@ -660,7 +721,7 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
     const manageableModules = new Set(['classes','subjects','timetable','attendance','grades','promotion','fees','assignments','lms','push','campus_gate','hostel']);
     if (selected.some(([feature, access]) => (access === 'manage' || access === true) && !manageableModules.has(feature))) return res.status(400).json({ error: 'Manage access is not available for one of the selected view-only modules.' });
     const schoolFeatures = await getSchoolPlanFeatures(req.schoolId);
-    if (schoolFeatures !== null && selected.some(([feature]) => !schoolFeatures.includes(feature))) {
+    if (selected.some(([feature]) => !schoolFeatures.includes(feature))) {
       return res.status(403).json({ error: 'The selected feature is not available on this school’s plan.' });
     }
     customTitle = title;
@@ -832,7 +893,7 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return res.status(400).json({ error: 'Refresh the form and try again.' });
   const { data: duplicate, error: duplicateError } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
   if (duplicateError) throw duplicateError;
-  if (duplicate) return res.status(200).json(gateEventForClient(duplicate));
+  if (duplicate) return res.status(200).json(await gateEventForClient(req, duplicate));
   const { data: matches, error: studentError } = await req.db.from('students')
     .select('id,admission_no,status,residence_status,users!students_user_id_fkey(name)')
     .eq('admission_no', admissionNumber).limit(5);
@@ -848,23 +909,22 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   }).select().single();
   if (error?.code === '23505') {
     const { data: existing } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
-    if (existing) return res.status(200).json(gateEventForClient(existing));
+    if (existing) return res.status(200).json(await gateEventForClient(req, existing));
   }
   if (error) throw error;
 
   // The thumbprint is optional: a storage hiccup must not lose the check-in.
-  let thumbprintUrl: string | null = null;
+  let thumbprintPath: string | null = null;
   if (thumbprintImage) {
     try {
-      const thumbPath = `schools/${req.schoolId}/gate/${event.id}.${thumbprintImage.extension}`;
-      const { error: thumbError } = await db.storage.from('tenant-assets').upload(
-        thumbPath, thumbprintImage.blob, { upsert: true, contentType: thumbprintImage.blob.type, cacheControl: '3600' }
+      thumbprintPath = `schools/${req.schoolId}/gate/${event.id}.${thumbprintImage.extension}`;
+      const { error: thumbError } = await db.storage.from('tenant-private').upload(
+        thumbprintPath, thumbprintImage.blob, { upsert: true, contentType: thumbprintImage.blob.type, cacheControl: '60' }
       );
       if (thumbError) throw thumbError;
-      const { data: thumbUrlData } = db.storage.from('tenant-assets').getPublicUrl(thumbPath);
-      thumbprintUrl = thumbUrlData?.publicUrl || null;
     } catch (thumbErr: any) {
       console.warn('[gate] thumbprint upload failed:', thumbErr?.message || thumbErr);
+      thumbprintPath = null;
     }
   }
 
@@ -878,10 +938,10 @@ app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireMod
   const smsError = sends.find(result => result.error)?.error || null;
   const { data: updated } = await req.db.from('gate_events').update({
     notification_message: message, parent_sms_status: smsStatus, parent_sms_error: smsError,
-    thumbprint_url: thumbprintUrl
+    thumbprint_path: thumbprintPath, thumbprint_url: null
   }).eq('id', event.id).select().single();
   await notifyParents(parents, { kind: 'gate_arrival', title: 'School gate update', body: message, dedupePrefix: `gate:${event.id}:arrival` }, req.db);
-  res.status(201).json(gateEventForClient(updated));
+  res.status(201).json(await gateEventForClient(req, updated));
 }));
 
 app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
@@ -901,7 +961,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) return res.status(400).json({ error: 'Refresh the form and try again.' });
   const { data: duplicate, error: duplicateError } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
   if (duplicateError) throw duplicateError;
-  if (duplicate) return res.status(200).json(gateEventForClient(duplicate));
+  if (duplicate) return res.status(200).json(await gateEventForClient(req, duplicate));
   const { data: student, error: studentError } = await req.db.from('students').select('id,residence_status,status,users!students_user_id_fkey(name)').eq('id', studentId).maybeSingle();
   if (studentError) throw studentError;
   if (!student || student.status === 'archived') return res.status(404).json({ error: 'Active student not found.' });
@@ -923,7 +983,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   }).select().single();
   if (error?.code === '23505') {
     const { data: existing } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
-    if (existing) return res.status(200).json(gateEventForClient(existing));
+    if (existing) return res.status(200).json(await gateEventForClient(req, existing));
   }
   if (error) throw error;
   const time = new Intl.DateTimeFormat('en-NG', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(event.event_at));
@@ -955,7 +1015,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   }).eq('id', event.id).select().single();
   if (updateError) throw updateError;
   await notifyParents(parents, { kind: eventType === 'arrival' ? 'gate_arrival' : 'gate_pickup', title: 'School gate update', body: message, dedupePrefix: `gate:${event.id}:${eventType}` }, req.db);
-  res.status(201).json(gateEventForClient(updated));
+  res.status(201).json(await gateEventForClient(req, updated));
 }));
 
 app.get('/api/hostel/dashboard', ...auth, requireFeature('hostel'), requireModuleAccess('hostel', 'view', 'admin', 'hostel_staff'), asyncRoute(async (req, res) => {
@@ -1053,7 +1113,7 @@ async function dispatchUpcomingClasses() {
   if (schoolError) throw schoolError;
   for (const school of schools || []) {
     const features = await getSchoolPlanFeatures(String(school.id));
-    if (features !== null && !features.includes('push')) continue; // attendance reminders are a push feature, not a gate feature
+    if (!features.includes('push')) continue; // attendance reminders are a push feature, not a gate feature
     await dispatchUpcomingClassesForSchool(createSchoolDb(String(school.id)));
   }
 }
@@ -1098,7 +1158,7 @@ async function autoCheckoutHostels() {
   if (schoolError) throw schoolError;
   for (const school of schools || []) {
     const features = await getSchoolPlanFeatures(String(school.id));
-    if (features !== null && !features.includes('hostel')) continue; // skip non-premium
+    if (!features.includes('hostel')) continue; // skip schools without the hostel add-on
     await autoCheckoutHostelsForSchool(createSchoolDb(String(school.id)));
   }
 }
@@ -1142,7 +1202,7 @@ async function notifyAbsentParents() {
   if (schoolError) throw schoolError;
   for (const school of schools || []) {
     const features = await getSchoolPlanFeatures(String(school.id));
-    if (features !== null && !features.includes('campus_gate')) continue;
+    if (!features.includes('campus_gate')) continue;
     await notifyAbsentParentsForSchool(createSchoolDb(String(school.id)), String(school.id));
   }
 }
@@ -1413,19 +1473,31 @@ app.post('/api/students/:id/photo', ...auth, requireRoles('admin'), asyncRoute(a
   // A fresh file name on every upload avoids needing UPDATE on storage.objects.
   const photoPath = `schools/${req.schoolId}/students/${studentId}/photo-${Date.now()}.${extension}`;
   const body = new Blob([await photo.arrayBuffer()], { type: photo.type });
-  const { error: uploadError } = await db.storage.from('tenant-assets').upload(
-    photoPath, body, { upsert: false, contentType: photo.type, cacheControl: '3600' }
+  const { error: uploadError } = await db.storage.from('tenant-private').upload(
+    photoPath, body, { upsert: false, contentType: photo.type, cacheControl: '60' }
   );
   if (uploadError) throw new Error(`Photo upload failed: ${uploadError.message || JSON.stringify(uploadError)}`);
 
-  const { data: urlData } = db.storage.from('tenant-assets').getPublicUrl(photoPath);
-  const photoUrl = urlData?.publicUrl;
-  if (!photoUrl) throw new Error('Could not generate the photo URL.');
-
-  const { error: updateError } = await req.db.from('students').update({ photo_url: photoUrl }).eq('id', studentId);
+  const { error: updateError } = await req.db.from('students').update({ photo_path: photoPath, photo_url: null }).eq('id', studentId);
   if (updateError) throw updateError;
 
-  res.json({ ok: true, photo_url: photoUrl });
+  const signed = await signedPrivateUrls(req, [photoPath]);
+  res.json({
+    ok: true,
+    photo_path: photoPath,
+    photo_url: signed[0]?.url || null,
+    expires_at: signed[0]?.expiresAt || null
+  });
+}));
+
+// Resolve private student photos / gate thumbprints for the current school.
+// Every path is re-authorized against the caller before a URL is minted.
+app.post('/api/media/signed-urls', ...auth, asyncRoute(async (req, res) => {
+  const requested = Array.isArray(req.body?.paths) ? req.body.paths : [];
+  if (!requested.length || requested.length > 50) return res.status(400).json({ error: 'Provide between 1 and 50 media paths.' });
+  const urls = await signedPrivateUrls(req, requested);
+  if (!urls.length) return res.status(403).json({ error: 'None of those media paths is available to this account.' });
+  res.json({ urls, expiresAt: urls[0]?.expiresAt || null });
 }));
 
 app.use((err, _req, res, _next) => {

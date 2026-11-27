@@ -408,7 +408,7 @@ export function initLogin() {
       return;
     }
 
-    const user = Data.platformUser(session.user) || Data.userByEmail(session.user.email);
+    const user = Data.platformUser(session.user) || Data.userForAuthUser(session.user);
     if (!user) {
       Alpine.store('loginError', 'This account has no school access or active SaaS-owner membership.');
       return;

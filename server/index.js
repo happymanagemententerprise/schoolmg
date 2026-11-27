@@ -124,13 +124,13 @@ const PLAN_FEATURES = {
   premium: ['people','classes','subjects','timetable','attendance','grades','report_cards','promotion','student_portal','parent_portal','assignments','lms','analytics','leaderboards','parent_attendance','push','campus_gate','security_guard','pickup_alerts','hostel','priority_support','fees']
 };
 async function getSchoolPlanFeatures(schoolId) {
-  if (!schoolId) return null;
-  const { data: sub } = await db.from('school_subscriptions').select('plan_code').eq('school_id', schoolId)
-    .eq('status', 'active').order('starts_on', { ascending: false }).limit(1).maybeSingle();
-  if (!sub) return null;
-  const { data: school } = await db.from('schools').select('enabled_features').eq('id', schoolId).maybeSingle();
-  const addOns = Object.entries(school?.enabled_features || {}).filter(([, enabled]) => enabled === true).map(([feature]) => feature);
-  return [...new Set([...(PLAN_FEATURES[sub.plan_code] || []), ...addOns])];
+  if (!schoolId) return [];
+  const { data, error } = await db.rpc('school_feature_flags', { p_school_id: schoolId });
+  if (error) {
+    console.warn('[features] could not load entitlements; failing closed:', error.message);
+    return [];
+  }
+  return Object.keys(data || {}).filter(feature => data[feature] === true);
 }
 // Parent-facing alerts always identify the school. Scheduler ticks have no
 // request school context, so look the name up with the unscoped client.
@@ -215,14 +215,14 @@ const requireRoles = (...roles) => (req, res, next) => roles.includes(req.school
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
 const requireFeature = feature => asyncRoute(async (req, res, next) => {
   if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
-  if (req._planFeatures === null || req._planFeatures.includes(feature)) return next();
+  if (req._planFeatures.includes(feature)) return next();
   return res.status(403).json({ error: 'This feature requires a higher subscription plan. Contact your school owner to upgrade.' });
 });
 const requireModuleAccess = (feature, access, ...roles) => asyncRoute(async (req, res, next) => {
   if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
   const features = req._planFeatures;
   const required = Array.isArray(feature) ? feature : [feature];
-  if (features !== null && !required.some(key => features.includes(key))) return res.status(403).json({ error: 'This module is not included in the school plan.' });
+  if (!required.some(key => features.includes(key))) return res.status(403).json({ error: 'This module is not included in the school plan.' });
   if (roles.includes(req.schoolUser?.role)) return next();
   const grants = req.schoolUser?.role === 'custom_staff' ? required.map(key => req.schoolUser.custom_features?.[key]) : [];
   const allowed = access === 'view' ? grants.some(grant => ['view', 'manage', true].includes(grant)) : grants.some(grant => ['manage', true].includes(grant));
@@ -573,14 +573,14 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !['security_guard', 'hostel_staff'].includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a campus staff role.' });
   }
-  // Legacy schools without a subscription row remain fully enabled; only
-  // onboarded plans are restricted to their purchased modules.
+  // Operational staff roles are explicit entitlements; baseline campus gate
+  // access still permits a security guard account.
   const staffFeatures = await getSchoolPlanFeatures(req.schoolId);
-  if (role === 'security_guard' && staffFeatures !== null
+  if (role === 'security_guard'
       && !staffFeatures.some(feature => ['campus_gate', 'security_guard', 'pickup_alerts'].includes(feature))) {
     return res.status(403).json({ error: 'Security Guard accounts require the campus gate feature on this school’s plan.' });
   }
-  if (role === 'hostel_staff' && staffFeatures !== null && !staffFeatures.includes('hostel')) {
+  if (role === 'hostel_staff' && !staffFeatures.includes('hostel')) {
     return res.status(403).json({ error: 'Hostel Supervisor accounts require the hostel feature on this school’s plan.' });
   }
   const { data: created, error: authError } = await db.auth.admin.createUser({
@@ -626,7 +626,7 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
     const manageableModules = new Set(['classes','subjects','timetable','attendance','grades','promotion','fees','assignments','lms','push','campus_gate','hostel']);
     if (selected.some(([feature, access]) => (access === 'manage' || access === true) && !manageableModules.has(feature))) return res.status(400).json({ error: 'Manage access is not available for one of the selected view-only modules.' });
     const schoolFeatures = await getSchoolPlanFeatures(req.schoolId);
-    if (schoolFeatures !== null && selected.some(([feature]) => !schoolFeatures.includes(feature))) return res.status(403).json({ error: 'The selected feature is not included in this school’s plan.' });
+    if (selected.some(([feature]) => !schoolFeatures.includes(feature))) return res.status(403).json({ error: 'The selected feature is not included in this school’s plan.' });
     customTitle = title;
     customFeatures = Object.fromEntries(selected.map(([feature, access]) => [feature, access === true ? 'manage' : access]));
   }
@@ -1018,7 +1018,7 @@ async function notifyAbsentParents() {
   if (schoolError) throw schoolError;
   for (const school of schools || []) {
     const features = await getSchoolPlanFeatures(String(school.id));
-    if (features !== null && !features.includes('campus_gate')) continue;
+    if (!features.includes('campus_gate')) continue;
     await notifyAbsentParentsForSchool(createSchoolDb(String(school.id)), String(school.id));
   }
 }

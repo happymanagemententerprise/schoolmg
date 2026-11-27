@@ -5,6 +5,19 @@ import { campusApi, watchCampusEvents } from '../campus-api.js';
 import { compressToDataUrl } from '../image.js';
 import { isAdmin, isTeacher, schoolBrandName } from '../auth.js';
 
+// Gate thumbprints are never public. If a signed URL has expired, mint a fresh
+// one at click time; the API re-checks the caller's school and role first.
+document.addEventListener('click', async event => {
+  const target = event.target instanceof Element ? event.target.closest('a[data-thumbprint-path]') : null;
+  if (!target) return;
+  event.preventDefault();
+  try {
+    const resolved = await Data.resolvePrivateMedia([target.dataset.thumbprintPath]);
+    const url = resolved[target.dataset.thumbprintPath]?.url || target.getAttribute('href');
+    if (url && url !== '#') window.open(url, '_blank', 'noopener');
+  } catch { /* The guard can retry the link. */ }
+}, true);
+
 const userRole = () => getCurrentUser()?.role;
 const isGuard = () => userRole() === 'Security Guard';
 const isHostelStaff = () => userRole() === 'Hostel Supervisor';
@@ -121,8 +134,8 @@ function drawGateRoster(roster) {
   root.innerHTML = roster.length ? `<div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Admission no.</th><th>Last check-in</th></tr></thead><tbody>${roster.map(student => {
     const event = student.last_gate_event;
     const when = event?.event_at ? new Date(event.event_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : event?.time || '';
-    const thumbprint = event?.thumbprint_url
-      ? `<a href="${esc(event.thumbprint_url)}" target="_blank" rel="noopener">Thumbprint</a>`
+    const thumbprint = event?.thumbprint_url || event?.thumbprint_path
+      ? `<a href="${esc(event.thumbprint_url || '#')}" data-thumbprint-path="${esc(event.thumbprint_path || '')}" target="_blank" rel="noopener">Thumbprint</a>`
       : '';
     const details = event ? [esc(event.notification_message || 'Check-in recorded'), when, event.parent_sms_status ? esc(event.parent_sms_status) : '', thumbprint].filter(Boolean).join(' · ') : '—';
     return `<tr><td>${esc(student.users?.name || 'Student')}</td><td>${esc(student.classes?.class_name || '—')}</td><td>${esc(student.admission_no)}</td><td>${details}</td></tr>`;

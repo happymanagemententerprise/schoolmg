@@ -1,0 +1,304 @@
+// Direct Supabase API security regression tests.
+// Requires non-production test accounts (see SECURITY-HARDENING.md).
+// Never point this script at production tenant accounts.
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+const repo = path.dirname(fileURLToPath(import.meta.url));
+function envFile() {
+  try {
+    const text = fs.readFileSync(path.join(repo, '..', '.env.production'), 'utf8');
+    return Object.fromEntries(
+      text.split(/\r?\n/)
+        .map(line => line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/))
+        .filter(Boolean)
+        .map(m => [m[1], m[2].replace(/^["']|["']$/g, '')])
+    );
+  } catch { return {}; }
+}
+const fileEnv = envFile();
+const cfg = {
+  url: process.env.SUPABASE_URL || fileEnv.VITE_SUPABASE_URL,
+  apiUrl: process.env.SECURITY_TEST_CAMPUS_API_URL
+    || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api',
+  anonKey: process.env.SUPABASE_ANON_KEY || fileEnv.VITE_SUPABASE_ANON_KEY,
+  password: process.env.SECURITY_TEST_PASSWORD,
+  schoolA: process.env.SECURITY_TEST_SCHOOL_A || 'ca6bba48-cfe8-47aa-aaa1-8834559a8c58',
+  schoolB: process.env.SECURITY_TEST_SCHOOL_B || '0f662569-d3de-4ed7-a4ce-97056573f320',
+  classId: process.env.SECURITY_TEST_CLASS_ID || '133',
+  otherSchoolUserId: process.env.SECURITY_TEST_OTHER_SCHOOL_USER_ID,
+  otherSchoolStudentId: process.env.SECURITY_TEST_OTHER_SCHOOL_STUDENT_ID || '79',
+  otherSchoolTermId: process.env.SECURITY_TEST_TERM_B_ID || '1',
+  otherSchoolSessionId: process.env.SECURITY_TEST_SESSION_B_ID || '1',
+  ownSchoolTermId: process.env.SECURITY_TEST_TERM_A_ID || '31',
+  paymentReference: process.env.SECURITY_TEST_PAYMENT_REFERENCE || 'SEC-CONFIRM-PROBE-1',
+  emails: {
+    teacher: process.env.SECURITY_TEST_EMAIL_TEACHER || 'sec.teacher.jss1@test.local',
+    parent: process.env.SECURITY_TEST_EMAIL_PARENT || 'sec.parent.jss1@test.local',
+    student: process.env.SECURITY_TEST_EMAIL_STUDENT || 'sec.student.jss1@test.local',
+    admin: process.env.SECURITY_TEST_EMAIL_ADMIN || 'sec.admin.jss1@test.local',
+    studentB: process.env.SECURITY_TEST_EMAIL_STUDENT_B || 'sec.student.jss2@test.local',
+    inactive: process.env.SECURITY_TEST_EMAIL_INACTIVE || 'sec.inactive.jss1@test.local',
+    unmapped: process.env.SECURITY_TEST_EMAIL_UNMAPPED || 'sec.unmapped@test.local',
+  },
+};
+
+for (const key of ['url', 'anonKey', 'password', 'otherSchoolUserId']) {
+  if (!cfg[key]) {
+    console.error(`Missing ${key}. Set it in the environment before running security tests.`);
+    process.exit(1);
+  }
+}
+
+async function signIn(email) {
+  const res = await fetch(`${cfg.url}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: cfg.password }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`sign-in ${email}: ${res.status} ${text.slice(0, 160)}`);
+  const body = JSON.parse(text);
+  return { token: body.access_token, userId: body.user?.id };
+}
+
+async function api(session, method, path, body) {
+  const res = await fetch(`${cfg.url}${path}`, {
+    method,
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${session.token}`,
+      Accept: 'application/json',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data };
+}
+
+async function campusApiFor(session, method, path, body, schoolId = cfg.schoolA) {
+  const res = await fetch(`${cfg.apiUrl.replace(/\/$/, '')}${path}`, {
+    method,
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${session.token}`,
+      'X-School-ID': String(schoolId),
+      Accept: 'application/json',
+      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data };
+}
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`);
+}
+const deniedRpc = r => r.status >= 400;
+const deniedRead = r => r.status >= 400 || (Array.isArray(r.data) && r.data.length === 0);
+const allowedRead = r => r.status < 400 && Array.isArray(r.data);
+
+const sessions = {};
+for (const [key, email] of Object.entries(cfg.emails)) sessions[key] = await signIn(email);
+
+async function publicUserId(session) {
+  const res = await api(session, 'GET', `/rest/v1/users?select=id&auth_user_id=eq.${session.userId}`);
+  return Array.isArray(res.data) ? res.data[0]?.id : null;
+}
+
+async function createApproval(session, actionType, entityType, entityId, payload, actorOverride) {
+  const res = await fetch(`${cfg.url}/rest/v1/approval_requests`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${session.token}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+    },
+    body: JSON.stringify({
+      action_type: actionType,
+      entity_type: entityType,
+      entity_id: Number(entityId),
+      payload,
+      status: 'pending',
+      requested_by: Number(actorOverride ?? adminId),
+      school_id: cfg.schoolA,
+    }),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data };
+}
+
+const adminId = await publicUserId(sessions.admin);
+const studentId = await publicUserId(sessions.student);
+if (!adminId || !studentId) {
+  console.error('Could not resolve public user IDs for the admin/student fixtures.');
+  process.exit(1);
+}
+
+check('teacher A cannot read classes in school B', deniedRead(await api(sessions.teacher, 'GET', `/rest/v1/classes?select=id,school_id&school_id=eq.${cfg.schoolB}`)));
+check('student A cannot read classes in school B', deniedRead(await api(sessions.student, 'GET', `/rest/v1/classes?select=id,school_id&school_id=eq.${cfg.schoolB}`)));
+check('parent A cannot read students in school B', deniedRead(await api(sessions.parent, 'GET', `/rest/v1/students?select=id,school_id&school_id=eq.${cfg.schoolB}`)));
+check('student B cannot read classes in school A', deniedRead(await api(sessions.studentB, 'GET', `/rest/v1/classes?select=id,school_id&school_id=eq.${cfg.schoolA}`)));
+check('inactive member cannot read classes', deniedRead(await api(sessions.inactive, 'GET', `/rest/v1/classes?select=id&school_id=eq.${cfg.schoolA}`)));
+check('unmapped auth user cannot read classes', deniedRead(await api(sessions.unmapped, 'GET', `/rest/v1/classes?select=id&school_id=eq.${cfg.schoolA}`)));
+check('teacher A cannot read assignments in school B', deniedRead(await api(sessions.teacher, 'GET', `/rest/v1/assignments?select=id,school_id&school_id=eq.${cfg.schoolB}`)));
+check('student B cannot read score uploads in school A', deniedRead(await api(sessions.studentB, 'GET', `/rest/v1/score_uploads?select=id,school_id&school_id=eq.${cfg.schoolA}`)));
+check('teacher A cannot read events in school B', deniedRead(await api(sessions.teacher, 'GET', `/rest/v1/events?select=id,school_id&school_id=eq.${cfg.schoolB}`)));
+
+const own = await api(sessions.student, 'GET', `/rest/v1/students?select=id,user_id&user_id=eq.${studentId}`);
+check('student A can read own student row', allowedRead(own) && own.data.length === 1);
+const assigned = await api(sessions.teacher, 'GET', `/rest/v1/students?select=id,class_id&class_id=eq.${cfg.classId}`);
+check('teacher A can read assigned class students', allowedRead(assigned) && assigned.data.length > 0);
+
+check('admin A cannot escalate user in school B', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(cfg.otherSchoolUserId), p_patch: { role: 'admin' } })));
+check('admin cannot change own role', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(adminId), p_patch: { role: 'teacher' } })));
+check('admin cannot set protected auth_user_id via RPC', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(studentId), p_patch: { auth_user_id: '99999999-9999-4999-8999-999999999999' } })));
+check('student cannot call admin_update_user', deniedRpc(await api(sessions.student, 'POST', '/rest/v1/rpc/admin_update_user', { p_user_id: Number(studentId), p_patch: { role: 'admin' } })));
+check('student A cannot record fee payment for school B student', deniedRpc(await api(sessions.student, 'POST', '/rest/v1/rpc/record_fee_payment', {
+  p_school_id: cfg.schoolB, p_student_id: Number(cfg.otherSchoolStudentId), p_amount: 5000, p_gateway: 'paystack',
+  p_reference: `SEC-PAY-${Date.now()}`, p_parent_id: null, p_status: 'successful', p_fee_id: null,
+})));
+check('teacher A cannot confirm arbitrary payment', deniedRpc(await api(sessions.teacher, 'POST', '/rest/v1/rpc/confirm_payment', { p_reference: cfg.paymentReference })));
+check('authenticated user cannot run birthday_digest', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/birthday_digest', {})));
+check('authenticated user cannot run preclass_push_scan', deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/preclass_push_scan', {})));
+
+const crossTerm = await createApproval(sessions.admin, 'publish_results', 'term', cfg.otherSchoolTermId, { term_id: Number(cfg.otherSchoolTermId) });
+const crossTermId = crossTerm.data?.[0]?.id;
+check('principal cannot publish a term from another school',
+  crossTerm.status === 201 && !!crossTermId && deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/principal_decide_request', {
+    p_request_id: crossTermId, p_approve: true, p_note: 'security regression',
+  })));
+
+const crossSession = await createApproval(sessions.admin, 'open_exam_portal', 'session', cfg.otherSchoolSessionId, { session_id: Number(cfg.otherSchoolSessionId) });
+const crossSessionId = crossSession.data?.[0]?.id;
+check('principal cannot open exam portal for another school',
+  crossSession.status === 201 && !!crossSessionId && deniedRpc(await api(sessions.admin, 'POST', '/rest/v1/rpc/principal_decide_request', {
+    p_request_id: crossSessionId, p_approve: true, p_note: 'security regression',
+  })));
+
+const ownTerm = await createApproval(sessions.admin, 'publish_results', 'term', cfg.ownSchoolTermId, { term_id: Number(cfg.ownSchoolTermId) });
+const ownTermId = ownTerm.data?.[0]?.id;
+const ownDecision = ownTermId ? await api(sessions.admin, 'POST', '/rest/v1/rpc/principal_decide_request', {
+  p_request_id: ownTermId, p_approve: true, p_note: 'security regression',
+}) : { status: 0, data: null };
+check('principal can approve an own-school term request',
+  ownDecision.status < 400 && ownDecision.data?.status === 'approved');
+
+// Actor IDs are audit metadata derived from the Auth session, not payload input.
+const spoofedRequest = await createApproval(
+  sessions.admin, 'publish_results', 'term', cfg.ownSchoolTermId,
+  { term_id: Number(cfg.ownSchoolTermId) }, Number(studentId));
+const spoofedId = spoofedRequest.data?.[0]?.id;
+check('approval requested_by cannot be spoofed',
+  spoofedRequest.status === 201 && Number(spoofedRequest.data?.[0]?.requested_by) === Number(adminId));
+if (spoofedId) {
+  const spoofDecision = await api(sessions.admin, 'PATCH', `/rest/v1/approval_requests?id=eq.${spoofedId}`, {
+    status: 'rejected', decided_by: Number(studentId), decision_note: 'actor spoof probe',
+    decided_at: new Date().toISOString(),
+  });
+  const readBack = await api(sessions.admin, 'GET', `/rest/v1/approval_requests?select=decided_by&id=eq.${spoofedId}`);
+  check('approval decided_by cannot be spoofed',
+    spoofDecision.status < 400 && Number(readBack.data?.[0]?.decided_by) === Number(adminId));
+}
+
+// Feature flags are server-only; clients see the merged entitlement view only.
+const flagRpc = await api(sessions.admin, 'POST', '/rest/v1/rpc/school_feature_flags', { p_school_id: cfg.schoolA });
+check('authenticated user cannot call raw feature-flag RPC', deniedRpc(flagRpc));
+const entitlement = await api(sessions.admin, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolA}&select=plan_code,features`);
+const ownFeatures = entitlement.data?.[0]?.features || {};
+check('basic school has baseline gate but no hostel add-on',
+  entitlement.status < 400 && ownFeatures.campus_gate === true && ownFeatures.hostel !== true);
+const hostelsDenied = await campusApiFor(sessions.admin, 'GET', '/api/hostels');
+check('basic school cannot use the hostel API', hostelsDenied.status === 403);
+const addonRpcDenied = await api(sessions.admin, 'POST', '/rest/v1/rpc/platform_set_school_enabled_features', {
+  p_school_id: cfg.schoolA, p_features: {},
+});
+check('school admin cannot call the platform add-on RPC', deniedRpc(addonRpcDenied));
+
+// The premium school's existing hostel access is preserved by an explicit
+// entitlement, and the legacy full-access marker is not client-writable.
+const premiumEntitlement = await api(sessions.studentB, 'GET', `/rest/v1/school_entitlements?id=eq.${cfg.schoolB}&select=plan_code,features`);
+const premiumFeatures = premiumEntitlement.data?.[0]?.features || {};
+check('premium school retains its hostel entitlement',
+  premiumEntitlement.status < 400 && premiumFeatures.hostel === true);
+const rawSubscription = await api(sessions.studentB, 'GET', `/rest/v1/school_subscriptions?select=id,plan_code&school_id=eq.${cfg.schoolB}`);
+check('entitlement view does not expose raw subscription rows', deniedRead(rawSubscription));
+
+const anonHelper = await fetch(`${cfg.url}/rest/v1/rpc/has_school_access`, {
+  method: 'POST', headers: { apikey: cfg.anonKey, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ p_school_id: cfg.schoolA }),
+});
+check('anon cannot call has_school_access', anonHelper.status >= 400, `${anonHelper.status}`);
+check('student A cannot update own role directly', deniedRpc(await api(sessions.student, 'PATCH', `/rest/v1/users?id=eq.${studentId}`, { role: 'admin' })));
+check('teacher A cannot insert membership directly', deniedRpc(await api(sessions.teacher, 'POST', '/rest/v1/school_memberships', {
+  user_id: Number(await publicUserId(sessions.teacher)), school_id: cfg.schoolB, role: 'admin', is_active: true,
+})));
+
+const legitUpdate = await api(sessions.admin, 'POST', '/rest/v1/rpc/admin_update_user', {
+  p_user_id: Number(studentId), p_patch: { name: 'Security Test Student' },
+});
+check('admin A can update an own-school profile', legitUpdate.status === 200 || legitUpdate.status === 204);
+
+async function listStorage(session, prefix, bucket = 'tenant-assets') {
+  const res = await fetch(`${cfg.url}/storage/v1/object/list/${bucket}`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.anonKey, Authorization: `Bearer ${session.token}`, 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ prefix, limit: 100, offset: 0 }),
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  return { status: res.status, data };
+}
+const ownStorage = await listStorage(sessions.teacher, `schools/${cfg.schoolA}`);
+const otherStorage = await listStorage(sessions.teacher, `schools/${cfg.schoolB}`);
+check('teacher A can list own school storage prefix', ownStorage.status === 200 && Array.isArray(ownStorage.data));
+check('teacher A cannot list other school storage prefix', otherStorage.status === 200 && Array.isArray(otherStorage.data) && otherStorage.data.length === 0);
+
+const privateOwn = await listStorage(sessions.teacher, `schools/${cfg.schoolA}`, 'tenant-private');
+const privateOther = await listStorage(sessions.teacher, `schools/${cfg.schoolB}`, 'tenant-private');
+check('teacher A can list own school private media prefix', privateOwn.status === 200 && Array.isArray(privateOwn.data));
+check('teacher A cannot list other school private media',
+  privateOther.status === 200 && Array.isArray(privateOther.data) && privateOther.data.length === 0);
+
+const firstPrivateName = privateOwn.data?.find(item => item?.name)?.name;
+if (firstPrivateName) {
+  const publicProbe = await fetch(`${cfg.url}/storage/v1/object/public/tenant-assets/${firstPrivateName.split('/').map(encodeURIComponent).join('/')}`);
+  check('moved private media is no longer served from the public bucket', publicProbe.status >= 400);
+}
+const publicUploadProbe = await fetch(`${cfg.url}/storage/v1/object/tenant-assets/schools/${cfg.schoolA}/gate/security-probe.png`, {
+  method: 'POST',
+  headers: { apikey: cfg.anonKey, Authorization: `Bearer ${sessions.teacher.token}`, 'Content-Type': 'image/png' },
+  body: new Uint8Array([137, 80, 78, 71]),
+});
+check('private media cannot be uploaded into the public bucket', publicUploadProbe.status >= 400);
+
+const photoRow = await api(sessions.admin, 'GET', '/rest/v1/students?select=photo_path&photo_path=not.is.null&limit=1');
+const photoPath = photoRow.data?.[0]?.photo_path;
+if (photoPath) {
+  const signed = await campusApiFor(sessions.admin, 'POST', '/api/media/signed-urls', { paths: [photoPath] });
+  check('admin can mint a signed URL for an own-school private photo',
+    signed.status === 200 && String(signed.data?.urls?.[0]?.url || '').includes('/object/sign/tenant-private/'));
+}
+const forgedMedia = await campusApiFor(sessions.admin, 'POST', '/api/media/signed-urls', {
+  paths: [`schools/${cfg.schoolB}/gate/999999.jpg`],
+});
+check('admin cannot mint a signed URL for another school', forgedMedia.status === 403);
+
+const passed = results.filter(r => r.ok).length;
+console.log(`\n${passed}/${results.length} checks passed`);
+if (passed !== results.length) process.exitCode = 1;

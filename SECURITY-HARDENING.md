@@ -1,0 +1,199 @@
+# Backend/API security hardening
+
+Scope: direct Supabase/PostgREST bypasses, privilege escalation, cross-school
+data leakage, Storage access, service-role reach, and the authorization
+assumptions behind the client cache.
+
+No Auth accounts, passwords, or `auth_user_id` mappings were deleted, reset,
+or rewritten. Work is on `security/backend-hardening`; nothing was merged or
+committed to `main` as part of this hardening pass.
+
+## Final status
+
+| Area | Status |
+| --- | --- |
+| Critical RPC bypasses | Fixed; verified by direct API tests |
+| Cross-tenant reads/writes | Restrictive DB overlay; verified by direct API tests |
+| Inactive/unmapped users | Verified denied by direct API tests |
+| Self/cross-school privilege changes | Fixed; verified by direct API tests |
+| Scheduled-job RPC abuse | Fixed; verified by direct API tests |
+| Principal approval authority | Fixed; verified with principal fixtures |
+| Storage tenant isolation | Fixed; verified for public and private buckets |
+| Private photos / gate thumbprints | Moved to private bucket; signed URLs verified |
+| Plan/add-on gating | Fail-closed DB authority; verified, premium entitlement preserved |
+| Client-supplied audit actor IDs | DB-derived with auth session; spoofing denied |
+| `service_role` privileges | Narrowed to used relations/RPCs; verified by SQL audit |
+| Fresh `school_memberships.is_active` | Targeted fresh-path simulation passed |
+| Browser visual/expiry behaviour | Code wired; not covered by automated browser tests |
+| Realtime publication | Intentionally retained; RLS remains the boundary |
+
+## Migrations and deployment
+
+Apply these in order to the linked Supabase project:
+
+1. `supabase/migrations/20261126140000_rpc_authority_hardening.sql`
+2. `supabase/migrations/20261126141000_tenant_scope_and_storage_hardening.sql`
+3. `supabase/migrations/20261126150000_private_tenant_media.sql`
+4. `supabase/migrations/20261126151000_fail_closed_feature_gating.sql`
+5. `supabase/migrations/20261126152000_actor_id_integrity.sql`
+6. `supabase/migrations/20261126153000_service_role_least_privilege.sql`
+7. `supabase/migrations/20261126154000_entitlement_authority_and_marker_guard.sql`
+8. `supabase/migrations/20261127000000_platform_onboarding_addon_features.sql`
+
+All are wrapped in transactions, idempotent, and additive. They were applied
+sequentially to the linked project during this review. Avoid parallel
+`--linked` CLI calls; that previously produced a temporary login-role race.
+After migration 8, reload PostgREST with `NOTIFY pgrst, 'reload schema';` so the
+new SaaS-owner RPC is visible.
+
+One-time data step: `node scripts/migrate-private-media.mjs` copies legacy
+private-style objects from `tenant-assets` to `tenant-private`. It uses an
+admin Auth session and temporary path-scoped Storage policies because the
+configured service key is a hex value that PostgREST will not accept as a JWT.
+The temporary policies were dropped after use. Final live state: 5 objects in
+`tenant-private`, 0 matching private-style objects in `tenant-assets`.
+
+Deploy the updated Edge Function after migrations:
+
+```powershell
+npx supabase functions deploy campus-api --project-ref <project-ref>
+```
+
+Cloudflare Pages serves `origin/main` from `dist`; it does not run SQL. Do not
+merge to `main` without review.
+
+## What changed
+
+### Authority and tenant isolation
+
+- `record_fee_payment`, `confirm_payment`, `birthday_digest`, and
+  `preclass_push_scan` are no longer executable by `authenticated`. Payment
+  RPCs validate amount, gateway, reference, student school, and fee school;
+  confirmation only moves `pending → successful`.
+- `admin_update_user` requires an active admin/owner relationship to the target
+  user's school, denies self privilege changes, restricts protected fields,
+  validates values, and writes to `security_audit_log`.
+- `principal_decide_request` verifies that the referenced term/session belongs
+  to the approval request's school before applying a decision.
+- A restrictive `hma_active_school_scope` policy was added to every RLS-enabled
+  public table with a `school_id`, except intentional global tables
+  (`platform_memberships`, `platform_owner_invites`, `subscription_plans`,
+  subject-choice group defaults). `private.has_school_access()` requires an
+  active school and active membership.
+- `school_memberships.is_active` is now a defaulted, non-null column on fresh
+  databases. `class_subjects` uses `security_invoker`, and stale `anon`/legacy
+  helper grants were revoked.
+- `Progression.decideApproval()` now uses the same tenant-checked RPC as the
+  rest of the approval flow instead of a direct client UPDATE.
+
+### Storage and private media
+
+- `tenant-assets` remains public but accepts only `logo.*` names in a school
+  prefix. `tenant-private` is private and accepts reads only in the caller's
+  active-school prefix; uploads/removals remain server-side.
+- Student photos and gate thumbprints are written to `tenant-private`. New
+  database columns `photo_path` / `thumbprint_path` hold object paths; the
+  legacy URL columns remain only for rollback.
+- `POST /api/media/signed-urls` mints 5-minute signed URLs after re-checking
+  the caller's school and relationship to the student/event. Guessed paths
+  from another school are never signed.
+- `campus-api` signs thumbprints in gate responses/roster data, and the client
+  refreshes an expired photo or thumbprint URL on error/click. Failed media
+  resolution never blocks the rest of the app.
+
+### Feature gating
+
+- `public.school_feature_flags(uuid)` and `private.school_has_feature()` are the
+  server-side authority. Baseline modules are on for every active school;
+  add-ons require an active/trialing entitlement, an explicit add-on toggle,
+  or the reviewed legacy marker.
+- `public.school_entitlements` is a definer view filtered by
+  `private.has_school_access()`. This keeps premium plan data visible to the
+  premium school without exposing raw `school_subscriptions` rows to clients.
+- `legacy_full_access` and `enabled_features` are server-managed: a browser
+  write that changes either is rejected by a trigger. Service-role maintenance
+  (`auth.uid()` NULL) remains possible.
+- Standard-tier onboarding can attach up to two premium add-ons through the
+  SaaS-owner-only `platform_set_school_enabled_features(uuid, jsonb)` RPC. It
+  validates an object with at most two allowed keys (`security_guard`,
+  `pickup_alerts`, `hostel`, `priority_support`) and uses a private,
+  transaction-scoped marker table so this definer RPC can pass the marker
+  trigger without giving clients any way to bypass it.
+- Client `Data.hasFeature()` and both server backends fail closed for unknown
+  schools or RPC errors. The premium school's existing hostel access is
+  preserved by its active premium subscription; basic schools keep baseline
+  gate access but do not receive hostel or other add-ons.
+
+### Audit actor IDs and service role
+
+- Database triggers derive approval, path, selection, portfolio, promotion,
+  remark, transfer, term, and session actor IDs from the mapped `auth.uid()`.
+  Service-role/backend writes with no Auth session keep their explicit IDs, so
+  gate, hostel, payment, and timetable-swap actor data is unchanged.
+- `service_role` privileges were narrowed to the relations actually used by
+  checked-in code. `TRUNCATE`, `TRIGGER`, and `REFERENCES` were removed; unused
+  relations, `platform_owner_invites`, and broad future defaults were revoked.
+- Remaining service-role RPC EXECUTE grants: `confirm_payment(text)`,
+  `school_feature_flags(uuid)`, `birthday_digest()`, `preclass_push_scan()`.
+  `hma_initials(text)` was inherited via `PUBLIC` and is now revoked.
+
+### Realtime
+
+`students`, `gate_events`, `hostel_presence_events`, and `timetable_swaps`
+remain in `supabase_realtime` because the live UI and both SSE backends rely on
+them. RLS restricts the rows each authenticated session can receive. Removing
+those tables would break live direct-browser Realtime, so this is an accepted
+architectural choice rather than an unfixed bypass.
+
+## Verification
+
+Direct API suite: `npm run test:security`
+(`scripts/security-api-tests.mjs`). It uses only non-production
+`test.local` fixtures in the linked project and never stores a password in the
+repo. Configure with `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+`SECURITY_TEST_PASSWORD`, and `SECURITY_TEST_OTHER_SCHOOL_USER_ID`; optional
+IDs/API URL can also be overridden.
+
+Latest live result: **42/42 checks passed**, including:
+
+- cross-school reads for classes, students, assignments, score uploads, and
+  events; inactive/unmapped users
+- admin escalation, self role change, direct role update, and direct membership
+  insertion denied; legitimate own-school admin edit succeeds
+- fee payment insertion, payment confirmation, and cron RPC calls denied
+- principal cross-school term publish and exam-portal approval denied; own-school
+  approval succeeds
+- `requested_by` / `decided_by` actor spoofing denied
+- raw feature-flag RPC denied; basic school has gate but no hostel; hostel API
+  denied; premium school retains hostel; raw subscription rows stay hidden;
+  school admins cannot call the SaaS-owner add-on RPC
+- public and private Storage prefixes scoped; private media no longer served
+  from the public bucket or uploadable there; cross-school signed URLs denied
+
+Other checks:
+
+- `npm run build` — passed
+- `node verify-data.js` — **195 passed, 0 failed**
+- `school_memberships.is_active` migration — targeted fresh-table simulation
+  passed; the live column is `NOT NULL DEFAULT true`
+- entitlement marker guard — transaction-local probe confirmed browser writes
+  are denied and service/maintenance writes still succeed
+- service-role grants — live SQL audit confirmed only the intended relations
+  and four RPCs remain callable
+- private media counts — live Storage audit confirmed the migration result
+
+### Not directly tested
+
+- Full replay of every migration against an empty database was not performed;
+  only the `is_active` fresh-path simulation was run.
+- The successful SaaS-owner add-on write path was not exercised live because no
+  SaaS-owner test fixture was created. The marker guard probe and the
+  non-owner RPC denial check both passed after the migration.
+- Browser visual regression for signed URL expiry/refresh, gate thumbprint
+  clicks, and the new onboarding selector was not automated in this suite; the
+  code path builds successfully.
+- `TODO.md` still contains older production-drift notes. The live snapshots for
+  this review showed those specific items already hardened, so they were not
+  re-fixed.
+
+No confirmed active authorization bypass remains from this review.

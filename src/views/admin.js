@@ -27,6 +27,18 @@ import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassR
          renderStudentGrowth, renderPassport } from './shared.js';
 // openMentorModal is loaded dynamically to break the admin ↔ teacher circular import
 
+// Signed private media URLs expire. If an image tag outlives its URL, refresh
+// that one path through the school-scoped API instead of showing a broken image.
+document.addEventListener('error', async event => {
+  const img = event.target;
+  if (!img || img.tagName !== 'IMG' || !img.dataset.photoPath) return;
+  try {
+    const resolved = await Data.resolvePrivateMedia([img.dataset.photoPath]);
+    const fresh = resolved[img.dataset.photoPath]?.url;
+    if (fresh) img.src = fresh;
+  } catch { /* Leave the broken image in place rather than disrupting the page. */ }
+}, true);
+
 const CUSTOM_ACCESS_MODULES = [
   { key: 'people', title: 'People', description: 'View school user records.', manageable: false },
   { key: 'classes', title: 'Classes', description: 'View or manage classes and class setup.' },
@@ -205,7 +217,8 @@ export function studentAvatar(s, className = 'student-avatar') {
     : '';
   const tag = s?.id ? 'button' : 'span';
   if (s?.photoUrl) {
-    return `<${tag}${attrs} class="${className} has-photo"><img src="${esc(s.photoUrl)}" alt=""></${tag}>`;
+    const pathAttr = s.photoPath ? ` data-photo-path="${esc(s.photoPath)}"` : '';
+    return `<${tag}${attrs} class="${className} has-photo"><img src="${esc(s.photoUrl)}"${pathAttr} alt=""></${tag}>`;
   }
   return `<${tag}${attrs} class="${className} ${toneClass(s?.tone || 'blue')}">${s?.initials || ''}</${tag}>`;
 }
@@ -222,7 +235,7 @@ export function studentRowMenu(sid) {
     <div class="row-menu-list" hidden>
       <button data-student="${sid}">Open full report</button>
       <button data-student-mentor="${sid}">Assign mentor</button>
-      ${s && !s._profileMissing ? `<button data-student-photo="${sid}">${s.photoUrl ? 'Change photo' : 'Add photo'}</button>` : ''}
+      ${s && !s._profileMissing ? `<button data-student-photo="${sid}">${s.photoUrl || s.photoPath ? 'Change photo' : 'Add photo'}</button>` : ''}
       ${isSS ? `<button data-student-stream="${sid}">Change stream</button>` : ''}
       <button data-student-reset="${sid}">Reset password</button>
       <button data-student-archive="${sid}">${archived ? 'Restore student' : 'Archive student'}</button>
@@ -322,7 +335,11 @@ function openStudentPhotoPicker(sid) {
         const form = new FormData();
         form.append('photo', blob, `student-${sid}.jpg`);
         const result = await campusApi(`/api/students/${encodeURIComponent(sid)}/photo`, { method: 'POST', body: form });
-        if (student) student.photoUrl = result.photo_url;
+        if (student) {
+          student.photoPath = result.photo_path || null;
+          student.photoUrl = result.photo_url || null;
+          student.photoExpiresAt = result.expires_at || null;
+        }
         toast('Student photo updated.');
       }
       renderPeopleTab($q('#people-tabs .tab-btn.active')?.dataset.tab || 'staff');

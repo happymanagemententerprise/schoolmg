@@ -32,6 +32,11 @@ const DEMO_SESSION_KEY = 'hma_local_demo_email';
 const _supabaseFrom = _sb.from.bind(_sb);
 const _supabaseRpc = _sb.rpc.bind(_sb);
 const ACTIVE_SCHOOL_KEY = 'hma_active_school_id';
+// Baseline modules are on for every school; add-ons must be explicitly granted.
+const BASELINE_FEATURES = new Set([
+  'people','classes','subjects','timetable','attendance','grades',
+  'report_cards','promotion','student_portal','parent_portal','campus_gate','fees'
+]);
 let _activeSchoolId = null;
 const SCHOOL_SCOPED_TABLES = new Set([
   'approval_requests', 'assignments', 'attendance', 'attendance_daily', 'attendance_weekly',
@@ -245,7 +250,7 @@ const _sources = {
   terms:        () => _sb.from('terms').select('*'),
   // Password credentials are managed by Supabase Auth and are never selected here.
   users:        () => _sb.from('users').select(
-    'id, name, initials, email, role, staff_role, tone, phone, ' +
+    'id, auth_user_id, name, initials, email, role, staff_role, tone, phone, ' +
     'is_mentor, mentor_subject, mentor_bio, admin_tier, custom_title, custom_features'
   ).order('id'),
   subjects:     () => _sb.from('subjects').select('*').order('name'),
@@ -360,7 +365,9 @@ function _hydrate(raw) {
     mentorId:    s.mentor_id ? String(s.mentor_id) : null,
     gender:      s.gender || 'M',
     admissionNo: s.admission_no,
+    photoPath:   s.photo_path || null,
     photoUrl:    s.photo_url || null,
+    photoExpiresAt: null,
     residenceStatus: s.residence_status || 'DAY_STUDENT',
     hostelId: s.hostel_id ? String(s.hostel_id) : null,
     status:      s.status || 'active',     // active | inactive | withdrawn | archived
@@ -377,6 +384,7 @@ function _hydrate(raw) {
 
   _cache.users = raw.users.map(u => ({
     id:           String(u.id),
+    authUserId:   u.auth_user_id || null,
     role:         _mapRole(u.role, u.staff_role),
     name:         u.name,
     initials:     u.initials || avatarInitials(u.name),
@@ -875,9 +883,9 @@ async function loadFromSupabase() {
 
   // RLS limits this list to schools linked to the authenticated account.
   // Prefer the school_entitlements view (carries the active plan + feature
-  // set) so the app can gate Pro/Premium features per tier; fall back to the
-  // plain schools table when the plan_tiers migration has not been applied
-  // yet, treating every school as legacy/full-access so the app keeps working.
+  // set) so the app can gate Pro/Premium features per tier; the plain schools
+  // fallback is for older databases and only exposes baseline modules because
+  // add-ons fail closed when the entitlement view is unavailable.
   let accessibleSchools = null, schoolsError = null;
   try {
     const r = await _supabaseFrom('school_entitlements')
@@ -923,6 +931,22 @@ async function loadFromSupabase() {
   });
 
   _hydrate(raw);
+  // Private photos are stored outside the public bucket. Resolve them through
+  // the school-scoped API after the cache is built; failures are non-fatal.
+  try {
+    const photoPaths = _cache.students.map(student => student.photoPath).filter(Boolean);
+    if (photoPaths.length) {
+      const resolved = await Data.resolvePrivateMedia(photoPaths);
+      _cache.students.forEach(student => {
+        const item = student.photoPath ? resolved[student.photoPath] : null;
+        if (!item) return;
+        student.photoUrl = item.url || null;
+        student.photoExpiresAt = item.expiresAt || null;
+      });
+    }
+  } catch (err) {
+    console.warn('[HMA] private media could not be resolved:', err?.message || err);
+  }
   installAttendanceSync();
   if (typeof window !== 'undefined' && window.navigator?.onLine) flushAttendanceQueue();
   if (_cache.failed.length) console.warn('[HMA] could not read:', _cache.failed.join(', '));
@@ -1701,6 +1725,20 @@ const Data = {
     if (!result?.school_id) throw new Error('School creation returned no school record.');
     return result;
   },
+  // Standard-tier onboarding can layer up to two Premium features onto the
+  // new school. The database keeps these in schools.enabled_features, which
+  // school_has_feature and school_entitlements already merge with the plan.
+  async setPlatformSchoolFeatures(schoolId, features) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const list = Array.isArray(features) ? features.filter(Boolean).slice(0, 2) : [];
+    const enabled = Object.fromEntries(list.map(feature => [feature, true]));
+    const { error } = await _supabaseRpc('platform_set_school_enabled_features', {
+      p_school_id: schoolId,
+      p_features: enabled
+    });
+    if (error) throw new Error(error.message || 'Could not apply the selected features.');
+    return enabled;
+  },
   async uploadPlatformSchoolLogo(schoolId, file) {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
     const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
@@ -1733,14 +1771,44 @@ const Data = {
   },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
   hasFeature(feature) {
-    // Platform owners and legacy/no-plan schools (no subscription yet) get
-    // full access so the bootstrap school is never locked out. Schools
-    // onboarded through platform_onboard_school carry a plan and are gated
-    // by the merged plan + add-on feature object (key -> true).
+    // The DB-backed entitlement view is the authority. If an older database
+    // has not deployed that view yet, only the baseline modules remain usable;
+    // add-ons fail closed instead of silently unlocking for every school.
     const school = this.activeSchool();
-    if (!school) return true;                  // platform owner / no active school
-    if (!school.planCode) return true;          // legacy / no subscription → full access
-    return school.features?.[feature] === true;
+    if (!school) return false;                  // platform owner console is gated separately
+    if (school.features && Object.prototype.hasOwnProperty.call(school.features, feature)) {
+      return school.features[feature] === true;
+    }
+    return BASELINE_FEATURES.has(feature);
+  },
+  // Exchange private object paths for short-lived, school-scoped signed URLs.
+  // The campus API re-authorizes every path, so a guessed student/gate path
+  // from another tenant is never signed.
+  async resolvePrivateMedia(paths) {
+    const unique = [...new Set((paths || []).filter(Boolean))].slice(0, 200);
+    if (!unique.length || _demoMode) return {};
+    const token = await this.getAccessToken();
+    const school = this.activeSchool();
+    if (!token || !school?.id) return {};
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
+    const resolved = {};
+    for (let i = 0; i < unique.length; i += 50) {
+      try {
+        const res = await fetch(`${base}/api/media/signed-urls`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'X-School-ID': String(school.id),
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ paths: unique.slice(i, i + 50) })
+        });
+        if (!res.ok) continue;
+        const json = await res.json();
+        for (const item of json.urls || []) if (item?.path) resolved[item.path] = item;
+      } catch { /* Media is optional — never block the rest of the app. */ }
+    }
+    return resolved;
   },
   setActiveSchool(schoolId) {
     const school = _cache.schools.find(item => String(item.id) === String(schoolId));
@@ -2029,6 +2097,19 @@ const Data = {
   // ── Users ─────────────────────────────────────────────────
   users()            { return _cache.users; },
   userByEmail(email) { return _cache.users.find(u => u.email === email) || null; },
+  userByAuthId(authUserId) {
+    if (!authUserId) return null;
+    return _cache.users.find(u => u.authUserId === authUserId) || null;
+  },
+  // Prefer the verified Auth ID. Email is a legacy fallback only when that
+  // profile has no Auth link, so a renamed email cannot resolve to a different
+  // mapped account.
+  userForAuthUser(authUser = {}) {
+    const byId = this.userByAuthId(authUser.id);
+    if (byId) return byId;
+    const byEmail = this.userByEmail(String(authUser.email || '').trim().toLowerCase());
+    return byEmail && (!byEmail.authUserId || byEmail.authUserId === authUser.id) ? byEmail : null;
+  },
   async emailExists(email) {
     const normalised = String(email || '').trim().toLowerCase();
     if (!normalised) return false;
@@ -3839,7 +3920,7 @@ const Data = {
     if (loaded?.ready && loaded.platformOwner && this.platformUser(data.user)) {
       return { session: data.session, error: null, platformOwner: true };
     }
-    const user = this.userByEmail(data.user?.email || email);
+    const user = this.userForAuthUser(data.user || { email });
     if (!loaded?.ready || !user) {
       await _sb.auth.signOut();
       return {
@@ -4884,18 +4965,22 @@ const Progression = {
     }
   },
   async decideApproval(id, approved, userId, note = '') {
-    _cache.approvalRequests = (_cache.approvalRequests || []).map(a => a.id === String(id)
-      ? { ...a, status: approved ? 'approved' : 'rejected', decidedBy: userId ? String(userId) : null, note }
-      : a);
+    // Use the same tenant-checked RPC as Data.decideApproval. The decision
+    // actor is derived from auth.uid() by the database, never from this arg.
     try {
-      await _sb.from('approval_requests').update({
-        status: approved ? 'approved' : 'rejected',
-        decided_by: userId ? Number(userId) : null,
-        decision_note: note || null,
-        decided_at: new Date().toISOString()
-      }).eq('id', Number(id));
+      const result = await _supabaseRpc('principal_decide_request', {
+        p_request_id: Number(id), p_approve: !!approved, p_note: note || null
+      });
+      if (result.error) throw new Error(result.error.message);
+      const row = Array.isArray(result.data) ? result.data[0] : result.data;
+      _cache.approvalRequests = (_cache.approvalRequests || []).map(a => a.id === String(id)
+        ? { ...a, status: approved ? 'approved' : 'rejected',
+            decidedBy: row?.decided_by ? String(row.decided_by) : null, note }
+        : a);
+      return row;
     } catch (err) {
       console.warn('[HMA] approval decision not saved:', err?.message || err);
+      return null;
     }
   },
 

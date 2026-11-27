@@ -5,6 +5,24 @@ const money = (value, currency = 'NGN') => value == null ? '—' : new Intl.Numb
   style: 'currency', currency: /^[A-Z]{3}$/.test(currency) ? currency : 'NGN', maximumFractionDigits: 0
 }).format(value);
 
+// Premium-only add-ons a Standard school may carry into the new account.
+// Keys match the entitlement flags in school_entitlements / school_feature_flags.
+const ADDON_LABELS = {
+  security_guard: 'Security guard desk',
+  pickup_alerts: 'Parent pickup alerts',
+  hostel: 'Hostel presence',
+  priority_support: 'Priority support'
+};
+const MAX_ADDONS = 2;
+
+function isStandardPlan(plan, plans = []) {
+  if (!plan) return false;
+  if (/standard/i.test(plan.code || '') || /standard/i.test(plan.name || '')) return true;
+  // Basic / Standard / Premium is the usual three-tier catalogue; the middle
+  // plan is the standard one when no plan is literally named "standard".
+  return plans.length === 3 && plans.indexOf(plan) === 1;
+}
+
 export function renderPlatformSchools() {
   $('owner-school-editor').hidden = true;
   $('owner-schools-table').closest('.owner-schools-panel').hidden = false;
@@ -296,11 +314,47 @@ function wireOnboarding() {
   const feedback = $('owner-onboarding-feedback');
   const success = $('owner-onboarding-success');
   const tiers = $('owner-tier-options');
+  const addons = $('owner-standard-addons');
+  const addonCount = $('owner-addons-count');
+  const addonHint = $('owner-addons-hint');
   success.hidden = true;
   feedback.hidden = true;
   tiers.innerHTML = '<span class="muted-cell">Loading tiers…</span>';
   tiers.setAttribute('aria-busy', 'true');
   let availablePlans = [];
+
+  function addonBoxes() {
+    return [...form.querySelectorAll('input[name="addonFeature"]')];
+  }
+
+  function selectedPlan() {
+    const code = form.querySelector('input[name="planCode"]:checked')?.value;
+    return availablePlans.find(plan => plan.code === code) || null;
+  }
+
+  // The add-on selector belongs to the standard tier only. Keeping the
+  // native inputs in the DOM makes the whole flow keyboard and screen-reader
+  // usable; CSS only replaces their visual chrome.
+  function syncAddons() {
+    const standard = isStandardPlan(selectedPlan(), availablePlans);
+    if (addons) addons.hidden = !standard;
+    const boxes = addonBoxes();
+    const chosen = boxes.filter(box => box.checked);
+    boxes.forEach(box => { box.disabled = chosen.length >= MAX_ADDONS && !box.checked; });
+    if (addonCount) addonCount.textContent = `${chosen.length} of ${MAX_ADDONS} selected`;
+    if (addonHint) {
+      addonHint.textContent = chosen.length >= MAX_ADDONS
+        ? `${MAX_ADDONS} features selected. Deselect one to swap a feature.`
+        : 'Optional. Choose one or two; deselect one to swap a feature.';
+    }
+  }
+
+  if (addons) {
+    addons.onchange = event => {
+      if (event.target?.name === 'addonFeature') syncAddons();
+    };
+  }
+
   const groupHost = $('owner-onboarding-group-options');
   const groupSuggestions = $('owner-onboarding-group-suggestions');
   const submit = $('owner-create-school');
@@ -436,10 +490,15 @@ function wireOnboarding() {
     tiers.setAttribute('aria-busy', 'false');
     submit.disabled = !availablePlans.length;
     updatePriceHint(plans);
-    tiers.onchange = () => updatePriceHint(availablePlans);
+    syncAddons();
+    tiers.onchange = () => {
+      updatePriceHint(availablePlans);
+      syncAddons();
+    };
   }).catch(error => {
     tiers.setAttribute('aria-busy', 'false');
     tiers.innerHTML = '<span class="muted-cell">Subscription tiers are unavailable. The database setup needs attention.</span>';
+    if (addons) addons.hidden = true;
     submit.disabled = true;
     const detail = String(error?.message || '');
     const missingRpc = /platform_available_plans|PGRST202|schema cache|could not find the function/i.test(detail);
@@ -463,11 +522,27 @@ function wireOnboarding() {
       primaryColor: selectedSwatchColor(),
       groupNames: [...new Set([...selectedGroups, ...newGroups])]
     };
+    const chosenPlan = availablePlans.find(plan => plan.code === values.planCode);
+    const addonFeatures = isStandardPlan(chosenPlan, availablePlans)
+      ? [...form.querySelectorAll('input[name="addonFeature"]:checked')].map(input => input.value).slice(0, MAX_ADDONS)
+      : [];
+    values.enabledFeatures = addonFeatures;
     const logoFile = logoInput?.files?.[0] || null;
     submit.disabled = true;
     submit.textContent = 'Creating school…';
     try {
       const created = await Data.onboardPlatformSchool(values);
+      let addonMessage = '';
+      if (addonFeatures.length) {
+        submit.textContent = 'Applying school features…';
+        try {
+          await Data.setPlatformSchoolFeatures(created.school_id, addonFeatures);
+          const names = addonFeatures.map(key => ADDON_LABELS[key] || key);
+          addonMessage = `<span class="owner-addon-result success-note">Premium add-ons: ${esc(names.join(', '))}.</span>`;
+        } catch (addonError) {
+          addonMessage = `<span class="owner-addon-result warn-note">School created, but its premium add-ons could not be applied: ${esc(addonError.message)}. Ask your platform administrator to check the add-on setup.</span>`;
+        }
+      }
       let logoMessage = '';
       if (logoFile) {
         submit.textContent = 'Uploading school logo…';
@@ -493,6 +568,7 @@ function wireOnboarding() {
         ${values.groupNames.length ? `<span>Groups: ${esc(values.groupNames.join(', '))}</span>` : ''}
         <span>Academic year, terms, classes, subjects, grading and configuration created.</span>
         <span>First school account: ${esc(values.adminName)} · ${esc(values.adminEmail)} · School administrator</span>
+        ${addonMessage}
         ${logoMessage}
         <span id="owner-invite-status" class="owner-invite-next">Sending invitation email…</span>
         ${refreshMessage}
@@ -525,6 +601,7 @@ function wireOnboarding() {
       const selectedRadio = [...form.querySelectorAll('input[name="planCode"]')].find(input => input.value === values.planCode);
       if (selectedRadio) selectedRadio.checked = true;
       updatePriceHint(availablePlans);
+      syncAddons();
     } catch (error) {
       showFormMessage(feedback, error.message || 'Could not finish school setup. Check the school, administrator, and tier details.', 'error');
     } finally {

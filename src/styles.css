@@ -2125,6 +2125,7 @@ body.demo-document-brand .report-card-footer-tenant { display: none; }
   --navy: #202a33;
   --academy: #254c46;
   --academy-soft: #e8f0ed;
+  --teal: #254c46;
   --coral: #df6b5b;
   --coral-soft: #fff0ed;
   --blue: #4e65c8;
@@ -2265,8 +2266,6 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .demo-mode-banner { background: #fff7dd; color: #614709; border-bottom-color: #ead89c; }
 .owner-onboarding-panel { max-width: 960px; }
 .owner-onboarding-section { border-color: var(--line); }
-.owner-tier-card { background: #fff; }
-.owner-tier-card:has(input:checked) { border-color: var(--academy); background: #f4f8f5; }
 .form-feedback.error { color: #a93629; }
 .form-feedback.success { color: #226746; }
 
@@ -2329,15 +2328,58 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .owner-admin-note { margin: 14px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .owner-tier-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .owner-tier-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(205px, 1fr)); gap: 12px; }
-.owner-tier-card { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: 10px; min-height: 94px; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease; }
-.owner-tier-card:has(input:checked) { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 5%, white); box-shadow: 0 0 0 2px color-mix(in srgb, var(--teal) 12%, transparent); }
-.owner-tier-card:focus-within { outline: 2px solid color-mix(in srgb, var(--teal) 28%, transparent); outline-offset: 2px; }
-.owner-tier-card input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--teal); }
-.owner-tier-copy, .owner-tier-price { display: grid; gap: 5px; }
-.owner-tier-copy strong { color: var(--ink); font-size: 14px; }
-.owner-tier-copy small, .owner-tier-price small { color: var(--muted); font-size: 10px; font-weight: 500; }
-.owner-tier-price { justify-items: end; color: var(--ink); font-size: 13px; font-weight: 750; text-align: right; white-space: nowrap; }
+.owner-tier-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: start;
+  gap: 5px 12px;
+  min-height: 108px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.owner-tier-card:hover { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.owner-tier-card:has(input:checked) { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 5%, white); box-shadow: 0 6px 16px rgba(29, 37, 43, .08); }
+.owner-tier-card:focus-within { outline: 2px solid color-mix(in srgb, var(--teal) 30%, transparent); outline-offset: 2px; }
+.owner-tier-card input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; pointer-events: none; }
+.owner-tier-radio { grid-column: 1; grid-row: 1 / span 2; position: relative; width: 20px; height: 20px; margin-top: 1px; border: 2px solid color-mix(in srgb, var(--teal) 30%, var(--line)); border-radius: 50%; background: #fff; transition: border-color 140ms ease; }
+.owner-tier-radio::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--teal); transform: scale(0); transition: transform 140ms cubic-bezier(.2, .9, .3, 1); }
+.owner-tier-card:has(input:checked) .owner-tier-radio { border-color: var(--teal); }
+.owner-tier-card:has(input:checked) .owner-tier-radio::after { transform: scale(1); }
+.owner-tier-copy { grid-column: 2; grid-row: 1; display: grid; gap: 3px; }
+.owner-tier-copy strong { color: var(--ink); font-size: 14px; line-height: 1.3; }
+.owner-tier-copy small { color: var(--muted); font-size: 10px; font-weight: 500; line-height: 1.4; }
+.owner-tier-price { grid-column: 2; grid-row: 2; display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 6px; color: var(--ink); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.owner-tier-price small { color: var(--muted); font-size: 10px; font-weight: 500; }
 .owner-plan-price { min-height: 18px; margin: 11px 0 17px; color: var(--teal); font-size: 12px; font-weight: 650; }
+
+/* Standard tier: up to two Premium features carried into the new school. */
+.owner-addons { margin: 16px 0 2px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--teal) 3%, var(--paper)); }
+.owner-addons[hidden] { display: none !important; }
+.owner-addons-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+.owner-addons-head h4 { margin: 0; color: var(--ink); font-size: 13px; }
+.owner-addons-head p { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.owner-addons-count { flex: 0 0 auto; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--teal); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.owner-addons-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.owner-addon { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 12px 13px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; transition: border-color 140ms ease, background-color 140ms ease, opacity 140ms ease; }
+.owner-addon:hover { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.owner-addon:has(input:checked) { border-color: var(--teal); background: color-mix(in srgb, var(--teal) 5%, white); }
+.owner-addon:has(input:focus-visible) { outline: 2px solid color-mix(in srgb, var(--teal) 30%, transparent); outline-offset: 2px; }
+.owner-addon input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; opacity: 0; pointer-events: none; }
+.owner-addon-check { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border: 2px solid color-mix(in srgb, var(--teal) 30%, var(--line)); border-radius: 8px; background: #fff; color: #fff; transition: background-color 140ms ease, border-color 140ms ease; }
+.owner-addon-check svg { width: 12px; height: 12px; opacity: 0; transform: scale(.6); transition: opacity 140ms ease, transform 140ms cubic-bezier(.2, .9, .3, 1); }
+.owner-addon:has(input:checked) .owner-addon-check { border-color: var(--teal); background: var(--teal); }
+.owner-addon:has(input:checked) .owner-addon-check svg { opacity: 1; transform: scale(1); }
+.owner-addon:has(input:disabled) { opacity: .5; cursor: not-allowed; }
+.owner-addon-copy strong { display: block; color: var(--ink); font-size: 12px; line-height: 1.3; }
+.owner-addon-copy small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+.owner-addon-tag { flex: 0 0 auto; padding: 3px 7px; border-radius: 999px; background: color-mix(in srgb, var(--brass) 16%, white); color: color-mix(in srgb, var(--brass) 50%, var(--ink)); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.owner-addons-hint { margin: 10px 0 0; color: var(--muted); font-size: 11px; }
 .owner-prepaid-grid { max-width: 600px; }
 .owner-onboarding-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
 
@@ -2386,6 +2428,8 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 #owner-color-preview-label { font-size: 12px; color: var(--muted); font-weight: 500; }
 .owner-onboarding-success { display: grid; gap: 8px; margin-top: 18px; padding: 16px; border: 1px solid #b9e5d2; border-radius: 10px; background: #f1fbf6; color: #176647; font-size: 13px; overflow-wrap: anywhere; }
 .owner-onboarding-success small { color: var(--muted); }
+.owner-onboarding-success .owner-addon-result.success-note { color: #176647; }
+.owner-onboarding-success .owner-addon-result.warn-note { color: #87510b; }
 .owner-school-editor { margin-top: 16px; }
 .owner-school-editor[hidden] { display: none !important; }
 .owner-editor-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding-bottom: 18px; }
@@ -2410,7 +2454,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .owner-refresh-note { color: #87510b; }
 .owner-onboarding-panel [hidden] { display: none !important; }
 @media (max-width: 760px) { .owner-stat-grid { grid-template-columns: 1fr; } }
-@media (max-width: 640px) { .owner-onboarding-panel { padding: 18px; } .owner-form-grid, .owner-tier-options { grid-template-columns: 1fr; gap: 12px; } .owner-section-heading { align-items: flex-start; flex-direction: column; } .owner-tier-price { font-size: 12px; } }
+@media (max-width: 640px) { .owner-onboarding-panel { padding: 18px; } .owner-form-grid, .owner-tier-options, .owner-addons-grid { grid-template-columns: 1fr; gap: 12px; } .owner-section-heading, .owner-addons-head { align-items: flex-start; flex-direction: column; } .owner-tier-price { font-size: 12px; } .owner-addons { padding: 13px; } }
 
 /* Keep the school logo controls reachable while the desktop setup form scrolls. */
 #view-admin-setup .setup-grid > .panel:first-child { position: sticky; top: 84px; align-self: start; }
