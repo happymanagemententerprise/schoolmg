@@ -1,275 +1,219 @@
 ---
 name: Happy Campus / Happy Management
-description: One connected school record, expressed through role-scoped web tools and print-ready brochures.
+description: A pinned school noticeboard for the sign-in homepage, with a quiet paper-and-pin visual system.
 colors:
-  navy: "#252b38"
-  navy-deep: "#1c212b"
-  ink: "#20242b"
-  muted: "#5f6b73"
-  line: "#e2e1db"
-  paper: "#f7f7f4"
-  white: "#ffffff"
-  coral: "#ee715e"
-  coral-deep: "#b84a38"
-  coral-text: "#a9483b"
-  coral-soft: "#fff0ed"
-  green: "#48a879"
-  green-soft: "#e9f7f0"
-  brass: "#c5a35c"
-  brass-bright: "#d9b968"
-  brass-dark: "#7a5d1f"
-  brass-soft: "#fbf4e6"
-  academy: "#254c46"
-  academy-soft: "#eaf2ef"
+  board: "#ede8dc"
+  board-dot: "#c9c2b4"
+  slip: "#f7f5ef"
+  slip-line: "#d5cfc2"
+  slip-ink: "#2c3338"
+  slip-muted: "#77766e"
+  input-line: "#b9b5aa"
+  pin: "#b5563e"
+  pin-hover: "#3b444c"
+  action-text: "#ffffff"
 typography:
   display:
-    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
-    fontSize: "clamp(2.5rem, 5.4vw, 5.1rem)"
+    fontFamily: "'IBM Plex Sans', sans-serif"
+    fontSize: "clamp(2.5rem, 4vw, 3.5rem)"
     fontWeight: 700
     lineHeight: 1.03
-    letterSpacing: "-0.038em"
-  headline:
-    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
-    fontSize: "clamp(1.9rem, 3.5vw, 3.15rem)"
-    fontWeight: 700
-    lineHeight: 1.08
-    letterSpacing: "-0.032em"
-  title:
-    fontFamily: "'IBM Plex Sans', system-ui, sans-serif"
-    fontSize: "1.18rem"
-    fontWeight: 600
-    lineHeight: 1.25
-    letterSpacing: "-0.015em"
+    letterSpacing: "-0.045em"
+  quote:
+    fontFamily: "'IBM Plex Sans', sans-serif"
+    fontSize: "clamp(1.3125rem, 2vw, 1.5625rem)"
+    fontWeight: 500
+    lineHeight: 1.3
+    letterSpacing: "-0.02em"
   body:
-    fontFamily: "'DM Sans', system-ui, sans-serif"
+    fontFamily: "'DM Sans', sans-serif"
     fontSize: "1rem"
     fontWeight: 400
-    lineHeight: 1.6
+    lineHeight: 1.5
   label:
-    fontFamily: "'DM Sans', system-ui, sans-serif"
-    fontSize: "0.78rem"
-    fontWeight: 600
-    letterSpacing: "0.01em"
+    fontFamily: "'DM Sans', sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 700
+    lineHeight: 1.45
+    letterSpacing: "0.08em"
 rounded:
-  sm: "8px"
-  md: "10px"
-  lg: "12px"
-  pill: "999px"
+  none: "0"
+  pin: "50%"
 spacing:
-  xs: "6px"
-  sm: "10px"
-  md: "18px"
-  lg: "32px"
-  xl: "56px"
+  xs: "8px"
+  sm: "12px"
+  md: "24px"
+  lg: "40px"
+  xl: "72px"
 components:
   button-primary:
-    backgroundColor: "{colors.coral-deep}"
-    textColor: "{colors.white}"
-    typography: "700 0.88rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.sm}"
-    padding: "10px 20px"
+    backgroundColor: "{colors.slip-ink}"
+    textColor: "{colors.action-text}"
+    typography: "700 0.875rem/1.2 'DM Sans', sans-serif"
+    rounded: "{rounded.none}"
+    height: "48px"
+    padding: "0 28px"
   button-primary-hover:
-    backgroundColor: "#a94132"
-    textColor: "{colors.white}"
-    typography: "700 0.88rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.sm}"
-    padding: "10px 20px"
-  button-ghost:
+    backgroundColor: "{colors.pin-hover}"
+    textColor: "{colors.action-text}"
+    typography: "700 0.875rem/1.2 'DM Sans', sans-serif"
+    rounded: "{rounded.none}"
+    height: "48px"
+    padding: "0 28px"
+  paper-slip:
+    backgroundColor: "{colors.slip}"
+    textColor: "{colors.slip-ink}"
+    rounded: "{rounded.none}"
+    padding: "26px 30px 24px"
+  quote-slip:
+    backgroundColor: "{colors.slip}"
+    textColor: "{colors.slip-ink}"
+    rounded: "{rounded.none}"
+    padding: "26px 28px 24px"
+  input-rule:
     backgroundColor: "transparent"
-    textColor: "{colors.paper}"
-    typography: "700 0.88rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.sm}"
-    padding: "10px 20px"
-  print-action:
-    backgroundColor: "{colors.brass-bright}"
-    textColor: "{colors.navy}"
-    typography: "700 0.78rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.pill}"
-    padding: "7px 16px"
-  paper-panel:
-    backgroundColor: "{colors.white}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.lg}"
-    padding: "clamp(22px, 3vw, 36px)"
-  state-built:
-    backgroundColor: "{colors.green-soft}"
-    textColor: "#2e7d52"
-    typography: "700 0.78rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.pill}"
-    padding: "4px 12px"
-  state-review:
-    backgroundColor: "{colors.brass-soft}"
-    textColor: "{colors.brass-dark}"
-    typography: "700 0.78rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.pill}"
-    padding: "4px 12px"
-  state-open:
-    backgroundColor: "{colors.coral-soft}"
-    textColor: "{colors.coral-text}"
-    typography: "700 0.78rem/1.2 'DM Sans', sans-serif"
-    rounded: "{rounded.pill}"
-    padding: "4px 12px"
+    textColor: "{colors.slip-ink}"
+    rounded: "{rounded.none}"
+    height: "42px"
+    padding: "0 2px"
+  demo-chip:
+    backgroundColor: "{colors.slip}"
+    textColor: "{colors.slip-ink}"
+    typography: "600 0.6875rem/1.2 'DM Sans', sans-serif"
+    rounded: "{rounded.none}"
+    padding: "9px 10px"
+  button-eye:
+    backgroundColor: "{colors.slip}"
+    textColor: "{colors.slip-muted}"
+    typography: "400 0.875rem/1 'DM Sans', sans-serif"
+    rounded: "{rounded.none}"
+    height: "40px"
+    width: "40px"
 ---
 
 # Design System: Happy Campus / Happy Management
 
 ## Overview
 
-**Creative North Star: "The Connected School Record"**
+**Creative North Star: "The Noticeboard Desk"**
 
-This is an incumbent visual world, extended rather than replaced. The app and its brochures share a navy-and-paper field, coral action marks, green boundary/state marks, brass focus and note accents, and a strict separation between display type and working type. The feeling is institutional without being cold: precise enough for school administration, warm enough for families, and restrained enough that a role boundary or data state reads immediately.
+The sign-in homepage is a quiet school noticeboard: a cork-coloured field with a faint pin-hole grid, warm paper slips, graphite ink, and one red drawing pin holding each sheet. It is institutional without being cold, and educational without becoming a worksheet. The page speaks through alignment, ruled edges and the sparse red pin rather than through gradients, stock illustration or statistic-as-proof panels.
 
-The brochures are screen-first reading surfaces that keep the same identity. They use drawn diagrams, tabular numerals, ruled containers and generous reading measures instead of stock imagery or startup-metric theatre. Print proof mode previews A4 pages on screen; the print stylesheet removes app chrome and keeps the content readable on paper.
+This refresh records the built sign-in homepage world. The authenticated, role-scoped workspace retains its practical data-workspace interface until that surface is separately refreshed; a future screen should not mix the noticeboard's paper slips into dashboards, tables and registers.
 
 **Key Characteristics:**
-- Navy mastheads and dark navigation fields give way to paper-white reading grounds.
-- Coral marks actions and rules; darker coral carries text and action fills where contrast matters.
-- Green marks protected boundaries and confirmed state; brass marks focus, notes and navigation emphasis.
-- IBM Plex Sans carries headings; DM Sans carries body, labels and data.
-- Drawn diagrams and tabular numerals do the explanatory work; no stock photography.
+- Board field and pin-hole grid carry the page ground.
+- Paper slips are square, bordered and aligned to one grid.
+- One red pin marks each sheet; graphite ink does the reading work.
+- IBM Plex Sans carries the brand, heading and quotations; DM Sans carries fields and chips.
+- Quotes live on the side at desktop widths and disappear below 860px.
 
 ## Colors
 
-The palette is a small, functional set: deep navy for authority, paper for reading, coral for action, green for protected state, and brass for attention without alarm.
+The palette is deliberately small: a warm board, pale paper slips, graphite ink, and a single vermilion pin.
 
 ### Primary
-- **Navy Field** (#252b38): Mastheads, toolbars, dark role rails and closing bands. It is the system's authority color, not a default text color.
-- **Deep Navy** (#1c212b): Reserved for the darkest layering beneath the navy field.
-- **Coral Action** (#ee715e): Rules, dots and structural accents on dark or light surfaces; never used as body text on white.
-- **Action Coral Deep** (#b84a38): Filled primary buttons and selected toggles where white text must reach AA contrast.
-- **Coral Ink** (#a9483b): Coral text on paper, including hover links and numbered sequence labels.
+- **Board Field** (#ede8dc): The full-page noticeboard ground. It is a material, not a picture of a board.
+- **Pin Vermilion** (#b5563e): The only warm signal, used for drawing pins, the forgot-password link, focus rings and error text.
 
 ### Secondary
-- **Protected Green** (#48a879): Role boundaries, built-state marks and green-tinted panels.
-- **Soft Green** (#e9f7f0): Tinted background for boundary notes and top portal layers.
-- **Academy Deep Teal** (#254c46): The app's established primary action color; retained for app UI and administrator surfaces.
-- **Academy Mist** (#eaf2ef): Soft teal wash used beside the app's deep teal.
-
-### Tertiary
-- **Brass** (#c5a35c): Focus rings, scrollbar accent, brand separators and note marks.
-- **Bright Brass** (#d9b968): Numbers and labels on dark navy where brass needs extra lift.
-- **Brass Dark** (#7a5d1f): Text inside brass-tinted state chips.
-- **Brass Cream** (#fbf4e6): Review-state background.
+- **Slip Hover Ink** (#3b444c): The primary button's hover fill, one step lighter than the graphite rest state.
 
 ### Neutral
-- **Paper** (#f7f7f4): Default page ground.
-- **White** (#ffffff): Cards, panels and print ground.
-- **Ink** (#20242b): Primary body and heading text on paper.
-- **Muted Slate** (#5f6b73): Secondary copy; on colored surfaces, tint from the surface hue instead of defaulting to gray.
-- **Hairline** (#e2e1db): Borders, dividers and table rules.
+- **Slip Paper** (#f7f5ef): Sign-in and quotation sheets.
+- **Slip Ink** (#2c3338): Headings, body copy and filled-action text ground.
+- **Slip Muted** (#77766e): Supporting copy, labels and attributions.
+- **Slip Rule** (#d5cfc2): Sheet borders and demo-chip borders.
+- **Input Rule** (#b9b5aa): Underline beneath form fields.
+- **Board Dot** (#c9c2b4): Faint pin-hole grid on the board ground.
+- **Action Text** (#ffffff): Text on the graphite primary button.
 
 ### Named Rules
 
-**The One Coral Rule.** Coral is a signal, not a wash. One rule, one action fill or one state mark per view; body copy never uses the bright coral on paper.
+**The One Pin Rule.** One red pin per sheet. Never scatter the accent through body copy, borders or decoration.
 
-**The Green Boundary Rule.** Green means a role boundary is intact or a state is built. Do not use it for general success decoration.
-
-**The Brass Attention Rule.** Brass marks focus, notes and navigation emphasis. It never replaces ink for sustained reading.
+**The Paper Over Panel Rule.** Hierarchy comes from sheets pinned on a continuous ground, not from nested cards or floating containers.
 
 ## Typography
 
-**Display Font:** IBM Plex Sans (with system-ui, sans-serif fallback)  
-**Body Font:** DM Sans (with system-ui, sans-serif fallback)  
-**Label/Mono Font:** None. Code and data use DM Sans with tabular numerals; monospace is reserved for actual code paths in content.
+**Display Font:** IBM Plex Sans (with sans-serif fallback)<br>
+**Body Font:** DM Sans (with sans-serif fallback)<br>
+**Label/Mono Font:** None. Labels use DM Sans with uppercase tracking; data elsewhere in the app uses tabular numerals.
 
-**Character:** IBM Plex Sans gives headings a grounded, institutional voice with firm terminals and controlled compression. DM Sans keeps body copy, labels and data open and neutral. The pairing is deliberately quiet so color and rules can carry meaning.
+**Character:** IBM Plex Sans is grounded and slightly compressed, giving the brand and quotations a considered school-register voice. DM Sans keeps controls and support copy open, practical and quiet.
 
 ### Hierarchy
 
-- **Display** (700, clamp(2.5rem, 5.4vw, 5.1rem), 1.03, -0.038em): Masthead statements only; balanced, maximum 17ch.
-- **Headline** (700, clamp(1.9rem, 3.5vw, 3.15rem), 1.08, -0.032em): Section openings with a 52×4px coral rule beneath; maximum 22ch.
-- **Title** (600–700, 1.18–1.75rem, 1.08–1.25, -0.015em to -0.02em): Card, role and diagram labels.
-- **Body** (400, 1rem, 1.6): Reading copy, maximum 52–62ch with `text-wrap: pretty`; 15px on small screens.
-- **Label** (600–700, 0.72–0.82rem, 0.01–0.09em tracking): Buttons, eyebrows only when they are true brand lines, table headers and sequence numbers; tabular numerals for data.
+- **Display** (700, clamp(40px, 4vw, 56px), 1.03, -0.045em): “Welcome back.” and equivalent page statements only; maximum 12ch.
+- **Quote** (500, clamp(21px, 2vw, 25px), 1.3, -0.02em): Three side-panel quotations, maximum 24ch.
+- **Body** (400, 16px, 1.5): Subcopy and demo disclosure, maximum 44–52ch.
+- **Label** (700, 11px, 0.08em, uppercase): Form labels, section labels and quotation attributions.
 
 ### Named Rules
 
-**The Quiet Display Rule.** IBM Plex Sans belongs on headings and brand lines only. DM Sans carries everything else, including controls and tables.
-
-**The Measured Copy Rule.** Long copy stops at 52–62ch on screen and never relies on a straggler to create rhythm.
+**The Ruled Voice Rule.** IBM Plex Sans belongs on the brand, page statement and quotations. DM Sans carries every control, chip and helper line.
 
 ## Layout
 
-Content sits in a 1180px masthead/diagram frame and a 1120px section frame, with 20–88px responsive side gutters. Mastheads use a 1.3fr / 0.7fr two-column grid that collapses to one column at 900px; the action card moves into the reading flow on smaller screens and becomes a compact inline CTA at 640px. Sections use 64–112px vertical padding and a single ruled section opening.
-
-Diagrams are drawn as CSS grids: six role lanes around a central record spine, plus a simple module stack from the browser shell to the data layer. At 640px these diagrams become single-column sequences. Print proof mode renders major blocks as 210mm sheets on a gray ground; print removes that frame, hides controls, and lets each major block break after its own A4 page.
+The desktop sign-in is a two-column grid: a 720px maximum left column and a flexible right column, separated by a 32–72px gap inside 24–72px page padding. The left column holds the brand, statement, sign-in sheet and demo roles; the right column starts 104px lower and holds three aligned quote slips. Below 1100px the columns tighten and the quote column gives ground; below 860px the quotes are hidden and the left column becomes the whole page with 40px 24px padding. Vertical rhythm uses 8px label gaps, 12px control gaps, 24px field gaps, 40px quote gaps and 72px page padding at desktop.
 
 ## Elevation & Depth
 
-Depth is restrained and structural. The app uses a low, soft shadow for cards and drawers; brochures use the same language only on paper panels and print-proof sheets. Most hierarchy comes from background value, rules and spacing rather than lift.
+Depth is physical but restrained: each paper sheet has a soft, downward shadow with a real offset. There are no hard offset shadows, glows or layered card stacks.
 
 ### Shadow Vocabulary
 
-- **Ambient Card** (`0 14px 35px rgba(37, 43, 56, .09)`): Paper panels and elevated cards at rest.
-- **Print-Proof Sheet** (`0 14px 35px rgba(37, 43, 56, .13)`): Screen-only preview of an A4 sheet.
-- **Header Lift** (`0 8px 24px rgba(23, 38, 34, .055)`): Light app-chrome elevation; never used on brochure sections.
+- **Pinned Sign-In Sheet** (`0 10px 26px rgba(44, 51, 56, .09)`): The main form sheet.
+- **Pinned Quote** (`0 8px 20px rgba(44, 51, 56, .07)`): Side quotation sheets.
 
 ### Named Rules
 
-**The Flat Reading Rule.** Reading surfaces are flat. Shadows are allowed only where a panel is genuinely separated from its ground.
+**The Soft Pin Rule.** Shadows carry a downward offset and soft blur; a sheet may lift slightly, but never becomes a floating card system.
 
 ## Shapes
 
-Corners are small and practical: 8px for buttons and controls, 10px for notes and layered stack rows, 12px for cards and paper panels, and a pill radius for state chips and the view toggle. Rules are thin (1px) or structural (2–5px), never decorative gradients. Borders use the hairline color on paper and translucent white on navy. No hard offset shadows, no gradient text, and no one-sided accent bars.
+Corners are square. Sheets use 1px borders and 26–30px internal padding. The only circle is the drawing pin, 9–11px depending on sheet size. Form fields are ruled lines rather than boxes; buttons and chips are square. No gradients, glass, clip paths or one-sided accent bars.
 
 ## Components
 
 ### Buttons
-- **Shape:** 8px radius, 44px minimum height, 10px 20px padding.
-- **Primary:** Coral-deep fill with white text; hover darkens to #a94132.
-- **Ghost:** Transparent with a translucent white border on navy; hover adds a faint white wash.
-- **Focus:** 3px brass outline with 3px offset.
+- **Shape:** Square corners, 48px minimum height, 0 28px padding.
+- **Primary:** Graphite fill with white text; hover shifts to #3b444c.
+- **Focus:** 2px pin outline with 3px offset.
+- **Disabled:** Reduced opacity with a not-allowed cursor.
 
-### Print Action
-- **Shape:** Pill radius, 7px 16px padding, 0.78rem bold label.
-- **Color:** Bright brass fill with navy text; darkens on hover.
-- **Behavior:** Calls the browser print dialog; hidden in the printed output.
+### Inputs / Fields
+- **Style:** Transparent on the slip, 42px high, 1px bottom rule in #b9b5aa.
+- **Focus:** Bottom rule changes to pin vermilion; no glow.
+- **Password Eye:** Authored SVG, 18px stroke icon in slip-muted, with a dynamic accessible label.
 
-### View Toggle
-- **Shape:** Pill group with 3px inner padding and pill buttons.
-- **Selected state:** Coral-deep fill with white text; unselected labels are soft white on navy.
-- **Behavior:** Per page load only; no persisted preference.
+### Paper Slips
+- **Corner Style:** 0px.
+- **Background:** Slip paper with a 1px slip-rule border and soft pin shadow.
+- **Internal Padding:** 26px 30px 24px for the form, 26px 28px 24px for quotes.
+- **Pin:** One vermilion circle at the upper-left edge.
 
-### Paper Panels
-- **Corner Style:** 12px radius.
-- **Background:** White with a hairline border and ambient card shadow.
-- **Internal Padding:** clamp(22px, 3vw, 36px).
-- **Print:** Shadow and border removed; content kept intact.
+### Demo Chips
+- **Style:** Slip-paper background, 1px slip-rule border, square corners, 9px 10px padding.
+- **Hover:** Border and text shift to pin vermilion.
+- **Behavior:** Browser-local role entry; no implication that records are saved to the school database.
 
-### State Chips
-- **Style:** Pill radius, 4px 12px padding, 0.78rem bold label.
-- **Built:** Soft green with deep green text.
-- **Review:** Brass cream with brass-dark text.
-- **Open:** Coral soft with coral ink text.
-
-### Role Buttons
-- **Style:** Full-width rows in the dark role rail, translucent white separators, brass-bright index numbers.
-- **Selected state:** Green-tinted background with a 1px inset green outline; brass-bright index numbers.
-- **Behavior:** Updates one shared record panel; keyboard focus uses the global brass ring.
-
-### Drawn Diagrams
-- **Style:** CSS grid and 1px rules, never stock imagery or icon tiles.
-- **Numerals:** Tabular, coral-ink or brass-bright depending on ground.
-- **Motion:** One authored line-draw/lift moment on first load; reduced-motion users receive the settled state.
-
-### Navigation Shelf
-- **Style:** Ruled list of three reading paths with large IBM Plex Sans titles and a brass arrow.
-- **Hover:** White-to-green-soft wash; link text shifts to coral ink.
-- **Print:** Kept as a simple list with controls hidden.
+### Quotation Figures
+- **Style:** Paper slip with a pin, IBM Plex Sans quotation and uppercase DM Sans attribution.
+- **Responsive:** Hidden below 860px; never stacked onto the phone sign-in page.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** describe only the six school roles and the product they use; keep every audience, link and diagram school-focused.
-- **Do** use the app's own language and label illustrative values as local demo data.
-- **Do** keep body copy between 52 and 62ch with `text-wrap: pretty`.
-- **Do** use AA-safe colors for text and actions: coral ink on paper, coral-deep for filled actions, brass-bright on navy.
-- **Do** preserve the A4 print path: hide controls, flatten surfaces, avoid breaking rows and diagrams, and end major blocks with a page break.
-- **Do** theme focus, selection, scrollbars, underlines and tabular numerals from the palette.
+- **Do** keep the board continuous and align every sheet to the same grid.
+- **Do** reserve the pin vermilion for pins, focus, the forgot-password link and errors.
+- **Do** hide the quotation column below 860px and keep the sign-in controls reachable on phones.
+- **Do** preserve the brand name, logo slot, form IDs and demo behavior used by the app scripts.
+- **Do** theme focus, caret, selection and underlines from the palette.
 
 ### Don't:
-- **Don't** invent customer metrics, testimonials, pricing, market comparisons, deployment claims or production readiness.
-- **Don't** use stock photography, icon tiles, gradient text, hard offset shadows, one-sided accent bars or system display faces.
-- **Don't** put bright coral text on paper or use green for unrelated decoration.
-- **Don't** let print mode inherit screen chrome, full-bleed color blocks or broken diagram rows.
-- **Don't** persist the Web/Print-proof choice across page loads; it is a reviewing mode, not a user preference.
+- **Don't** add grading statistics, week counts, testimonials, market claims or decorative metrics.
+- **Don't** use emoji or glyph icons where an authored SVG can carry the same action.
+- **Don't** use gradients, glass, hard offset shadows, one-sided accent bars or system display faces.
+- **Don't** turn paper slips into nested cards or add a second accent color.
+- **Don't** place a kicker or eyebrow above the “Welcome back.” heading.

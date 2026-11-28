@@ -1,359 +1,86 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-22T21:35:28Z",
+  "generatedAt": "2026-11-28T00:00:00Z",
   "title": "Design System: Happy Campus / Happy Management",
   "extensions": {
     "colorMeta": {
-      "navy": {
+      "board": {
+        "role": "neutral",
+        "displayName": "Board Field",
+        "canonical": "#ede8dc",
+        "tonalRamp": ["#292722", "#4f4b43", "#7b756a", "#b1aa9b", "#ede8dc", "#f0ece2", "#f4f1ea", "#f8f6f2"]
+      },
+      "board-dot": {
+        "role": "neutral",
+        "displayName": "Board Dot",
+        "canonical": "#c9c2b4",
+        "tonalRamp": ["#24221f", "#464339", "#6d685c", "#9b9485", "#c9c2b4", "#d8d2c6", "#e7e3d9", "#f3f1eb"]
+      },
+      "slip": {
+        "role": "neutral",
+        "displayName": "Slip Paper",
+        "canonical": "#f7f5ef",
+        "tonalRamp": ["#2c2b28", "#55534c", "#858178", "#b8b4a9", "#f7f5ef", "#f9f8f3", "#fbfaf6", "#fdfcf9"]
+      },
+      "slip-line": {
+        "role": "neutral",
+        "displayName": "Slip Rule",
+        "canonical": "#d5cfc2",
+        "tonalRamp": ["#26241f", "#4b473f", "#777166", "#a59e8f", "#d5cfc2", "#e1dcd2", "#ece9e1", "#f5f3ee"]
+      },
+      "slip-ink": {
+        "role": "neutral",
+        "displayName": "Slip Ink",
+        "canonical": "#2c3338",
+        "tonalRamp": ["#08090b", "#111417", "#1b2023", "#242a2e", "#2c3338", "#596268", "#899197", "#bcc2c6"]
+      },
+      "slip-muted": {
+        "role": "neutral",
+        "displayName": "Slip Muted",
+        "canonical": "#77766e",
+        "tonalRamp": ["#151513", "#2c2b28", "#48463f", "#615f56", "#77766e", "#969488", "#b7b4a9", "#dbd8cf"]
+      },
+      "input-line": {
+        "role": "neutral",
+        "displayName": "Input Rule",
+        "canonical": "#b9b5aa",
+        "tonalRamp": ["#201f1c", "#3f3c36", "#635f55", "#8e897e", "#b9b5aa", "#ccc8bd", "#dedbd2", "#eeece7"]
+      },
+      "pin": {
         "role": "primary",
-        "displayName": "Navy Field",
-        "canonical": "#252b38",
-        "tonalRamp": [
-          "#07080a",
-          "#0d0f14",
-          "#151920",
-          "#1e222d",
-          "#252b38",
-          "#5c606a",
-          "#92959c",
-          "#c2c4c7"
-        ]
+        "displayName": "Pin Vermilion",
+        "canonical": "#b5563e",
+        "tonalRamp": ["#2b130e", "#57271b", "#853d29", "#a94d38", "#b5563e", "#c47a67", "#d9a393", "#edcfc5"]
       },
-      "navy-deep": {
-        "role": "primary",
-        "displayName": "Deep Navy",
-        "canonical": "#1c212b",
-        "tonalRamp": [
-          "#050608",
-          "#0a0c0f",
-          "#101319",
-          "#161a22",
-          "#1c212b",
-          "#555960",
-          "#8e9095",
-          "#bfc1c4"
-        ]
+      "pin-hover": {
+        "role": "secondary",
+        "displayName": "Slip Hover Ink",
+        "canonical": "#3b444c",
+        "tonalRamp": ["#090b0c", "#14181a", "#21272a", "#2e363b", "#3b444c", "#657078", "#929ba2", "#c5cad0"]
       },
-      "ink": {
+      "action-text": {
         "role": "neutral",
-        "displayName": "Ink",
-        "canonical": "#20242b",
-        "tonalRamp": [
-          "#060608",
-          "#0c0d0f",
-          "#131519",
-          "#1a1d22",
-          "#20242b",
-          "#585b60",
-          "#909295",
-          "#c1c2c4"
-        ]
-      },
-      "muted": {
-        "role": "neutral",
-        "displayName": "Muted Slate",
-        "canonical": "#5f6b73",
-        "tonalRamp": [
-          "#111315",
-          "#222729",
-          "#373e43",
-          "#4c565c",
-          "#5f6b73",
-          "#879096",
-          "#afb5b9",
-          "#d2d6d8"
-        ]
-      },
-      "line": {
-        "role": "neutral",
-        "displayName": "Hairline",
-        "canonical": "#e2e1db",
-        "tonalRamp": [
-          "#292927",
-          "#51514f",
-          "#83837f",
-          "#b5b4af",
-          "#e2e1db",
-          "#e9e9e4",
-          "#f1f0ed",
-          "#f7f7f5"
-        ]
-      },
-      "paper": {
-        "role": "neutral",
-        "displayName": "Paper",
-        "canonical": "#f7f7f4",
-        "tonalRamp": [
-          "#2c2c2c",
-          "#595958",
-          "#8f8f8e",
-          "#c6c6c3",
-          "#f7f7f4",
-          "#f9f9f7",
-          "#fbfbfa",
-          "#fdfdfc"
-        ]
-      },
-      "white": {
-        "role": "neutral",
-        "displayName": "White",
+        "displayName": "Action Text",
         "canonical": "#ffffff",
-        "tonalRamp": [
-          "#2e2e2e",
-          "#5c5c5c",
-          "#949494",
-          "#cccccc",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff",
-          "#ffffff"
-        ]
-      },
-      "coral": {
-        "role": "secondary",
-        "displayName": "Coral Action",
-        "canonical": "#ee715e",
-        "tonalRamp": [
-          "#2b1411",
-          "#562922",
-          "#8a4237",
-          "#be5a4b",
-          "#ee715e",
-          "#f29586",
-          "#f7b8af",
-          "#fad7d2"
-        ]
-      },
-      "coral-deep": {
-        "role": "secondary",
-        "displayName": "Action Coral Deep",
-        "canonical": "#b84a38",
-        "tonalRamp": [
-          "#210d0a",
-          "#421b14",
-          "#6b2b20",
-          "#933b2d",
-          "#b84a38",
-          "#ca776a",
-          "#dca59c",
-          "#ebccc7"
-        ]
-      },
-      "coral-text": {
-        "role": "secondary",
-        "displayName": "Coral Ink",
-        "canonical": "#a9483b",
-        "tonalRamp": [
-          "#1e0d0b",
-          "#3d1a15",
-          "#622a22",
-          "#873a2f",
-          "#a9483b",
-          "#bf766c",
-          "#d4a49d",
-          "#e7ccc8"
-        ]
-      },
-      "coral-soft": {
-        "role": "secondary",
-        "displayName": "Coral Wash",
-        "canonical": "#fff0ed",
-        "tonalRamp": [
-          "#2e2b2b",
-          "#5c5655",
-          "#948b89",
-          "#ccc0be",
-          "#fff0ed",
-          "#fff4f2",
-          "#fff8f6",
-          "#fffbfa"
-        ]
-      },
-      "green": {
-        "role": "secondary",
-        "displayName": "Protected Green",
-        "canonical": "#48a879",
-        "tonalRamp": [
-          "#0d1e16",
-          "#1a3c2c",
-          "#2a6146",
-          "#3a8661",
-          "#48a879",
-          "#76be9b",
-          "#a4d4bc",
-          "#cce7d9"
-        ]
-      },
-      "green-soft": {
-        "role": "secondary",
-        "displayName": "Soft Green",
-        "canonical": "#e9f7f0",
-        "tonalRamp": [
-          "#2a2c2b",
-          "#545956",
-          "#878f8b",
-          "#bac6c0",
-          "#e9f7f0",
-          "#eff9f4",
-          "#f4fbf8",
-          "#f9fdfb"
-        ]
-      },
-      "brass": {
-        "role": "tertiary",
-        "displayName": "Brass",
-        "canonical": "#c5a35c",
-        "tonalRamp": [
-          "#231d11",
-          "#473b21",
-          "#725f35",
-          "#9e824a",
-          "#c5a35c",
-          "#d4ba85",
-          "#e2d1ae",
-          "#efe5d1"
-        ]
-      },
-      "brass-bright": {
-        "role": "tertiary",
-        "displayName": "Bright Brass",
-        "canonical": "#d9b968",
-        "tonalRamp": [
-          "#272113",
-          "#4e4325",
-          "#7e6b3c",
-          "#ae9453",
-          "#d9b968",
-          "#e3cb8e",
-          "#ecdcb4",
-          "#f4ebd5"
-        ]
-      },
-      "brass-dark": {
-        "role": "tertiary",
-        "displayName": "Brass Dark",
-        "canonical": "#7a5d1f",
-        "tonalRamp": [
-          "#161106",
-          "#2c210b",
-          "#473612",
-          "#624a19",
-          "#7a5d1f",
-          "#9b8657",
-          "#bdae8f",
-          "#dad2c0"
-        ]
-      },
-      "brass-soft": {
-        "role": "tertiary",
-        "displayName": "Brass Cream",
-        "canonical": "#fbf4e6",
-        "tonalRamp": [
-          "#2d2c29",
-          "#5a5853",
-          "#928e85",
-          "#c9c3b8",
-          "#fbf4e6",
-          "#fcf7ec",
-          "#fdfaf3",
-          "#fefcf8"
-        ]
-      },
-      "academy": {
-        "role": "secondary",
-        "displayName": "Academy Deep Teal",
-        "canonical": "#254c46",
-        "tonalRamp": [
-          "#070e0d",
-          "#0d1b19",
-          "#152c29",
-          "#1e3d38",
-          "#254c46",
-          "#5c7974",
-          "#92a6a3",
-          "#c2cdcb"
-        ]
-      },
-      "academy-soft": {
-        "role": "secondary",
-        "displayName": "Academy Mist",
-        "canonical": "#eaf2ef",
-        "tonalRamp": [
-          "#2a2c2b",
-          "#545756",
-          "#888c8b",
-          "#bbc2bf",
-          "#eaf2ef",
-          "#eff5f3",
-          "#f5f9f7",
-          "#f9fbfb"
-        ]
+        "tonalRamp": ["#2e2e2e", "#5c5c5c", "#949494", "#cccccc", "#ffffff", "#ffffff", "#ffffff", "#ffffff"]
       }
     },
     "typographyMeta": {
-      "display": {
-        "displayName": "Display",
-        "purpose": "Masthead statements only."
-      },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Section openings with a coral rule."
-      },
-      "title": {
-        "displayName": "Title",
-        "purpose": "Cards, roles and diagram layers."
-      },
-      "body": {
-        "displayName": "Body",
-        "purpose": "Reading copy, labels and data."
-      },
-      "label": {
-        "displayName": "Label",
-        "purpose": "Controls, table headers and sequence numbers."
-      }
+      "display": { "displayName": "Display", "purpose": "Brand line and page statement only." },
+      "quote": { "displayName": "Quote", "purpose": "Three side-panel educational quotations." },
+      "body": { "displayName": "Body", "purpose": "Subcopy, helper text and labels." },
+      "label": { "displayName": "Label", "purpose": "Uppercase ruled labels and attributions." }
     },
     "shadows": [
-      {
-        "name": "ambient-card",
-        "value": "0 14px 35px rgba(37, 43, 56, .09)",
-        "purpose": "Paper panels and elevated cards at rest."
-      },
-      {
-        "name": "print-proof-sheet",
-        "value": "0 14px 35px rgba(37, 43, 56, .13)",
-        "purpose": "Screen-only preview of an A4 sheet."
-      },
-      {
-        "name": "header-lift",
-        "value": "0 8px 24px rgba(23, 38, 34, .055)",
-        "purpose": "Light app-chrome elevation."
-      }
+      { "name": "pinned-sign-in-sheet", "value": "0 10px 26px rgba(44, 51, 56, .09)", "purpose": "Main form sheet lifted off the board." },
+      { "name": "pinned-quote", "value": "0 8px 20px rgba(44, 51, 56, .07)", "purpose": "Side quotation sheet lifted off the board." }
     ],
     "motion": [
-      {
-        "name": "line-draw",
-        "value": "cubic-bezier(.16, 1, .3, 1) / 700ms",
-        "purpose": "One authored diagram line-draw and lift on first load."
-      },
-      {
-        "name": "state-transition",
-        "value": "160ms ease",
-        "purpose": "Button and control state changes."
-      }
+      { "name": "pin-settle", "value": "opacity .92→1, translateY(8px)→0, 550ms cubic-bezier(.2,.75,.25,1)", "purpose": "One settled entrance for the three quote slips, disabled under reduced motion." }
     ],
     "breakpoints": [
-      {
-        "name": "md",
-        "value": "900px"
-      },
-      {
-        "name": "sm",
-        "value": "640px"
-      },
-      {
-        "name": "print-a4",
-        "value": "210mm"
-      }
+      { "name": "column-tighten", "value": "1100px" },
+      { "name": "quotes-hidden", "value": "860px" }
     ]
   },
   "components": [
@@ -361,123 +88,80 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Confirmed action on paper or navy surfaces.",
-      "html": "<button class=\"ds-btn-primary\" type=\"button\">Open the app</button>",
-      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 20px; border:1px solid transparent; border-radius:8px; background:#b84a38; color:#fff; font:700 14px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-btn-primary:hover { background:#a94132; } .ds-btn-primary:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+      "description": "The graphite sign-in action inside the pinned form sheet.",
+      "html": "<button class=\"ds-btn-primary\" type=\"submit\">Sign in</button>",
+      "css": ".ds-btn-primary { background: #2c3338; color: #ffffff; border: 0; border-radius: 0; height: 48px; padding: 0 28px; font: 700 14px/1.2 'DM Sans', sans-serif; cursor: pointer; transition: background-color .16s ease; } .ds-btn-primary:hover { background: #3b444c; } .ds-btn-primary:focus-visible { outline: 2px solid #b5563e; outline-offset: 3px; } .ds-btn-primary:disabled { opacity: .55; cursor: not-allowed; }"
     },
     {
-      "name": "Ghost Button",
-      "kind": "button",
-      "refersTo": "button-ghost",
-      "description": "Secondary action on navy fields.",
-      "html": "<button class=\"ds-btn-ghost\" type=\"button\">See the school view</button>",
-      "css": ".ds-btn-ghost { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:10px 20px; border:1px solid rgba(255,255,255,.36); border-radius:8px; background:transparent; color:#f7f7f4; font:700 14px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-btn-ghost:hover { background:rgba(255,255,255,.08); color:#fff; } .ds-btn-ghost:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+      "name": "Ruled Input",
+      "kind": "input",
+      "refersTo": "input-rule",
+      "description": "Transparent field with a bottom rule rather than a box.",
+      "html": "<label class=\"ds-field\"><span>Email address</span><input class=\"ds-input-rule\" type=\"email\" placeholder=\"you@happyman.edu\"></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 7px; } .ds-field span { color: #2c3338; font: 700 11px/1.45 'DM Sans', sans-serif; letter-spacing: .08em; text-transform: uppercase; } .ds-input-rule { width: 100%; height: 42px; padding: 0 2px; border: 0; border-bottom: 1px solid #b9b5aa; border-radius: 0; background: transparent; color: #2c3338; font: 400 15px/1.5 'DM Sans', sans-serif; caret-color: #b5563e; outline: 0; } .ds-input-rule:focus { border-bottom-color: #b5563e; }"
     },
     {
-      "name": "Print Action",
-      "kind": "button",
-      "refersTo": "print-action",
-      "description": "Toolbar action that opens the browser print dialog.",
-      "html": "<button class=\"ds-print-action\" type=\"button\">Print / PDF</button>",
-      "css": ".ds-print-action { padding:7px 16px; border:1px solid #d9b968; border-radius:999px; background:#d9b968; color:#252b38; font:700 12px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-print-action:hover { background:#c9a45a; } .ds-print-action:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
-    },
-    {
-      "name": "View Toggle",
-      "kind": "nav",
-      "refersTo": "button-primary",
-      "description": "Web / Print-proof review switch.",
-      "html": "<div class=\"ds-view-toggle\" role=\"group\" aria-label=\"Brochure view\"><button type=\"button\" aria-pressed=\"true\">Web</button><button type=\"button\" aria-pressed=\"false\">Print proof</button></div>",
-      "css": ".ds-view-toggle { display:inline-flex; gap:3px; padding:3px; border:1px solid rgba(255,255,255,.24); border-radius:999px; background:#252b38; } .ds-view-toggle button { padding:5px 14px; border:0; border-radius:999px; background:transparent; color:#c9ced7; font:600 12px/1.2 \"DM Sans\", sans-serif; cursor:pointer; } .ds-view-toggle button[aria-pressed=\"true\"] { background:#b84a38; color:#fff; } .ds-view-toggle button:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
-    },
-    {
-      "name": "State Chip",
-      "kind": "chip",
-      "refersTo": "state-built",
-      "description": "Confirmed, review or open release state.",
-      "html": "<span class=\"ds-state-chip\">Built</span>",
-      "css": ".ds-state-chip { display:inline-block; padding:4px 12px; border-radius:999px; background:#e9f7f0; color:#2e7d52; font:700 12px/1.2 \"DM Sans\", sans-serif; white-space:nowrap; } .ds-state-chip:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
-    },
-    {
-      "name": "Paper Panel",
+      "name": "Sign-In Slip",
       "kind": "card",
-      "refersTo": "paper-panel",
-      "description": "Elevated reading container on paper ground.",
-      "html": "<section class=\"ds-paper-panel\"><h3>One connected record</h3><p>Attendance, marks and reports share one school record.</p></section>",
-      "css": ".ds-paper-panel { padding:28px; border:1px solid #e2e1db; border-radius:12px; background:#fff; color:#20242b; box-shadow:0 14px 35px rgba(37,43,56,.09); } .ds-paper-panel h3 { margin:0 0 8px; font:600 19px/1.25 \"IBM Plex Sans\", sans-serif; letter-spacing:-.015em; } .ds-paper-panel p { margin:0; max-width:56ch; color:#5f6b73; font:400 15px/1.6 \"DM Sans\", sans-serif; }"
+      "refersTo": "paper-slip",
+      "description": "Square paper sheet with one vermilion drawing pin.",
+      "html": "<section class=\"ds-slip\"><span class=\"ds-pin\" aria-hidden=\"true\"></span><p>Sign in to access your dashboard.</p></section>",
+      "css": ".ds-slip { position: relative; background: #f7f5ef; border: 1px solid #d5cfc2; border-radius: 0; box-shadow: 0 10px 26px rgba(44, 51, 56, .09); padding: 26px 30px 24px; color: #2c3338; font: 400 14px/1.5 'DM Sans', sans-serif; } .ds-pin { position: absolute; left: 20px; top: -6px; width: 11px; height: 11px; border-radius: 50%; background: #b5563e; box-shadow: 0 1px 2px rgba(44, 51, 56, .25); }"
     },
     {
-      "name": "Role Button",
+      "name": "Quote Slip",
+      "kind": "card",
+      "refersTo": "quote-slip",
+      "description": "Side quotation sheet with attribution and red pin.",
+      "html": "<figure class=\"ds-quote\"><span class=\"ds-pin\" aria-hidden=\"true\"></span><blockquote>The beautiful thing about learning is that no one can take it away from you.</blockquote><figcaption>B. B. King</figcaption></figure>",
+      "css": ".ds-quote { position: relative; margin: 0; background: #f7f5ef; border: 1px solid #d5cfc2; border-radius: 0; box-shadow: 0 8px 20px rgba(44, 51, 56, .07); padding: 26px 28px 24px; } .ds-quote .ds-pin { left: 18px; top: -5px; width: 9px; height: 9px; } .ds-quote blockquote { margin: 0; font: 500 25px/1.3 'IBM Plex Sans', sans-serif; letter-spacing: -.02em; } .ds-quote figcaption { margin-top: 14px; color: #77766e; font: 700 12px/1.45 'DM Sans', sans-serif; letter-spacing: .08em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Demo Chip",
+      "kind": "chip",
+      "refersTo": "demo-chip",
+      "description": "Browser-local role entry button beside the sign-in sheet.",
+      "html": "<button class=\"ds-demo-chip\" type=\"button\">Administrator</button>",
+      "css": ".ds-demo-chip { background: #f7f5ef; border: 1px solid #d5cfc2; border-radius: 0; padding: 9px 10px; color: #2c3338; font: 600 11px/1.2 'DM Sans', sans-serif; cursor: pointer; transition: border-color .15s ease, color .15s ease; } .ds-demo-chip:hover { border-color: #b5563e; color: #b5563e; } .ds-demo-chip:focus-visible { outline: 2px solid #b5563e; outline-offset: 3px; }"
+    },
+    {
+      "name": "Password Eye",
       "kind": "button",
-      "refersTo": "button-primary",
-      "description": "Selects one of the six school desks in the shared role map.",
-      "html": "<button class=\"ds-role-button\" type=\"button\" aria-pressed=\"true\"><span>01</span><strong>Administrator · the whole school</strong></button>",
-      "css": ".ds-role-button { display:grid; grid-template-columns:32px 1fr; gap:10px; width:100%; padding:14px 16px; border:0; border-bottom:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:#f7f7f4; text-align:left; cursor:pointer; } .ds-role-button span { color:#d9b968; font:700 12px/1.2 \"IBM Plex Sans\", sans-serif; font-variant-numeric:tabular-nums; } .ds-role-button strong { font:600 15px/1.2 \"IBM Plex Sans\", sans-serif; } .ds-role-button[aria-pressed=\"true\"] { background:rgba(197,163,92,.16); } .ds-role-button:hover { background:rgba(255,255,255,.08); } .ds-role-button:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
-    },
-    {
-      "name": "Navigation Shelf",
-      "kind": "nav",
-      "refersTo": "paper-panel",
-      "description": "Ruled reading-path list on the brochure hub.",
-      "html": "<nav class=\"ds-shelf\"><a href=\"#\"><span>01</span><span><strong>One school. Six desks. One record.</strong><small>For heads and administrators.</small></span><span aria-hidden=\"true\">→</span></a></nav>",
-      "css": ".ds-shelf { border-top:2px solid #252b38; } .ds-shelf a { display:grid; grid-template-columns:36px 1fr auto; gap:18px; align-items:start; padding:22px 12px; border-bottom:1px solid #e2e1db; color:#20242b; text-decoration:none; } .ds-shelf a span:first-child { color:#a9483b; font:700 14px/1.2 \"IBM Plex Sans\", sans-serif; font-variant-numeric:tabular-nums; } .ds-shelf strong { font:600 24px/1.2 \"IBM Plex Sans\", sans-serif; letter-spacing:-.02em; } .ds-shelf small { display:block; margin-top:5px; max-width:62ch; color:#5f6b73; font:400 14px/1.6 \"DM Sans\", sans-serif; } .ds-shelf a span:last-child { color:#7a5d1f; font-size:24px; } .ds-shelf a:hover { background:rgba(72,168,121,.05); } .ds-shelf a:focus-visible { outline:3px solid #c5a35c; outline-offset:3px; }"
+      "refersTo": "button-eye",
+      "description": "Authored SVG control that reveals or hides the password.",
+      "html": "<button class=\"ds-eye\" type=\"button\" aria-label=\"Show password\"><svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z\"/><circle cx=\"12\" cy=\"12\" r=\"2.75\"/></svg></button>",
+      "css": ".ds-eye { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; background: transparent; color: #77766e; cursor: pointer; } .ds-eye svg { width: 18px; height: 18px; } .ds-eye:hover { color: #2c3338; } .ds-eye:focus-visible { outline: 2px solid #b5563e; outline-offset: 3px; }"
     }
   ],
   "narrative": {
-    "northStar": "The Connected School Record",
-    "overview": "This is an incumbent visual world, extended rather than replaced. The app and its brochures share a navy-and-paper field, coral action marks, green boundary/state marks, brass focus and note accents, and a strict separation between display type and working type. The feeling is institutional without being cold: precise enough for school administration, warm enough for families, and restrained enough that a role boundary or data state reads immediately.\n\nThe brochures are screen-first reading surfaces that keep the same identity. They use drawn diagrams, tabular numerals, ruled containers and generous reading measures instead of stock imagery or startup-metric theatre. Print proof mode previews A4 pages on screen; the print stylesheet removes app chrome and keeps the content readable on paper.",
+    "northStar": "The Noticeboard Desk",
+    "overview": "The sign-in homepage is a quiet school noticeboard: a cork-coloured field with a faint pin-hole grid, warm paper slips, graphite ink, and one red drawing pin holding each sheet. It is institutional without being cold, and educational without becoming a worksheet. The page speaks through alignment, ruled edges and the sparse red pin rather than through gradients, stock illustration or statistic-as-proof panels.\n\nThis refresh records the built sign-in homepage world. The authenticated, role-scoped workspace retains its practical data-workspace interface until that surface is separately refreshed; a future screen should not mix the noticeboard's paper slips into dashboards, tables and registers.",
     "keyCharacteristics": [
-      "Navy mastheads and dark navigation fields give way to paper-white reading grounds.",
-      "Coral marks actions and rules; darker coral carries text and action fills where contrast matters.",
-      "Green marks protected boundaries and confirmed state; brass marks focus, notes and navigation emphasis.",
-      "IBM Plex Sans carries headings; DM Sans carries body, labels and data.",
-      "Drawn diagrams and tabular numerals do the explanatory work; no stock photography."
+      "Board field and pin-hole grid carry the page ground.",
+      "Paper slips are square, bordered and aligned to one grid.",
+      "One red pin marks each sheet; graphite ink does the reading work.",
+      "IBM Plex Sans carries the brand, heading and quotations; DM Sans carries fields and chips.",
+      "Quotes live on the side at desktop widths and disappear below 860px."
     ],
     "rules": [
-      {
-        "name": "The One Coral Rule",
-        "body": "Coral is a signal, not a wash. One rule, one action fill or one state mark per view; body copy never uses the bright coral on paper.",
-        "section": "colors"
-      },
-      {
-        "name": "The Green Boundary Rule",
-        "body": "Green means a role boundary is intact or a state is built. Do not use it for general success decoration.",
-        "section": "colors"
-      },
-      {
-        "name": "The Brass Attention Rule",
-        "body": "Brass marks focus, notes and navigation emphasis. It never replaces ink for sustained reading.",
-        "section": "colors"
-      },
-      {
-        "name": "The Quiet Display Rule",
-        "body": "IBM Plex Sans belongs on headings and brand lines only. DM Sans carries everything else, including controls and tables.",
-        "section": "typography"
-      },
-      {
-        "name": "The Measured Copy Rule",
-        "body": "Long copy stops at 52–62ch on screen and never relies on a straggler to create rhythm.",
-        "section": "typography"
-      },
-      {
-        "name": "The Flat Reading Rule",
-        "body": "Reading surfaces are flat. Shadows are allowed only where a panel is genuinely separated from its ground.",
-        "section": "elevation"
-      }
+      { "name": "The One Pin Rule", "body": "One red pin per sheet. Never scatter the accent through body copy, borders or decoration.", "section": "colors" },
+      { "name": "The Paper Over Panel Rule", "body": "Hierarchy comes from sheets pinned on a continuous ground, not from nested cards or floating containers.", "section": "colors" },
+      { "name": "The Ruled Voice Rule", "body": "IBM Plex Sans belongs on the brand, page statement and quotations. DM Sans carries every control, chip and helper line.", "section": "typography" },
+      { "name": "The Soft Pin Rule", "body": "Shadows carry a downward offset and soft blur; a sheet may lift slightly, but never becomes a floating card system.", "section": "elevation" }
     ],
     "dos": [
-      "Do describe only the six school roles and the product they use; keep every audience, link and diagram school-focused.",
-      "Do use the app’s own language and label illustrative values as local demo data.",
-      "Do keep body copy between 52 and 62ch with `text-wrap: pretty`.",
-      "Do use AA-safe colors for text and actions: coral ink on paper, coral-deep for filled actions, brass-bright on navy.",
-      "Do preserve the A4 print path: hide controls, flatten surfaces, avoid breaking rows and diagrams, and end major blocks with a page break.",
-      "Do theme focus, selection, scrollbars, underlines and tabular numerals from the palette."
+      "Do keep the board continuous and align every sheet to the same grid.",
+      "Do reserve the pin vermilion for pins, focus, the forgot-password link and errors.",
+      "Do hide the quotation column below 860px and keep the sign-in controls reachable on phones.",
+      "Do preserve the brand name, logo slot, form IDs and demo behavior used by the app scripts.",
+      "Do theme focus, caret, selection and underlines from the palette."
     ],
     "donts": [
-      "Don’t invent customer metrics, testimonials, pricing, market comparisons, deployment claims or production readiness.",
-      "Don’t use stock photography, icon tiles, gradient text, hard offset shadows, one-sided accent bars or system display faces.",
-      "Don’t put bright coral text on paper or use green for unrelated decoration.",
-      "Don’t let print mode inherit screen chrome, full-bleed color blocks or broken diagram rows.",
-      "Don’t persist the Web/Print-proof choice across page loads; it is a reviewing mode, not a user preference."
+      "Don't add grading statistics, week counts, testimonials, market claims or decorative metrics.",
+      "Don't use emoji or glyph icons where an authored SVG can carry the same action.",
+      "Don't use gradients, glass, hard offset shadows, one-sided accent bars or system display faces.",
+      "Don't turn paper slips into nested cards or add a second accent color.",
+      "Don't place a kicker or eyebrow above the “Welcome back.” heading."
     ]
   }
 }
