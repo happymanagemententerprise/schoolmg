@@ -221,6 +221,15 @@ Other checks:
   entitled, a `present` mark was rejected without an arrival and accepted after
   a same-day arrival; the entitlement flags, gate event and probe attendance
   rows were reverted/removed afterwards
+- Edge period-attendance gate probe — with a temporary timetable and Premium
+  entitlement on the non-production Basic fixture, the API returned `409`
+  without a same-day gate arrival and `200` after one; the timetable, gate
+  event, period-attendance row and feature flags were reverted/removed
+- SaaS-owner add-on success probe — with a temporary SaaS-owner membership and
+  Standard-tier subscription on the non-production Basic fixture, the RPC
+  returned `200` and the entitlement view showed `hostel` and `pickup_alerts`
+  enabled while `campus_gate` and `gate_first_attendance` stayed disabled; the
+  membership, subscription plan and feature flags were reverted
 - service-role grants — live SQL audit confirmed only the intended relations
   and five RPCs remain callable
 - private media counts — live Storage audit confirmed the migration result
@@ -229,16 +238,9 @@ Other checks:
 
 - Full replay of every migration against an empty database was not performed;
   only the `is_active` fresh-path simulation was run.
-- The successful SaaS-owner add-on write path was not exercised live because no
-  SaaS-owner test fixture was created. The marker guard probe and the
-  non-owner RPC denial check both passed after the migration.
 - Browser visual regression for signed URL expiry/refresh, gate thumbprint
   clicks, and the new onboarding selector was not automated in this suite; the
   code path builds successfully.
-- The `campus-api` period-attendance gate check was deployed but not exercised
-  with a live timetable because no fixture period had students on the test
-  date. The database trigger, direct browser API path, and staff/student RPC
-  boundaries were exercised live.
 - `TODO.md` still contains older production-drift notes. The live snapshots for
   this review showed those specific items already hardened, so they were not
   re-fixed.
