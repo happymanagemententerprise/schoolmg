@@ -28,6 +28,7 @@ const cfg = {
   schoolB: process.env.SECURITY_TEST_SCHOOL_B || '0f662569-d3de-4ed7-a4ce-97056573f320',
   classId: process.env.SECURITY_TEST_CLASS_ID || '133',
   otherSchoolUserId: process.env.SECURITY_TEST_OTHER_SCHOOL_USER_ID,
+  studentA: process.env.SECURITY_TEST_STUDENT_A_ID || '78',
   otherSchoolStudentId: process.env.SECURITY_TEST_OTHER_SCHOOL_STUDENT_ID || '79',
   otherSchoolTermId: process.env.SECURITY_TEST_TERM_B_ID || '1',
   otherSchoolSessionId: process.env.SECURITY_TEST_SESSION_B_ID || '1',
@@ -345,6 +346,136 @@ const forgedMedia = await campusApiFor(sessions.admin, 'POST', '/api/media/signe
   paths: [`schools/${cfg.schoolB}/gate/999999.jpg`],
 });
 check('admin cannot mint a signed URL for another school', forgedMedia.status === 403);
+
+// ── Exempted attendance and parent exemption notices ──────────────────────
+const isoDay = date => date.toISOString().slice(0, 10);
+const addDays = (date, days) => new Date(date.getTime() + days * 86_400_000);
+const nextWeekday = date => {
+  while ([0, 6].includes(date.getUTCDay())) date.setUTCDate(date.getUTCDate() + 1);
+  return date;
+};
+const now = new Date();
+const baseDay = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+const probeStartDay = nextWeekday(addDays(new Date(baseDay), 1));
+const probeEndDay = nextWeekday(addDays(new Date(probeStartDay), 1));
+const probeStart = isoDay(probeStartDay), probeEnd = isoDay(probeEndDay);
+
+const directExemptions = await api(sessions.parent, 'GET', '/rest/v1/parent_exemptions?select=id');
+check('parent cannot read exemption rows directly through REST', deniedRead(directExemptions));
+const directAcks = await api(sessions.parent, 'GET', '/rest/v1/parent_absence_acknowledgements?select=id');
+check('parent cannot read alert acknowledgements directly through REST', deniedRead(directAcks));
+const forgedAck = await campusApiFor(sessions.parent, 'POST', '/api/parent/absence-alerts/ack', {
+  dispatchKey: `no_checkin:${cfg.schoolB}:${probeStart}:${cfg.studentA}:parent:1`
+});
+check('forged absence alert acknowledgement is rejected', forgedAck.status === 400);
+const parentPublicId = await publicUserId(sessions.parent);
+const unknownAck = await campusApiFor(sessions.parent, 'POST', '/api/parent/absence-alerts/ack', {
+  dispatchKey: `no_checkin:${cfg.schoolA}:2026-01-01:${cfg.studentA}:parent:${parentPublicId}`
+});
+check('acknowledgement requires a real noon dispatch',
+  parentPublicId ? unknownAck.status === 404 : unknownAck.status >= 400);
+// The non-production fixture already has a real noon dispatch for this child.
+const realAckKey = `no_checkin:${cfg.schoolA}:2026-11-27:${cfg.studentA}:parent:${parentPublicId}`;
+const ackOnce = await campusApiFor(sessions.parent, 'POST', '/api/parent/absence-alerts/ack', {
+  dispatchKey: realAckKey
+});
+check('parent can acknowledge a sent noon alert', ackOnce.status === 204);
+const ackTwice = await campusApiFor(sessions.parent, 'POST', '/api/parent/absence-alerts/ack', {
+  dispatchKey: realAckKey
+});
+check('alert acknowledgement is idempotent', ackTwice.status === 204);
+const alertList = await campusApiFor(sessions.parent, 'GET', '/api/parent/absence-alerts');
+check('acknowledged alert no longer appears as pending',
+  alertList.status === 200 && !(alertList.data || []).some(row => row.dispatchKey === realAckKey && !row.acknowledged));
+
+const ownExemptions = await campusApiFor(sessions.parent, 'GET', '/api/parent/exemptions');
+check('parent can list own exemptions through the campus API',
+  ownExemptions.status === 200 && Array.isArray(ownExemptions.data));
+const foreignExemption = await campusApiFor(sessions.parent, 'POST', '/api/parent/exemptions', {
+  studentId: Number(cfg.otherSchoolStudentId), startDate: probeStart, endDate: probeEnd, reason: 'probe'
+});
+check('parent cannot exempt a child from another school', foreignExemption.status === 403 || foreignExemption.status === 400);
+const badRange = await campusApiFor(sessions.parent, 'POST', '/api/parent/exemptions', {
+  studentId: Number(cfg.studentA), startDate: isoDay(addDays(probeStartDay, 1)), endDate: probeStart
+});
+check('reversed exemption dates are rejected', badRange.status === 400);
+const yesterday = isoDay(addDays(baseDay, -1));
+const pastRange = await campusApiFor(sessions.parent, 'POST', '/api/parent/exemptions', {
+  studentId: Number(cfg.studentA), startDate: yesterday, endDate: yesterday
+});
+check('past-dated exemptions cannot rewrite attendance history', pastRange.status === 400);
+
+// A teacher's existing mark must survive both the exemption and its removal.
+// The current fixture term has no start date, so temporarily set one to make
+// the API exercise the weekly grid as well; both are restored below.
+const termQuery = await api(sessions.admin, 'GET', '/rest/v1/terms?select=id,start_date&is_current=eq.true&limit=1');
+const currentTerm = termQuery.data?.[0] || null;
+const originalStart = currentTerm?.start_date ?? null;
+const termPatch = currentTerm
+  ? await api(sessions.admin, 'PATCH', `/rest/v1/terms?id=eq.${currentTerm.id}`, { start_date: probeStart })
+  : { status: 0 };
+check('probe can set a term start date for weekly-mark checks',
+  currentTerm && termPatch.status >= 200 && termPatch.status < 400);
+const dayIndex = probeStartDay.getUTCDay() - 1;
+const weeklyKey = `/rest/v1/attendance_daily?select=status,attendance_date&student_id=eq.${cfg.studentA}&term_id=eq.${currentTerm?.id}&week_number=eq.1&day_index=eq.${dayIndex}`;
+const keptMark = await api(sessions.admin, 'POST', '/rest/v1/attendance?on_conflict=student_id,date', {
+  student_id: Number(cfg.studentA), school_id: cfg.schoolA, term_id: Number(cfg.ownSchoolTermId),
+  date: probeStart, status: 'absent'
+}, { Prefer: 'resolution=merge-duplicates' });
+check('probe can seed an existing teacher attendance mark', keptMark.status >= 200 && keptMark.status < 400);
+const keptWeekly = await api(sessions.admin, 'POST', '/rest/v1/attendance_daily?on_conflict=student_id,term_id,week_number,day_index', {
+  student_id: Number(cfg.studentA), school_id: cfg.schoolA, term_id: Number(currentTerm?.id),
+  week_number: 1, day_index: dayIndex, status: 'absent'
+}, { Prefer: 'resolution=merge-duplicates' });
+check('probe can seed a legacy weekly mark without a date',
+  currentTerm && keptWeekly.status >= 200 && keptWeekly.status < 400);
+const createdExemption = await campusApiFor(sessions.parent, 'POST', '/api/parent/exemptions', {
+  studentId: Number(cfg.studentA), startDate: probeStart, endDate: probeEnd, reason: 'security probe'
+});
+check('parent can register an Exempted date range for an own child',
+  createdExemption.status === 201 && Number(createdExemption.data?.id) > 0);
+if (createdExemption.status === 201) {
+  const listed = await campusApiFor(sessions.parent, 'GET', '/api/parent/exemptions');
+  check('registered Exempted range appears in the parent list',
+    listed.status === 200 && (listed.data || []).some(row => Number(row.id) === Number(createdExemption.data.id)));
+  const noticeKey = encodeURIComponent(`exemption:${cfg.schoolA}:${createdExemption.data.id}`);
+  const notice = await api(sessions.admin, 'GET', `/rest/v1/school_notifications?select=id&dedupe_key=eq.${noticeKey}`);
+  check('school receives one exemption notice',
+    notice.status === 200 && Array.isArray(notice.data) && notice.data.length === 1);
+  const marksQuery = `/rest/v1/attendance?select=date,status&student_id=eq.${cfg.studentA}&date=gte.${probeStart}&date=lte.${probeEnd}`;
+  const marks = await api(sessions.admin, 'GET', marksQuery);
+  check('exemption writes Exempted marks to unmarked dates only',
+    marks.status === 200 && (marks.data || []).some(row => row.status === 'exempted')
+      && (marks.data || []).some(row => row.date === probeStart && row.status === 'absent'));
+  const weeklyMarks = await api(sessions.admin, 'GET', weeklyKey);
+  check('exemption does not overwrite a legacy weekly mark',
+    weeklyMarks.status === 200 && (weeklyMarks.data || []).some(row => row.status === 'absent' && !row.attendance_date));
+  const deleted = await campusApiFor(sessions.parent, 'DELETE', `/api/parent/exemptions/${createdExemption.data.id}`);
+  check('parent can cancel the probe exemption', deleted.status === 204);
+  const cleared = await api(sessions.admin, 'GET', marksQuery);
+  check('cancelling removes only Exempted marks created by that notice',
+    cleared.status === 200 && !(cleared.data || []).some(row => row.status === 'exempted')
+      && (cleared.data || []).some(row => row.date === probeStart && row.status === 'absent'));
+  const weeklyCleared = await api(sessions.admin, 'GET', weeklyKey);
+  check('cancelling does not remove a legacy weekly mark',
+    weeklyCleared.status === 200 && (weeklyCleared.data || []).some(row => row.status === 'absent' && !row.attendance_date));
+}
+const markCleanup = await api(sessions.admin, 'DELETE',
+  `/rest/v1/attendance?student_id=eq.${cfg.studentA}&date=eq.${probeStart}`);
+check('probe attendance row was removed', markCleanup.status >= 200 && markCleanup.status < 400);
+// There is intentionally no direct DELETE policy on attendance_daily. Reset
+// the seeded row to unmarked; the final live probe cleanup removes it outright.
+const weeklyCleanup = await api(sessions.admin, 'PATCH',
+  `/rest/v1/attendance_daily?student_id=eq.${cfg.studentA}&term_id=eq.${currentTerm?.id}&week_number=eq.1&day_index=eq.${dayIndex}`,
+  { status: 'unmarked' });
+const weeklyReset = await api(sessions.admin, 'GET', weeklyKey);
+check('probe weekly row was reset to unmarked',
+  weeklyCleanup.status >= 200 && weeklyCleanup.status < 400
+    && !(weeklyReset.data || []).some(row => row.status === 'absent' || row.status === 'exempted'));
+const termRevert = currentTerm
+  ? await api(sessions.admin, 'PATCH', `/rest/v1/terms?id=eq.${currentTerm.id}`, { start_date: originalStart })
+  : { status: 0 };
+check('probe term start date was restored', termRevert.status >= 200 && termRevert.status < 400);
 
 const passed = results.filter(r => r.ok).length;
 console.log(`\n${passed}/${results.length} checks passed`);

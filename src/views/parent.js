@@ -227,3 +227,177 @@ export function renderParentTimetable() {
     renderTimetableFor(s.classId, 'par-tt-grid');
   });
 }
+
+// ── Parent exemptions (Exempted attendance) ──────────────────
+// Live changes go through the campus API, which re-checks the parent link and
+// school scope. Demo changes stay in this browser only.
+const _demoExemptions = [];
+const _demoAlerts = [];
+const _isoDay = offset => {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return d.toISOString().slice(0, 10);
+};
+
+function exemptionFeedback(message, tone = '') {
+  const el = $('parent-exemption-feedback');
+  if (!el) return;
+  el.textContent = message || '';
+  el.className = tone ? `form-feedback ${tone}` : 'form-feedback';
+}
+
+async function loadExemptionData(currentUser) {
+  if (Data.isDemoMode()) {
+    const childId = currentUser?.childIds?.[0];
+    if (childId && !_demoAlerts.length) {
+      _demoAlerts.push({
+        dispatchKey: `no_checkin:demo-school:${_isoDay(0)}:${childId}:parent:${currentUser.id}`,
+        studentId: childId,
+        studentName: Data.student(childId)?.name || 'Your child',
+        date: _isoDay(0), acknowledged: false
+      });
+    }
+    return { exemptions: _demoExemptions, alerts: _demoAlerts };
+  }
+  const [exemptions, alerts] = await Promise.all([
+    campusApi('/api/parent/exemptions'),
+    campusApi('/api/parent/absence-alerts')
+  ]);
+  return { exemptions: exemptions || [], alerts: alerts || [] };
+}
+
+function drawExemptionAlerts(alerts) {
+  const host = $('parent-exempt-alerts');
+  if (!host) return;
+  const pending = (alerts || []).filter(alert => !alert.acknowledged);
+  host.innerHTML = pending.length ? pending.map(alert => `
+    <div class="exemption-alert">
+      <span>
+        <strong>${esc(alert.studentName || 'Your child')} missed the noon check-in on ${esc(alert.date)}</strong>
+        <small>If they were absent with your knowledge, confirm below so the school does not treat it as a no-show.</small>
+      </span>
+      <button type="button" class="btn-sm-save" data-confirm-alert="${esc(alert.dispatchKey)}">Confirm &amp; notify school</button>
+    </div>`).join('') : '';
+  $all('[data-confirm-alert]').forEach(button => button.onclick = async () => {
+    const key = button.dataset.confirmAlert;
+    button.disabled = true;
+    try {
+      if (Data.isDemoMode()) {
+        const alert = _demoAlerts.find(item => item.dispatchKey === key);
+        if (alert) alert.acknowledged = true;
+        toast('Confirmed locally in the demo. The school would be notified in a live school.');
+      } else {
+        await campusApi('/api/parent/absence-alerts/ack', {
+          method: 'POST', body: JSON.stringify({ dispatchKey: key })
+        });
+        toast('Confirmed. The school has been notified.');
+      }
+      const currentUser = getCurrentUser();
+      const data = await loadExemptionData(currentUser);
+      drawExemptionAlerts(data.alerts);
+      drawExemptionList(data.exemptions);
+    } catch (err) {
+      button.disabled = false;
+      toast(err.message || 'Could not confirm this alert.', 'error');
+    }
+  });
+}
+
+function drawExemptionList(exemptions) {
+  const host = $('parent-exemption-list');
+  if (!host) return;
+  host.innerHTML = exemptions.length ? exemptions.map(item => `
+    <div class="exemption-row">
+      <span>
+        <strong>${esc(item.studentName || 'Your child')} &middot; Exempted</strong>
+        <small>${esc(item.startDate)}${item.endDate !== item.startDate ? ` to ${esc(item.endDate)}` : ''}${item.reason ? ` &middot; ${esc(item.reason)}` : ''}</small>
+      </span>
+      ${item.status === 'active' ? `<button type="button" class="text-button" data-cancel-exemption="${esc(item.id)}">Cancel</button>` : '<span class="read-only-badge">Cancelled</span>'}
+    </div>`).join('') : '<p class="muted-cell exemption-empty">No exemptions yet. Advance notice marks the days Exempted and stops the noon alert.</p>';
+  $all('[data-cancel-exemption]').forEach(button => button.onclick = async () => {
+    const id = button.dataset.cancelExemption;
+    try {
+      if (Data.isDemoMode()) {
+        const item = _demoExemptions.find(entry => String(entry.id) === String(id));
+        if (item) item.status = 'cancelled';
+        toast('Exemption cancelled in this browser only.');
+      } else {
+        await campusApi(`/api/parent/exemptions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        toast('Exemption cancelled.');
+      }
+      const data = await loadExemptionData(getCurrentUser());
+      drawExemptionList(data.exemptions);
+    } catch (err) {
+      toast(err.message || 'Could not cancel this exemption.', 'error');
+    }
+  });
+}
+
+export async function renderParentExemptions() {
+  const currentUser = getCurrentUser();
+  const children = (currentUser?.childIds || []).map(id => Data.student(id)).filter(Boolean);
+  const select = $('parent-exemption-child');
+  if (select) {
+    select.innerHTML = children.map(child => `<option value="${esc(child.id)}">${esc(child.name)}</option>`).join('');
+    if (!children.length) select.innerHTML = '<option value="">No linked children</option>';
+  }
+  const start = $('parent-exemption-start'), end = $('parent-exemption-end');
+  if (start && !start.value) start.value = _isoDay(0);
+  if (end && !end.value) end.value = _isoDay(7);
+
+  const form = $('parent-exemption-form');
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = '1';
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const studentId = Number(select?.value);
+      const startDate = start?.value, endDate = end?.value;
+      const reason = ($('parent-exemption-reason')?.value || '').trim();
+      if (!children.some(child => String(child.id) === String(studentId))) {
+        exemptionFeedback('Select one of your children.', 'error'); return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate) || endDate < startDate) {
+        exemptionFeedback('Choose a valid start and end date.', 'error'); return;
+      }
+      if (startDate < _isoDay(0)) {
+        exemptionFeedback('Exemptions must start today or later. Confirm a past alert instead.', 'error'); return;
+      }
+      if ((new Date(endDate) - new Date(startDate)) / 86400000 > 60) {
+        exemptionFeedback('Exemptions can cover up to 60 days at a time.', 'error'); return;
+      }
+      const submit = $('parent-exemption-submit');
+      submit.disabled = true;
+      exemptionFeedback('Notifying the school…');
+      try {
+        if (Data.isDemoMode()) {
+          _demoExemptions.unshift({
+            id: `demo-${Date.now()}`, studentId, studentName: Data.student(studentId)?.name || 'Your child',
+            startDate, endDate, reason, status: 'active'
+          });
+          exemptionFeedback('Exempted dates recorded in this browser only. The school would be notified in a live school.', 'success');
+        } else {
+          await campusApi('/api/parent/exemptions', {
+            method: 'POST', body: JSON.stringify({ studentId, startDate, endDate, reason })
+          });
+          exemptionFeedback('The school has been notified. Those dates are marked Exempted.', 'success');
+        }
+        const data = await loadExemptionData(currentUser);
+        drawExemptionList(data.exemptions);
+        drawExemptionAlerts(data.alerts);
+      } catch (err) {
+        exemptionFeedback(err.message || 'Could not save the exemption.', 'error');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
+  try {
+    const data = await loadExemptionData(currentUser);
+    drawExemptionList(data.exemptions);
+    drawExemptionAlerts(data.alerts);
+  } catch (err) {
+    console.warn('[HMA] exemptions unavailable:', err.message);
+    drawExemptionList([]);
+    drawExemptionAlerts([]);
+  }
+}

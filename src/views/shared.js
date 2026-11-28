@@ -367,18 +367,22 @@ export function attendanceGridHTML(studentId, term, { showFutureWeeks = false, f
   const entries = fullTerm ? termEntries : Object.entries(weeks).sort(
     (a, b) => (parseInt(a[0].replace('W', ''), 10) || 0) - (parseInt(b[0].replace('W', ''), 10) || 0));
   const present = entries.reduce((sum, [, d]) => sum + (Number(d) || 0), 0);
-  const possible = fullTerm
+  const exemptedInWeek = weekKey =>
+    (Data.dailyAttendance(term)[weekKey]?.[String(studentId)] || []).filter(status => status === 'exempted').length;
+  const exempted = entries.slice(0, fullTerm ? currentWeek : entries.length)
+    .reduce((sum, [w]) => sum + exemptedInWeek(w), 0);
+  const possible = Math.max(0, (fullTerm
     ? (schoolDates.length ? elapsedSlots : currentWeek * 5)
-    : entries.length * 5;
+    : entries.length * 5) - exempted);
   return `${showFutureWeeks ? '<p class="muted-cell att-future-note">All 16 term weeks are shown. Future weeks are inactive until they begin.</p>' : ''}
-    <div class="att-legend"><b class="att-day present">P</b> present &nbsp;<b class="att-day late">L</b> late &nbsp;<b class="att-day absent">A</b> absent</div>
+    <div class="att-legend"><b class="att-day present">P</b> present &nbsp;<b class="att-day late">L</b> late &nbsp;<b class="att-day absent">A</b> absent &nbsp;<b class="att-day exempted">E</b> exempted <small>(not counted)</small></div>
     <div class="att-grid mt16">
       ${entries.length ? entries.map(([w, d]) => {
         const weekNumber = Number(w.slice(1));
         const future = showFutureWeeks && weekNumber > currentWeek;
         return `<div class="att-week${future ? ' att-week-future' : ''}"${future ? ' aria-label="Upcoming week; attendance is not active yet"' : ''}>
           <strong>${esc(w)}${future ? '<small class="att-week-status">Upcoming</small>' : ''}</strong>
-          <span>${future ? 'Not started' : `${Number(d) || 0} / 5 days`}</span>${future ? '<span class="att-future-placeholder" aria-hidden="true">Attendance opens this week</span>' : dayChipsHTML(studentId, term, w)}
+          <span>${future ? 'Not started' : `${Number(d) || 0} / ${5 - exemptedInWeek(w)} days`}</span>${future ? '<span class="att-future-placeholder" aria-hidden="true">Attendance opens this week</span>' : dayChipsHTML(studentId, term, w)}
         </div>`;
       }).join('') : '<p class="muted-cell">No attendance recorded for this term.</p>'}
     </div>

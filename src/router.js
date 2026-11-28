@@ -29,7 +29,7 @@ import {
 } from './views/student.js';
 
 import {
-  renderParentDashboard, renderParentAttendance,
+  renderParentDashboard, renderParentAttendance, renderParentExemptions,
   renderParentAssignments, renderParentTimetable
 } from './views/parent.js';
 import { renderCampus } from './views/campus.js';
@@ -121,6 +121,7 @@ export function renderView(pageId) {
     'view-admin-fees':         renderAdminFeeSetup,
     'view-parent-fees':        renderParentFees,
     'view-teacher-devices':    renderTeacherDevices,
+    'view-parent-exemptions':  renderParentExemptions,
     'view-subject-dashboard': renderSubjectDashboard,
     'view-subject-scores':    renderSubjectScores,
     'view-class-overview':    renderClassOverview,

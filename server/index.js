@@ -47,6 +47,7 @@ const SCHOOL_SCOPED_TABLES = new Set([
   'grades', 'hostel_daily_summaries', 'hostel_presence_events', 'hostel_staff_assignments',
   'hostels', 'lms_attempts', 'lms_discussions', 'lms_lessons', 'lms_posts', 'lms_questions',
   'lms_quizzes', 'notification_dispatches', 'school_notifications', 'parent_engagements', 'parent_pickup_pins',
+  'parent_absence_acknowledgements', 'parent_exemptions',
   'parent_students', 'path_requests', 'portfolio_artifacts', 'promotion_overrides', 'promotions',
   'push_subscriptions', 'remarks', 'rooms', 'score_uploads', 'sessions', 'student_transfers',
   'students', 'subject_selection_rules', 'subject_selections', 'subjects', 'teacher_classes',
@@ -256,6 +257,100 @@ async function linkedParents(studentId, schoolDb) {
   const { data: parents, error: parentError } = await schoolDb.from('users').select('id,name,phone').in('id', ids);
   if (parentError) throw parentError;
   return parents || [];
+}
+
+// ── Parent exemptions (Exempted attendance) ─────────────────────────────────
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+function parseDispatchKey(key, schoolId, parentId) {
+  const parts = String(key || '').split(':');
+  if (parts.length !== 6 || parts[0] !== 'no_checkin' || parts[1] !== schoolId
+      || parts[4] !== 'parent' || Number(parts[5]) !== parentId
+      || !ISO_DAY.test(parts[2]) || !/^\d+$/.test(parts[3])) return null;
+  return { dispatchKey: String(key), date: parts[2], studentId: Number(parts[3]) };
+}
+async function linkedStudent(req, res, studentId) {
+  if (!Number.isInteger(studentId)) {
+    res.status(400).json({ error: 'Select a child and valid dates.' });
+    return null;
+  }
+  const { data: link, error } = await req.db.from('parent_students')
+    .select('id').eq('parent_id', Number(req.schoolUser.id)).eq('student_id', studentId)
+    .limit(1).maybeSingle();
+  if (error) throw error;
+  if (!link) {
+    res.status(403).json({ error: 'You can only register exemptions for your own children.' });
+    return null;
+  }
+  return studentId;
+}
+async function studentNameFor(schoolDb, studentId) {
+  const { data } = await schoolDb.from('students')
+    .select('id,users!students_user_id_fkey(name)').eq('id', studentId).maybeSingle();
+  return data?.users?.name || 'Your child';
+}
+async function writeExemptedAttendance(schoolDb, exemptionId, studentId, startDate, endDate) {
+  const { data: term, error: termError } = await schoolDb.from('terms')
+    .select('id,start_date,end_date').eq('is_current', true).limit(1).maybeSingle();
+  if (termError || !term?.id) return;
+  if (term.start_date && endDate < term.start_date) return;
+  if (term.end_date && startDate > term.end_date) return;
+  // Never overwrite a teacher's existing mark or a date owned by another
+  // exemption. The exemption_id lets cancellation remove only our own rows.
+  const [{ data: legacyRows, error: legacyError }, { data: dailyRows, error: dailyError }] = await Promise.all([
+    schoolDb.from('attendance').select('date').eq('student_id', studentId)
+      .gte('date', startDate).lte('date', endDate),
+    // The real conflict key is week/day. Legacy rows can have no
+    // attendance_date, so filtering by date would miss an existing mark.
+    schoolDb.from('attendance_daily').select('week_number,day_index').eq('student_id', studentId)
+      .eq('term_id', term.id)
+  ]);
+  if (legacyError || dailyError) {
+    console.warn('[exemptions] could not verify existing marks; skipping write:',
+      legacyError?.message || dailyError?.message);
+    return;
+  }
+  const occupiedLegacy = new Set((legacyRows || []).map(row => row.date));
+  const occupiedDaily = new Set((dailyRows || []).map(row => `${row.week_number}:${row.day_index}`));
+  const termStart = term.start_date ? Date.parse(`${term.start_date}T00:00:00Z`) : null;
+  const daily = [], legacy = [];
+  for (let time = Date.parse(`${startDate}T00:00:00Z`);
+       time <= Date.parse(`${endDate}T00:00:00Z`); time += DAY_MS) {
+    const day = new Date(time), weekday = day.getUTCDay();
+    if (weekday === 0 || weekday === 6) continue;
+    const date = day.toISOString().slice(0, 10);
+    if (term.start_date && date < term.start_date) continue;
+    if (term.end_date && date > term.end_date) continue;
+    if (!occupiedLegacy.has(date)) {
+      legacy.push({ student_id: studentId, term_id: term.id, date, status: 'exempted', exemption_id: exemptionId });
+    }
+    if (termStart === null || !Number.isFinite(termStart)) continue;
+    const weekNumber = Math.floor((time - termStart) / (7 * DAY_MS)) + 1;
+    if (weekNumber < 1 || weekNumber > 16) continue;
+    if (occupiedDaily.has(`${weekNumber}:${weekday - 1}`)) continue;
+    daily.push({
+      student_id: studentId, term_id: term.id, week_number: weekNumber,
+      day_index: weekday - 1, attendance_date: date, status: 'exempted', exemption_id: exemptionId
+    });
+  }
+  if (legacy.length) {
+    const { error } = await schoolDb.from('attendance').upsert(legacy, { onConflict: 'student_id,date' });
+    if (error) console.warn('[exemptions] attendance write failed:', error.message);
+  }
+  if (daily.length) {
+    const { error } = await schoolDb.from('attendance_daily').upsert(daily, {
+      onConflict: 'student_id,term_id,week_number,day_index'
+    });
+    if (error) console.warn('[exemptions] daily register write failed:', error.message);
+  }
+}
+async function clearExemptedAttendance(schoolDb, exemptionId, studentId, startDate, endDate) {
+  await schoolDb.from('attendance_daily').delete()
+    .eq('exemption_id', exemptionId).eq('student_id', studentId).eq('status', 'exempted')
+    .gte('attendance_date', startDate).lte('attendance_date', endDate);
+  await schoolDb.from('attendance').delete()
+    .eq('exemption_id', exemptionId).eq('student_id', studentId).eq('status', 'exempted')
+    .gte('date', startDate).lte('date', endDate);
 }
 
 function nameTokens(value) {
@@ -761,6 +856,121 @@ app.post('/api/gate/pickup-pin', ...auth, requireFeature('campus_gate'), require
   res.status(204).end();
 }));
 
+// Parent exemptions: advance notice marks the dates Exempted and stops the
+// noon alert. Every student is re-checked against the authenticated parent.
+app.get('/api/parent/exemptions', ...auth, requireRoles('parent'), asyncRoute(async (req, res) => {
+  const { data, error } = await req.db.from('parent_exemptions')
+    .select('id,student_id,start_date,end_date,reason,status')
+    .eq('parent_id', Number(req.schoolUser.id)).eq('status', 'active')
+    .order('start_date', { ascending: false }).limit(50);
+  if (error) throw error;
+  const ids = [...new Set((data || []).map(row => Number(row.student_id)))];
+  const names = new Map();
+  if (ids.length) {
+    const { data: students } = await req.db.from('students')
+      .select('id,users!students_user_id_fkey(name)').in('id', ids);
+    for (const student of students || []) names.set(Number(student.id), student.users?.name || 'Your child');
+  }
+  res.json((data || []).map(row => ({
+    id: row.id, studentId: row.student_id,
+    studentName: names.get(Number(row.student_id)) || 'Your child',
+    startDate: row.start_date, endDate: row.end_date, reason: row.reason, status: row.status
+  })));
+}));
+
+app.post('/api/parent/exemptions', ...auth, requireRoles('parent'), asyncRoute(async (req, res) => {
+  const studentId = Number(req.body?.studentId);
+  const startDate = String(req.body?.startDate || ''), endDate = String(req.body?.endDate || '');
+  const reason = String(req.body?.reason || '').trim().slice(0, 280);
+  if (!ISO_DAY.test(startDate) || !ISO_DAY.test(endDate) || endDate < startDate
+      || startDate < dayKey(new Date())
+      || (new Date(`${endDate}T00:00:00Z`).getTime() - new Date(`${startDate}T00:00:00Z`).getTime()) / DAY_MS > 60) {
+    return res.status(400).json({ error: 'Choose a date range from today, up to 60 days ahead.' });
+  }
+  if (!await linkedStudent(req, res, studentId)) return;
+  const { data: exemption, error } = await req.db.from('parent_exemptions').insert({
+    student_id: studentId, parent_id: Number(req.schoolUser.id),
+    start_date: startDate, end_date: endDate, reason: reason || null
+  }).select('id').single();
+  if (error) throw error;
+  const name = await studentNameFor(req.db, studentId);
+  const body = `${name} is exempted from ${startDate} to ${endDate}.${reason ? ` Reason: ${reason}` : ''}`;
+  await req.db.from('school_notifications').upsert({
+    user_id: null, kind: 'exemption', title: 'Exemption registered', body,
+    dedupe_key: `exemption:${req.schoolId}:${exemption.id}`
+  }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+  await writeExemptedAttendance(req.db, Number(exemption.id), studentId, startDate, endDate);
+  res.status(201).json({ id: exemption.id });
+}));
+
+app.delete('/api/parent/exemptions/:id', ...auth, requireRoles('parent'), asyncRoute(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: 'Invalid exemption.' });
+  const { data: exemption, error } = await req.db.from('parent_exemptions')
+    .select('id,student_id,start_date,end_date,status')
+    .eq('id', id).eq('parent_id', Number(req.schoolUser.id)).maybeSingle();
+  if (error) throw error;
+  if (!exemption) return res.status(404).json({ error: 'Exemption not found.' });
+  if (exemption.status === 'active') {
+    const { error: updateError } = await req.db.from('parent_exemptions')
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() }).eq('id', id);
+    if (updateError) throw updateError;
+    await clearExemptedAttendance(req.db, Number(exemption.id), Number(exemption.student_id), exemption.start_date, exemption.end_date);
+  }
+  res.status(204).end();
+}));
+
+app.get('/api/parent/absence-alerts', ...auth, requireRoles('parent'), asyncRoute(async (req, res) => {
+  const parentId = Number(req.schoolUser.id);
+  const { data: dispatches, error } = await req.db.from('notification_dispatches')
+    .select('dispatch_key').eq('notification_type', 'no_checkin_by_noon')
+    .eq('user_id', parentId).order('dispatch_key', { ascending: false }).limit(40);
+  if (error) throw error;
+  const parsed = (dispatches || []).map(row => parseDispatchKey(row.dispatch_key, String(req.schoolId), parentId)).filter(Boolean);
+  const keys = parsed.map(row => row.dispatchKey);
+  const acknowledged = new Set(), names = new Map();
+  if (keys.length) {
+    const [{ data: acks }, { data: students }] = await Promise.all([
+      req.db.from('parent_absence_acknowledgements').select('dispatch_key').in('dispatch_key', keys),
+      req.db.from('students').select('id,users!students_user_id_fkey(name)')
+        .in('id', [...new Set(parsed.map(row => row.studentId))])
+    ]);
+    for (const ack of acks || []) acknowledged.add(ack.dispatch_key);
+    for (const student of students || []) names.set(Number(student.id), student.users?.name || 'Your child');
+  }
+  res.json(parsed.slice(0, 20).map(row => ({
+    dispatchKey: row.dispatchKey, studentId: row.studentId,
+    studentName: names.get(row.studentId) || 'Your child',
+    date: row.date, acknowledged: acknowledged.has(row.dispatchKey)
+  })));
+}));
+
+app.post('/api/parent/absence-alerts/ack', ...auth, requireRoles('parent'), asyncRoute(async (req, res) => {
+  const key = String(req.body?.dispatchKey || '');
+  const parentId = Number(req.schoolUser.id);
+  const parsed = parseDispatchKey(key, String(req.schoolId), parentId);
+  if (!parsed) return res.status(400).json({ error: 'Invalid attendance alert.' });
+  if (!await linkedStudent(req, res, parsed.studentId)) return;
+  const { data: dispatch, error: dispatchError } = await req.db.from('notification_dispatches')
+    .select('dispatch_key').eq('dispatch_key', key).eq('user_id', parentId)
+    .eq('notification_type', 'no_checkin_by_noon').limit(1).maybeSingle();
+  if (dispatchError) throw dispatchError;
+  if (!dispatch) return res.status(404).json({ error: 'Attendance alert not found.' });
+  const { error } = await req.db.from('parent_absence_acknowledgements').upsert({
+    dispatch_key: key, student_id: parsed.studentId, parent_id: parentId, absence_date: parsed.date
+  }, { onConflict: 'dispatch_key', ignoreDuplicates: true });
+  if (error) throw error;
+  await req.db.from('school_notifications').update({ read_at: new Date().toISOString() })
+    .eq('dedupe_key', key).eq('user_id', parentId);
+  const name = await studentNameFor(req.db, parsed.studentId);
+  await req.db.from('school_notifications').upsert({
+    user_id: null, kind: 'absence_alert_confirmed', title: 'Attendance alert confirmed',
+    body: `${name} was absent on ${parsed.date}. The parent confirmed after the noon alert.`,
+    dedupe_key: `absence_ack:${req.schoolId}:${key}`
+  }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+  res.status(204).end();
+}));
+
 app.post('/api/gate/checkin', ...auth, requireFeature('campus_gate'), requireModuleAccess(['campus_gate','security_guard','pickup_alerts'], 'manage', 'admin', 'security_guard'), asyncRoute(async (req, res) => {
   const studentName = String(req.body?.studentName || '').trim().slice(0, 100);
   const admissionNumber = String(req.body?.admissionNumber || '').trim().slice(0, 40);
@@ -946,7 +1156,7 @@ app.post('/api/timetable-swaps/:id/decision', ...auth, requireRoles('admin'), as
 
 app.post('/api/period-attendance', ...auth, requireRoles('admin', 'teacher'), asyncRoute(async (req, res) => {
   const timetableId = Number(req.body?.timetableId), studentId = Number(req.body?.studentId), status = req.body?.status, date = req.body?.date || dayKey(new Date());
-  if (![timetableId, studentId].every(Number.isInteger) || !['present', 'absent', 'late', 'excused'].includes(status) || date !== dayKey(new Date())) return res.status(400).json({ error: 'Valid period, student, status and current school date are required.' });
+  if (![timetableId, studentId].every(Number.isInteger) || !['present', 'absent', 'late', 'excused', 'exempted'].includes(status) || date !== dayKey(new Date())) return res.status(400).json({ error: 'Valid period, student, status and current school date are required.' });
   const { data: period, error } = await req.db.from('timetables').select('id,class_id,subject_id,teacher_id').eq('id', timetableId).maybeSingle();
   if (error) throw error;
   if (!period) return res.status(404).json({ error: 'Period not found.' });
@@ -1058,6 +1268,13 @@ async function notifyAbsentParentsForSchool(schoolDb, schoolId) {
   if (holidayError) throw holidayError;
   if (holidays?.length) return;
 
+  // Parent-declared Exempted dates never produce a noon alert.
+  const { data: exemptions, error: exemptionError } = await schoolDb.from('parent_exemptions')
+    .select('student_id').eq('status', 'active')
+    .lte('start_date', date).gte('end_date', date);
+  if (exemptionError) throw exemptionError;
+  const exemptedStudents = new Set((exemptions || []).map(row => Number(row.student_id)));
+
   const { data: arrivals, error: arrivalError } = await schoolDb.from('gate_events')
     .select('student_id,event_at').eq('event_type', 'arrival');
   if (arrivalError) throw arrivalError;
@@ -1071,6 +1288,7 @@ async function notifyAbsentParentsForSchool(schoolDb, schoolId) {
   if (studentError) throw studentError;
 
   for (const student of students || []) {
+    if (exemptedStudents.has(Number(student.id))) continue;
     if (checkedIn.has(Number(student.id))) continue;
     const parents = await linkedParents(student.id, schoolDb);
     if (!parents.length) continue;

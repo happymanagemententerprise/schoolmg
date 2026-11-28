@@ -152,6 +152,7 @@ export const STATIC_NAV = {
   'Parent': [
     { page: 'view-parent-dashboard',   label: 'Dashboard',  icon: 'D' },
     { page: 'view-parent-attendance',  label: 'Attendance', icon: 'A' },
+    { page: 'view-parent-exemptions',  label: 'Exemptions', icon: 'E' },
     { page: 'view-parent-assignments', label: 'Assignments', icon: '✎' },
     { page: 'view-parent-learning',    label: 'Learning',   icon: 'L' },
     { page: 'view-parent-timetable',   label: 'Timetable',  icon: 'T' },
@@ -236,7 +237,9 @@ export function navForUser(user) {
     return nav;
   }
   const base = STATIC_NAV[user.role] || [];
-  if (user?.role === 'Administrator' && user.adminTier === 'principal') {
+  // The local demo Administrator sees the full Premium nav, including
+  // Approvals, even though the bundled profile has no principal tier.
+  if (user?.role === 'Administrator' && (user.adminTier === 'principal' || Data.isDemoMode?.())) {
     return [...base, { page: 'view-admin-approvals', label: 'Approvals', icon: '✓' }];
   }
   return base;
@@ -736,9 +739,14 @@ export function applyTenantBranding() {
     icon.href = school.logoUrl;
     root.style.setProperty('--tenant-logo-url', `url("${school.logoUrl}")`);
     if (topLogo) { topLogo.src = school.logoUrl; topLogo.alt = `${school.name} logo`; topLogo.hidden = false; }
-  } else if (topLogo) {
-    topLogo.hidden = true;
-    topLogo.removeAttribute('src');
+  } else {
+    const icon = document.querySelector('link[rel="icon"]');
+    if (icon) icon.removeAttribute('href');
+    root.style.removeProperty('--tenant-logo-url');
+    if (topLogo) {
+      topLogo.hidden = true;
+      topLogo.removeAttribute('src');
+    }
   }
 
   // Watermark (print only)

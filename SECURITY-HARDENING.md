@@ -26,6 +26,7 @@ committed to `main` as part of this hardening pass.
 | Fresh `school_memberships.is_active` | Targeted fresh-path simulation passed |
 | Browser visual/expiry behaviour | Code wired; not covered by automated browser tests |
 | Realtime publication | Intentionally retained; RLS remains the boundary |
+| Exempted attendance / parent notices | Migration applied and re-ran live; campus-api deployed; API probes passed |
 
 ## Migrations and deployment
 
@@ -41,6 +42,7 @@ Apply these in order to the linked Supabase project:
 8. `supabase/migrations/20261127000000_platform_onboarding_addon_features.sql`
 9. `supabase/migrations/20261127010000_gate_first_attendance.sql`
 10. `supabase/migrations/20261127120000_premium_gate_tiering.sql`
+11. `supabase/migrations/20261128010000_exempted_attendance.sql`
 
 All are wrapped in transactions and are safe to rerun. They were applied
 sequentially to the linked project during this review; no account, password,
@@ -155,6 +157,36 @@ merge to `main` without review.
   schools; if verification is unavailable there, positive marks are refused.
   Absence-only saves still queue normally on every tier.
 
+### Exempted attendance and parent notices
+
+- `attendance`, `attendance_daily`, and `class_period_attendance` now accept an
+  explicit `exempted` status alongside the existing marks. `Exempted` is not an
+  attended mark: gate-first checks still only require an arrival for `present`
+  and `late`, and no existing attendance row is rewritten by the migration.
+- Parents can register a date range through `/api/parent/exemptions`. The campus
+  API re-checks the `parent_students` link, rejects past, reversed or >60-day
+  ranges, writes an `Exempted` mark to unmarked weekdays in the date-based
+  register (and the weekly grid when the term has a configured start date),
+  records one school notice, and makes the 12:00 no-check-in sweep skip those
+  dates. Existing teacher marks and overlapping notices are never overwritten;
+  `exemption_id` lets cancellation remove only the rows that notice created.
+  Exempted days are excluded from the displayed attendance denominator.
+- `/api/parent/absence-alerts` lists noon alerts with their dispatch key and
+  acknowledgement state. `/api/parent/absence-alerts/ack` accepts only a key
+  matching the authenticated parent and school, an existing `no_checkin_by_noon`
+  dispatch, and a verified parent-child link. It marks the parent notice read
+  and upserts exactly one school follow-up notice per dispatch (idempotent).
+- Both new tables are RLS-enabled and revoked from `anon`/`authenticated`;
+  only the service-role campus API accesses them. The Node mirror keeps the
+  same endpoints and authorization. Exemptions are part of the baseline Parent
+  portal, not a Premium add-on; only parent-child verification is required.
+- Noon suppression intentionally reads active parent exemption rows, so a
+  teacher-issued `exempted` mark does not silence an alert the parent never
+  declared. A parent who missed the advance step uses the confirmation route.
+- The local demo presents every module, including the full admin nav and
+  Approvals, as a Premium showcase. This is browser-only (`Data.isDemoMode()`);
+  no demo action changes a real subscription, entitlement, or attendance row.
+
 ### Audit actor IDs and service role
 
 - Database triggers derive approval, path, selection, portfolio, promotion,
@@ -164,6 +196,9 @@ merge to `main` without review.
 - `service_role` privileges were narrowed to the relations actually used by
   checked-in code. `TRUNCATE`, `TRIGGER`, and `REFERENCES` were removed; unused
   relations, `platform_owner_invites`, and broad future defaults were revoked.
+  Migration 11 restores the narrowly needed `attendance`/`attendance_daily`
+  grants and grants the two exemption tables plus `REFERENCES` on
+  `parent_exemptions` to the campus API only.
 - Remaining service-role RPC EXECUTE grants: `confirm_payment(text)`,
   `school_feature_flags(uuid)`, `birthday_digest()`, `preclass_push_scan()`,
   and `gate_checkins_for_school_date(uuid, date)`. `hma_initials(text)` was
@@ -189,7 +224,7 @@ repo. Configure with `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 `SECURITY_TEST_PASSWORD`, and `SECURITY_TEST_OTHER_SCHOOL_USER_ID`; optional
 IDs/API URL can also be overridden.
 
-Latest live result: **51/51 checks passed**, including:
+Latest live result: **76/76 checks passed**, including:
 
 - cross-school reads for classes, students, assignments, score uploads, and
   events; inactive/unmapped users
@@ -208,6 +243,12 @@ Latest live result: **51/51 checks passed**, including:
   students cannot read gate check-in IDs
 - public and private Storage prefixes scoped; private media no longer served
   from the public bucket or uploadable there; cross-school signed URLs denied
+- parent exemption rows are REST-invisible; forged/no-dispatch alert
+  acknowledgements are rejected; a real noon alert is acknowledged idempotently
+  and leaves the pending list; own-child date ranges create one school notice
+  and `Exempted` marks; existing date-based and legacy weekly teacher marks
+  survive creation and cancellation, and cancelling removes only the rows that
+  notice created
 
 Other checks:
 
@@ -233,14 +274,32 @@ Other checks:
 - service-role grants — live SQL audit confirmed only the intended relations
   and five RPCs remain callable
 - private media counts — live Storage audit confirmed the migration result
+- Exempted migration — applied against the linked database and re-ran
+  idempotently; live SQL audit confirmed the three status checks include
+  `exempted`, both new tables are RLS-enabled, `exemption_id` columns/indexes
+  exist, and only the campus API's service role can write them or reference
+  parent exemptions
+- campus-api — redeployed with the exemption endpoints, non-destructive mark
+  writes, noon-SMS suppression and dispatch-confirmation checks; the Cloudflare
+  frontend was **not** deployed
+- probe cleanup — after the final run, live SQL removed the probe exemption and
+  notice, the acknowledgement/follow-up notice, and the residual weekly fixture
+  row; the temporary term start date was restored and 0 `exempted` attendance
+  rows remained
 
 ### Not directly tested
 
 - Full replay of every migration against an empty database was not performed;
   only the `is_active` fresh-path simulation was run.
 - Browser visual regression for signed URL expiry/refresh, gate thumbprint
-  clicks, and the new onboarding selector was not automated in this suite; the
+  clicks, the new onboarding selector, the fixed logo frame, the demo Premium
+  nav, and the parent Exemptions page was not automated in this suite; the
   code path builds successfully.
+- The 12:00 SMS sweep was verified by code and by the exemption API state it
+  reads, but a real noon dispatch was not waited on. An existing non-production
+  dispatch confirmed the parent acknowledgement endpoint end to end; that fixed
+  fixture means the acknowledgement success check still depends on the fixture
+  remaining present, unlike the dynamic exemption-date probes.
 - `TODO.md` still contains older production-drift notes. The live snapshots for
   this review showed those specific items already hardened, so they were not
   re-fixed.

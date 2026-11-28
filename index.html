@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Happy Campus connects school administrators, mentors, parents, and students.">
-  <meta name="theme-color" content="#252b38">
+  <meta name="theme-color" content="#ede8dc">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Happy Campus</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -29,30 +29,39 @@
     <h1 class="login-title">Welcome back.</h1>
     <p class="login-sub">Sign in to access your dashboard.</p>
 
-    <form id="login-form" novalidate>
-      <div class="form-group">
-        <label for="login-email">Email address</label>
-        <input id="login-email" type="email" placeholder="you@happyman.edu" autocomplete="email">
-      </div>
-      <div class="form-group">
-        <label for="login-password">Password</label>
-        <div class="password-wrap" x-data="{ show: false }">
-          <input id="login-password" :type="show ? 'text' : 'password'" placeholder="Enter password" autocomplete="current-password">
-          <button type="button" id="toggle-pw" class="toggle-pw" aria-label="Show password"
-                  @click="show = !show">&#128065;</button>
+    <div class="login-slip">
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label for="login-email">Email address</label>
+          <input id="login-email" type="email" placeholder="you@happyman.edu" autocomplete="email">
         </div>
-      </div>
-      <div class="login-help-row">
-        <button type="button" id="forgot-password-link" class="login-help-link">Forgot password?</button>
-      </div>
-      <p id="login-error"
-         class="login-error"
-         x-data
-         x-show="$store.loginError"
-         x-text="$store.loginError"></p>
-      <p id="login-status" class="login-status muted-cell" hidden></p>
-      <button id="login-btn" type="submit" class="btn-primary login-btn">Sign in</button>
-    </form>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <div class="password-wrap" x-data="{ show: false }">
+            <input id="login-password" :type="show ? 'text' : 'password'" placeholder="Enter password" autocomplete="current-password">
+            <button type="button" id="toggle-pw" class="toggle-pw"
+                    :aria-label="show ? 'Hide password' : 'Show password'"
+                    @click="show = !show">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                   stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>
+                <circle cx="12" cy="12" r="2.75"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="login-help-row">
+          <button type="button" id="forgot-password-link" class="login-help-link">Forgot password?</button>
+        </div>
+        <p id="login-error"
+           class="login-error"
+           x-data
+           x-show="$store.loginError"
+           x-text="$store.loginError"></p>
+        <p id="login-status" class="login-status muted-cell" hidden></p>
+        <button id="login-btn" type="submit" class="btn-primary login-btn">Sign in</button>
+      </form>
+    </div>
 
     <div class="demo-section">
       <p class="demo-label">Local demo accounts</p>
@@ -71,14 +80,22 @@
     </div>
   </div>
 
-  <div class="login-visual" aria-hidden="true">
+  <aside class="login-visual" aria-label="Educational quotes">
     <div class="login-visual-inner">
-      <div class="lv-stat"><strong>3-part grading</strong><span>Mid-term · CA · Exam</span></div>
-      <div class="lv-stat"><strong>16 weeks</strong><span>Per school term</span></div>
-      <div class="lv-stat"><strong>Mon–Fri</strong><span>Attendance follows the school calendar</span></div>
-      <div class="lv-quote">&ldquo;Education is the most powerful weapon which you can use to change the world.&rdquo;</div>
+      <figure class="lv-quote">
+        <blockquote>&ldquo;The beautiful thing about learning is that no one can take it away from you.&rdquo;</blockquote>
+        <figcaption>B. B. King</figcaption>
+      </figure>
+      <figure class="lv-quote">
+        <blockquote>&ldquo;Learning never exhausts the mind.&rdquo;</blockquote>
+        <figcaption>Leonardo da Vinci</figcaption>
+      </figure>
+      <figure class="lv-quote">
+        <blockquote>&ldquo;Education is not the filling of a pail, but the lighting of a fire.&rdquo;</blockquote>
+        <figcaption>William Butler Yeats</figcaption>
+      </figure>
     </div>
-  </div>
+  </aside>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════
@@ -121,7 +138,7 @@
 
   <!-- Main content -->
   <main class="main-content">
-    <div id="demo-mode-banner" class="demo-mode-banner" role="status" hidden>Local demo mode — changes stay in this browser and are never saved to the school database.</div>
+    <div id="demo-mode-banner" class="demo-mode-banner" role="status" hidden>Local demo mode &middot; Premium showcase &mdash; every module is unlocked for preview. Changes stay in this browser and are never saved to a school database.</div>
     <header class="topbar">
       <button class="mobile-menu" id="mobile-menu" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Open navigation">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -733,17 +750,21 @@
           <p class="role-muted">Upload your school's logo as a PNG image (max 15MB). This logo appears as a watermark on all student reports.</p>
           <div class="setup-form mt16">
             <div class="form-group">
-              <label>School logo</label>
+              <label for="logo-file-input">School logo</label>
               <input id="logo-file-input" type="file" accept=".png" hidden>
-              <div id="logo-upload-box" class="upload-box" style="border:2px dashed var(--line);padding:24px;text-align:center;border-radius:8px;cursor:pointer;background:var(--bg-secondary);">
-                <p><strong>Click to upload</strong> or drag PNG here</p>
-                <p class="muted-cell">PNG only · Max 15MB</p>
-              </div>
-              <div id="logo-preview" hidden style="margin-top:16px;">
-                <img id="logo-img" style="max-width:200px;max-height:200px;border-radius:4px;margin-bottom:12px;">
-                <div style="display:flex;gap:8px;">
-                  <button type="button" id="logo-change-btn" class="btn-sm-save">Change logo</button>
-                  <button type="button" id="logo-remove-btn" class="btn-sm-danger">Remove</button>
+              <div id="logo-frame" class="logo-frame" data-state="upload">
+                <button type="button" id="logo-upload-box" class="logo-state logo-dropzone" aria-label="Upload school logo">
+                  <span class="logo-drop-icon" aria-hidden="true">&#8593;</span>
+                  <strong>Click to upload</strong>
+                  <span>or drop a PNG here</span>
+                  <small>PNG only &middot; Max 15MB</small>
+                </button>
+                <div id="logo-preview" class="logo-state logo-preview" hidden>
+                  <img id="logo-img" alt="Current school logo preview">
+                  <div class="logo-preview-actions">
+                    <button type="button" id="logo-change-btn" class="btn-sm-save">Change logo</button>
+                    <button type="button" id="logo-remove-btn" class="btn-sm-danger">Remove</button>
+                  </div>
                 </div>
               </div>
               <p id="logo-feedback" class="form-feedback" role="status" aria-live="polite"></p>
@@ -1487,6 +1508,34 @@
           </div>
         </div>
         <div id="par-att-grid" class="mt16"></div>
+      </div>
+    </div>
+
+    <div class="page-wrap" id="view-parent-exemptions" data-role="Parent" hidden>
+      <section class="welcome-row role-welcome">
+        <div>
+          <p class="eyebrow">Attendance</p><h1>Exemptions</h1>
+          <p class="subcopy">Tell the school in advance when a child will not be attending, or confirm an alert sent at noon.</p>
+        </div>
+      </section>
+      <div id="parent-exempt-alerts" class="exemption-alerts mt16"></div>
+      <div class="role-grid mt16">
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">Advance notice</p><h2>Mark a child exempted</h2></div></div>
+          <p class="role-muted mt8">Choose the dates your child will be away. Those days are recorded as <strong>Exempted</strong>, and the noon attendance alert is not sent.</p>
+          <form id="parent-exemption-form" class="setup-form mt16" novalidate>
+            <div class="form-group"><label for="parent-exemption-child">Child</label><select id="parent-exemption-child" required></select></div>
+            <div class="form-group"><label for="parent-exemption-start">From</label><input id="parent-exemption-start" type="date" required></div>
+            <div class="form-group"><label for="parent-exemption-end">To</label><input id="parent-exemption-end" type="date" required></div>
+            <div class="form-group"><label for="parent-exemption-reason">Reason <small class="muted-cell">(optional)</small></label><textarea id="parent-exemption-reason" rows="3" maxlength="280" placeholder="e.g. Family travel"></textarea></div>
+            <button id="parent-exemption-submit" type="submit" class="btn-primary">Notify school</button>
+            <p id="parent-exemption-feedback" class="form-feedback" role="status" aria-live="polite"></p>
+          </form>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">Your notices</p><h2>Exempted dates</h2></div></div>
+          <div id="parent-exemption-list" class="mt16"></div>
+        </article>
       </div>
     </div>
 

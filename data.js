@@ -38,6 +38,13 @@ const BASELINE_FEATURES = new Set([
   'people','classes','subjects','timetable','attendance','grades',
   'report_cards','promotion','student_portal','parent_portal','fees'
 ]);
+// The local demo is a Premium showcase only. These flags live in browser
+// memory and never change a real school's subscription or entitlements.
+const DEMO_FEATURES = [
+  ...BASELINE_FEATURES,
+  'assignments','lms','analytics','leaderboards','parent_attendance',
+  'push','campus_gate','security_guard','pickup_alerts','hostel'
+];
 let _activeSchoolId = null;
 const SCHOOL_SCOPED_TABLES = new Set([
   'approval_requests', 'assignments', 'attendance', 'attendance_daily', 'attendance_weekly',
@@ -1126,6 +1133,15 @@ function _loadSeedFallback() {
 function _loadDemoSchool() {
   _cache.platformAccount = null;
   _cache.platformSchools = [];
+  // A presentation-only Premium school keeps demo screens fully populated.
+  // No write here reaches Supabase, so no live tier is ever affected.
+  _cache.schools = [{
+    id: 'demo-school', name: 'Happy Man Academy', status: 'active',
+    planCode: 'premium', planName: 'Premium',
+    features: Object.fromEntries(DEMO_FEATURES.map(feature => [feature, true])),
+    logoUrl: null, primaryColor: '#254c46', additionalColors: []
+  }];
+  _activeSchoolId = 'demo-school';
   _cache.schoolConfiguration = DB.get('school_configuration') || null;
   // Deterministic PRNG
   const rand = seed => { const x = Math.sin(seed * 12.9898) * 43758.5453; return x - Math.floor(x); };
@@ -1772,7 +1788,11 @@ const Data = {
     return json;
   },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
+  // Local demo only: show every module as a Premium preview. Live schools
+  // still resolve features from the DB-backed entitlement view below.
+  demoPlan() { return _demoMode ? { code: 'premium', name: 'Premium (demo preview)' } : null; },
   hasFeature(feature) {
+    if (_demoMode) return true;
     // The DB-backed entitlement view is the authority. If an older database
     // has not deployed that view yet, only the baseline modules remain usable;
     // add-ons fail closed instead of silently unlocking for every school.
@@ -2885,7 +2905,9 @@ const Data = {
   // entitled to gate-first attendance; missing/unavailable check-in data then
   // fails closed for positive marks. Absences never need a gate arrival.
   async gateCheckinBlock(pairs) {
-    if (!this.hasFeature('gate_first_attendance')) return null;
+    // The local demo has no real gate feed; keep the Premium module visible
+    // without blocking ordinary demo attendance marks.
+    if (_demoMode || !this.hasFeature('gate_first_attendance')) return null;
     const byDate = new Map();
     for (const pair of pairs || []) {
       if (pair.status !== 'present' && pair.status !== 'late') continue;
@@ -2941,7 +2963,7 @@ const Data = {
       let any = false;
       for (let d = 0; d < 5; d++) {
         const st = statuses && statuses[d];
-        if (st === 'present' || st === 'late' || st === 'absent') { arr[d] = st; any = true; }
+        if (['present', 'late', 'absent', 'exempted'].includes(st)) { arr[d] = st; any = true; }
         else arr[d] = '';
       }
       day[wk][String(sid)] = arr;
@@ -4248,9 +4270,11 @@ const Academic = {
     entries.forEach(e => {
       const idx = Math.floor((e.week - 1) / 4);          // 0-based month block
       const b   = blocks.get(idx) || { index: idx, weeks: [], present: 0, possible: 0, from: null, to: null };
+      const exempted = (Data.dailyAttendance(term)[`W${e.week}`]?.[String(studentId)] || [])
+        .filter(status => status === 'exempted').length;
       b.weeks.push(e.week);
       b.present  += e.present;
-      b.possible += 5;
+      b.possible += 5 - exempted;
       const wkStart = start ? new Date(start.getTime() + (e.week - 1) * 7 * 86400000) : null;
       const wkEnd   = wkStart ? new Date(wkStart.getTime() + 4 * 86400000) : null;
       if (wkStart && (!b.from || wkStart < b.from)) b.from = wkStart;

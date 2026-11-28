@@ -1943,6 +1943,7 @@ function bindLogoUpload() {
   const school = Data.activeSchool();
   if (!school) return;
 
+  const frame = $('logo-frame');
   const uploadBox = $('logo-upload-box');
   const fileInput = $('logo-file-input');
   const preview = $('logo-preview');
@@ -1950,92 +1951,116 @@ function bindLogoUpload() {
   const feedback = $('logo-feedback');
   const changeBtn = $('logo-change-btn');
   const removeBtn = $('logo-remove-btn');
+  let demoLogoUrl = null;
 
-  // Show preview if logo already exists
+  const showState = state => {
+    uploadBox.hidden = state !== 'upload';
+    preview.hidden = state !== 'preview';
+    if (frame) frame.dataset.state = state;
+  };
+  const setFeedback = (message, tone = '') => {
+    feedback.textContent = message || '';
+    feedback.className = tone ? `form-feedback ${tone}` : 'form-feedback';
+  };
+
+  // Show preview if logo already exists. Both states are absolutely positioned
+  // inside .logo-frame, so swapping them never changes the panel height.
   if (school.logoUrl) {
     previewImg.src = school.logoUrl;
-    uploadBox.hidden = true;
-    preview.hidden = false;
+    showState('preview');
+  } else {
+    showState('upload');
   }
 
-  // Upload box: click to select file
   uploadBox?.addEventListener('click', () => fileInput.click());
 
-  // File input: handle selection
-  fileInput?.addEventListener('change', async (e) => {
-    const file = e.target.files?.[0];
+  const handleFile = async file => {
     if (!file) return;
-
-    feedback.textContent = '';
-    feedback.className = '';
-
-    // Validate
+    setFeedback('');
     if (file.type !== 'image/png') {
-      feedback.textContent = 'PNG format only.';
-      feedback.className = 'form-feedback error';
+      setFeedback('PNG format only.', 'error');
       fileInput.value = '';
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      feedback.textContent = 'Max 15MB.';
-      feedback.className = 'form-feedback error';
+      setFeedback('Max 15MB.', 'error');
       fileInput.value = '';
       return;
     }
 
-    // Upload
-    feedback.textContent = 'Uploading...';
-    feedback.className = 'form-feedback';
-    uploadBox.style.opacity = '0.5';
-
+    frame?.classList.add('is-uploading');
+    setFeedback('Uploading…');
     try {
-      const formData = new FormData();
-      formData.append('logo', file);
-
-      const token = await Data.getAccessToken();
-      const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
-      const res = await fetch(`${base}/api/school/upload-logo`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'X-School-ID': String(Data.activeSchool()?.id || '')
-        },
-        body: formData
-      });
-
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'Upload failed.');
-
-      feedback.textContent = 'Logo uploaded!';
-      feedback.className = 'form-feedback success';
-      previewImg.src = json.logo_url;
-      uploadBox.hidden = true;
-      preview.hidden = false;
-
-      // Update the active school locally and repaint the tenant branding
-      // (top-bar logo, favicon, print watermark) without a full reload.
-      const active = Data.activeSchool();
-      if (active) active.logoUrl = json.logo_url;
-      applyTenantBranding();
+      if (Data.isDemoMode()) {
+        // Local demo: preview in this browser only, never call the API.
+        if (demoLogoUrl) URL.revokeObjectURL(demoLogoUrl);
+        demoLogoUrl = URL.createObjectURL(file);
+        previewImg.src = demoLogoUrl;
+        school.logoUrl = demoLogoUrl;
+        applyTenantBranding();
+        setFeedback('Demo logo preview only — not saved to the school database.', 'success');
+      } else {
+        const formData = new FormData();
+        formData.append('logo', file);
+        const token = await Data.getAccessToken();
+        const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
+        const res = await fetch(`${base}/api/school/upload-logo`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'X-School-ID': String(Data.activeSchool()?.id || '')
+          },
+          body: formData
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'Upload failed.');
+        previewImg.src = json.logo_url;
+        const active = Data.activeSchool();
+        if (active) active.logoUrl = json.logo_url;
+        applyTenantBranding();
+        setFeedback('Logo uploaded.', 'success');
+      }
+      showState('preview');
     } catch (err) {
-      feedback.textContent = err.message || 'Upload failed.';
-      feedback.className = 'form-feedback error';
-      uploadBox.style.opacity = '1';
+      setFeedback(err.message || 'Upload failed.', 'error');
+    } finally {
+      frame?.classList.remove('is-uploading');
+      fileInput.value = '';
     }
+  };
+
+  fileInput?.addEventListener('change', e => handleFile(e.target.files?.[0]));
+
+  // Drag and drop uses the same validation and upload path.
+  frame?.addEventListener('dragover', event => {
+    event.preventDefault();
+    frame.classList.add('is-dragging');
+  });
+  frame?.addEventListener('dragleave', () => frame.classList.remove('is-dragging'));
+  frame?.addEventListener('drop', event => {
+    event.preventDefault();
+    frame.classList.remove('is-dragging');
+    if (preview.hidden) handleFile(event.dataTransfer?.files?.[0]);
   });
 
-  // Change logo: show upload box again
   changeBtn?.addEventListener('click', () => {
-    uploadBox.hidden = false;
-    preview.hidden = true;
+    showState('upload');
     fileInput.value = '';
-    feedback.textContent = '';
+    setFeedback('');
   });
 
-  // Remove logo (not implemented yet - just hide for now)
   removeBtn?.addEventListener('click', () => {
-    feedback.textContent = 'Logo removal not yet implemented.';
-    feedback.className = 'form-feedback warn';
+    if (Data.isDemoMode()) {
+      if (demoLogoUrl) URL.revokeObjectURL(demoLogoUrl);
+      demoLogoUrl = null;
+      school.logoUrl = null;
+      previewImg.removeAttribute('src');
+      applyTenantBranding();
+      showState('upload');
+      setFeedback('Demo logo removed in this browser only.', 'success');
+      return;
+    }
+    setFeedback('Ask your school owner to remove the logo.', 'warn');
   });
 }
 
