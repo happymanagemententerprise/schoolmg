@@ -18,6 +18,10 @@ export function renderParentDashboard() {
   const children = (currentUser.childIds || []).map(id => Data.student(id)).filter(Boolean);
   const term     = currentTerm();
   const released = Data.published(term);
+  // Promotion is only final once all three terms are published. Until then a
+  // child can still move between Promoted/Review/Repeat, so the dashboard must
+  // not label a term projection as a decision.
+  const allTermsPublished = [1, 2, 3].every(t => Data.published(t));
 
   $('par-eyebrow').textContent       = `Parent portal · ${children.length} child${children.length !== 1 ? 'ren' : ''} linked · ${currentUser.phone || 'no phone on file'}`;
   $('par-welcome').textContent       = `Good morning, ${currentUser.name.split(' ')[0]}.`;
@@ -50,7 +54,7 @@ export function renderParentDashboard() {
         <span><small>Term avg</small><b>${released ? avg + '%' : '—'}</b></span>
         <span><small>CA / Exam</small><b>${released ? (check.english >= 0 ? `${Academic.termScores(s.id, term).filter(r => r.ca !== null).length} subjects` : '—') : '—'}</b></span>
         <span><small>Attendance</small><b>${att}</b></span>
-        <span class="status ${released ? statusClass(status) : 'review'}">${released ? status : 'Locked'}</span>
+        <span class="status ${allTermsPublished ? statusClass(status) : 'review'}">${allTermsPublished ? status : (released ? 'Pending' : 'Locked')}</span>
         ${released ? `<button class="text-button" data-child="${s.id}">CA &amp; exam scores ↗</button>` : '<small class="muted-cell">Awaiting release</small>'}
         <button type="button" class="text-button" data-report-child="${s.id}">View report history ↗</button>
       </div>
@@ -163,10 +167,16 @@ export function showChildResults(studentId) {
   $('par-results-table').innerHTML = rows.length ? rows.map(sub => {
     const total = termPublished ? sub.score : null;
     const pass  = total !== null && total >= passMark();
-    // Show each column only if the admin has published it
-    const midCell  = midtermPublished ? (sub.midterm ?? '—') : '—';
-    const caCell   = caPublished      ? (sub.ca     ?? '—') : '—';
-    const examCell = termPublished    ? (sub.exam   ?? '—') : '—';
+    // A full term release publishes every component. Before that, only the
+    // component the admin explicitly released is visible (matching the student
+    // results view). Without this a published term showed "—" in the mid-term
+    // and second-half CA columns while the total and breakdown used those marks.
+    const midCell  = (termPublished || midtermPublished) ? (sub.midterm ?? '—') : '—';
+    const caCell   = (termPublished || caPublished)      ? (sub.ca     ?? '—') : '—';
+    const examCell = termPublished                       ? (sub.exam   ?? '—') : '—';
+    const breakdown = termPublished && sub.ca !== null
+      ? `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}`
+      : '—';
     return `<tr>
       <td><div class="student">${subjectChip(sub)}${esc(sub.name)}</div></td>
       <td class="muted-cell">${midCell}</td>
@@ -174,7 +184,7 @@ export function showChildResults(studentId) {
       <td class="muted-cell">${examCell}</td>
       <td><strong>${total ?? '—'}</strong></td>
       <td>${total !== null ? gradeLabel(total) : '—'}</td>
-      <td class="cr-caexam">${termPublished && sub.ca !== null ? `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}` : '—'}</td>
+      <td class="cr-caexam">${breakdown}</td>
       <td><span class="status ${total === null ? 'review' : pass ? 'promoted' : 'repeat'}">${total === null ? '—' : pass ? 'Pass' : 'Fail'}</span></td>
     </tr>`;
   }).join('') : '<tr><td colspan="8" class="muted-cell">No results recorded.</td></tr>';

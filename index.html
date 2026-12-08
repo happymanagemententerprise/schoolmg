@@ -595,6 +595,17 @@
             <button class="btn-primary timetable-generate-btn" id="generate-tt-all-btn">Generate for ALL classes &nearr;</button>
           </div>
         </div>
+        <div class="tt-frequency-section mt16">
+          <label class="toggle-row" for="tt-use-frequencies">
+            <input type="checkbox" id="tt-use-frequencies">
+            <span>Set how many times each subject is taught per week</span>
+          </label>
+          <div id="tt-frequencies" class="tt-frequency-grid" hidden></div>
+          <p class="role-muted" id="tt-frequency-note" hidden>
+            Each subject is placed exactly this many times when a teacher is free. The school week has a
+            fixed number of periods, so totals above capacity are reduced automatically.
+          </p>
+        </div>
         <p class="role-muted">Whole-school generation uses each class's curriculum (JSS common list, or the
           Science / Commercial / Arts track) and never places one teacher in two classes at the same time.</p>
       </div>

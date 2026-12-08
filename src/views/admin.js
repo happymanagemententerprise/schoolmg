@@ -14,7 +14,7 @@ import {
   $, $q, $all, esc, toast, formatDate, ordinal,
   gradeLabel, toneClass, avatarInitials, levelTag, streamTag,
   subjectChip, statusClass, currentTerm, passMark,
-  downloadCsv, downloadXlsx, downloadXlsxMulti,
+  downloadXlsx, downloadXlsxMulti, printReportPdf,
   classRank, yearRank
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
@@ -1399,10 +1399,10 @@ export function renderAdminTimetable(preselectClassId = null) {
       $('timetable-output').innerHTML =
         `<div class="panel"><div class="panel-heading">
            <div><p class="eyebrow">Your class timetable · Term ${currentTerm()}</p><h2>${esc(cl?.name)} · Weekly schedule</h2></div>
-           <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download CSV ↓</button>
+           <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download PDF ↓</button>
          </div>${timetableTable(schedule)}</div>`;
       const dl = $('tt-download');
-      if (dl) dl.onclick = () => downloadCsv(`timetable_${(cl?.name || '').replace(/\s+/g, '_')}.csv`, timetableCsv(schedule));
+      if (dl) dl.onclick = () => printReportPdf(`Timetable · ${cl?.name || 'Class'}`, 'printing-timetable');
     } else {
       $('timetable-output').innerHTML = '<div class="panel"><p class="muted-cell">No timetable has been generated for your class yet. Ask the administrator to generate one.</p></div>';
     }
@@ -1413,11 +1413,52 @@ export function renderAdminTimetable(preselectClassId = null) {
   refreshTTClassSelect(preselectClassId, isAdmin(currentUser) ? null : mine?.id);
   $('generate-tt-all-btn').hidden = false;
 
-  const opts = () => ({
-    periodsPerDay: +$('tt-periods').value,
-    startHour:     +$('tt-start').value,
-    periodMinutes: +$('tt-duration').value
-  });
+  // Optional per-subject weekly frequency controls. The default count matches
+  // the old generator's weighting (core twice as often as electives).
+  const freqToggle = $('tt-use-frequencies');
+  const freqGrid   = $('tt-frequencies');
+  const freqNote   = $('tt-frequency-note');
+  const renderFrequencies = () => {
+    if (!freqToggle || !freqGrid) return;
+    if (!freqGrid.innerHTML.trim()) {
+      const offered = new Set();
+      Data.classes().forEach(cl => Academic.classSubjects(cl.id)
+        .forEach(sub => offered.add(String(sub.id))));
+      const subjects = Data.subjects().filter(sub => offered.has(String(sub.id)));
+      freqGrid.innerHTML = subjects.length
+        ? subjects.map(sub => `<label class="tt-frequency-item">
+             <span>${esc(sub.name)}</span>
+             <input type="number" min="0" max="30" step="1"
+                    data-tt-subject="${esc(sub.id)}"
+                    value="${sub.type === 'core' ? 4 : 2}"
+                    aria-label="${esc(sub.name)} lessons per week">
+             <small>/ week</small>
+           </label>`).join('')
+        : '<p class="muted-cell">No subjects are mapped to classes yet.</p>';
+    }
+    freqGrid.hidden = !freqToggle.checked;
+    if (freqNote) freqNote.hidden = !freqToggle.checked;
+  };
+  if (freqToggle) {
+    freqToggle.onchange = renderFrequencies;
+    renderFrequencies();
+  }
+
+  const opts = () => {
+    const base = {
+      periodsPerDay: +$('tt-periods').value,
+      startHour:     +$('tt-start').value,
+      periodMinutes: +$('tt-duration').value
+    };
+    if (freqToggle?.checked) {
+      const frequencies = {};
+      $all('[data-tt-subject]').forEach(input => {
+        frequencies[input.dataset.ttSubject] = Math.max(0, Math.round(Number(input.value) || 0));
+      });
+      base.frequencies = frequencies;
+    }
+    return base;
+  };
 
   $('generate-tt-btn').onclick = async () => {
     const classId = $('tt-class').value;
@@ -1428,9 +1469,9 @@ export function renderAdminTimetable(preselectClassId = null) {
     $('timetable-output').innerHTML =
       `<div class="panel"><div class="panel-heading">
          <div><p class="eyebrow">Generated timetable · Term ${currentTerm()}</p><h2>${esc(one.name)} · Weekly schedule</h2></div>
-         <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download CSV ↓</button>
+         <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download PDF ↓</button>
        </div>${timetableTable(one)}</div>`;
-    $('tt-download').onclick = () => downloadCsv(`timetable_${one.name.replace(/\s+/g, '_')}.csv`, timetableCsv(one));
+    $('tt-download').onclick = () => printReportPdf(`Timetable · ${one.name}`, 'printing-timetable');
     toast(`Timetable generated for ${one.name}.`);
   };
 
@@ -1441,7 +1482,7 @@ export function renderAdminTimetable(preselectClassId = null) {
       `<div class="panel"><div class="panel-heading">
          <div><p class="eyebrow">Whole school · Term ${currentTerm()}</p>
          <h2>Timetable for all ${result.schedules.length} classes</h2></div>
-         <button class="outline-button" id="tt-download-all" style="width:auto;margin:0">Download all CSV ↓</button>
+         <button class="outline-button" id="tt-download-all" style="width:auto;margin:0">Download PDF ↓</button>
        </div>
        <p class="role-muted" style="margin-top:10px">Generated without booking any teacher into two classes at the same period.</p>
        ${result.schedules.map(s => `<div class="tt-class-block">
@@ -1454,13 +1495,10 @@ export function renderAdminTimetable(preselectClassId = null) {
              ${Object.entries(result.unstaffed).map(([c, subs]) => `<br>${esc(c)} — ${esc(subs.join(', '))}`).join('')}
            </div>` : ''}
        </div>`;
-    $('tt-download-all').onclick = () => {
-      const rows = [['Class', 'Room', 'Day', 'Period', 'Time', 'Subject', 'Teacher']];
-      result.schedules.forEach(s => s.days.forEach(d => d.periods.forEach(p => {
-        rows.push([s.name, s.room || '—', d.day, p.period, p.time, p.subject, p.teacher]);
-      })));
-      downloadCsv(`school_timetable_term${currentTerm()}.csv`, rows);
-    };
+    $('tt-download-all').onclick = () => printReportPdf(
+      `School timetable · Term ${currentTerm()}`,
+      'printing-timetable'
+    );
     let saved = 0;
     try { saved = await Data.saveTimetable(result.schedules, currentTerm()); }
     catch (err) { console.warn(err); }

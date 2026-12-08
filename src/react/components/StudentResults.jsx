@@ -11,7 +11,7 @@ import { Data, Academic, Progression } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import {
   gradeLabel, passMark, currentTerm,
-  subjectChip, esc, downloadXlsxMulti,
+  subjectChip, esc, printReportPdf,
 } from '../../utils.js';
 import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
@@ -33,82 +33,6 @@ export default function StudentResults() {
     return <p className="muted-cell">This login is not linked to a student record.</p>;
   }
   const grading = Data.gradingBreakdownForLevel(Data.cls(Data.student(sid)?.classId)?.level);
-  const scoreHeaders = ['midterm', 'test', 'exam']
-    .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
-
-  // ── handlePrevDownload ───────────────────────────────────
-  function handlePrevDownload(fetchedData) {
-    const s = Data.student(sid);
-    const filename = `report_${(s?.name || '').replace(/\s+/g, '_')}_session_${(selectedSessionName || '').replace(/\s+/g, '_')}.xlsx`;
-
-    const sheets = [1, 2, 3]
-      .filter(t => (fetchedData.gradesByTerm[t]?.length ?? 0) > 0)
-      .map(t => {
-        const isTerm3 = t === 3;
-        const rows = fetchedData.gradesByTerm[t] || [];
-        const subjects = Data.subjects();
-
-        const t2Rows = isTerm3 ? (fetchedData.gradesByTerm[2] || []) : [];
-        const t1Rows = isTerm3 ? (fetchedData.gradesByTerm[1] || []) : [];
-        const t2ById = Object.fromEntries(
-          t2Rows.map(r => {
-            const total = (r.test != null && r.exam != null) ? (r.midterm == null ? r.test : r.midterm + r.test) + r.exam : null;
-            return [String(r.subject_id), total];
-          })
-        );
-        const t1ById = Object.fromEntries(
-          t1Rows.map(r => {
-            const total = (r.test != null && r.exam != null) ? (r.midterm == null ? r.test : r.midterm + r.test) + r.exam : null;
-            return [String(r.subject_id), total];
-          })
-        );
-
-        const pm = passMark();
-
-        const header = isTerm3
-          ? ['Subject', 'Type', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade', 'Status']
-          : ['Subject', 'Type', ...scoreHeaders, 'Total', 'Grade', 'Status'];
-
-        const dataRows = rows.map(row => {
-          const sub = subjects.find(s => String(s.id) === String(row.subject_id));
-          const midterm = row.midterm ?? null;
-          const ca   = row.test  ?? null;
-          const exam = row.exam  ?? null;
-          const t3tot = (ca !== null && exam !== null) ? (midterm == null ? ca : midterm + ca) + exam : null;
-
-          if (isTerm3) {
-            const t2 = t2ById[String(row.subject_id)] ?? null;
-            const t1 = t1ById[String(row.subject_id)] ?? null;
-            const vals = [t3tot, t2, t1].filter(v => v !== null);
-            const avg3 = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-            const pass = avg3 !== null && avg3 >= pm;
-            return [
-              sub?.name ?? '—',
-              sub?.type === 'core' ? 'Core' : 'Elective',
-              midterm ?? '—', ca ?? '—', exam ?? '—',
-              t3tot ?? '—', t2 ?? '—', t1 ?? '—', avg3 ?? '—',
-              avg3 !== null ? gradeLabel(avg3) : '—',
-              avg3 !== null ? (pass ? 'Pass' : 'Fail') : '—',
-            ];
-          } else {
-            const total = t3tot;
-            const pass  = total !== null && total >= pm;
-            return [
-              sub?.name ?? '—',
-              sub?.type === 'core' ? 'Core' : 'Elective',
-              midterm ?? '—', ca ?? '—', exam ?? '—',
-              total ?? '—',
-              total !== null ? gradeLabel(total) : '—',
-              total !== null ? (pass ? 'Pass' : 'Fail') : '—',
-            ];
-          }
-        });
-
-        return { name: `Term ${t}`, rows: [header, ...dataRows] };
-      });
-
-    downloadXlsxMulti(filename, sheets);
-  }
 
   // ── Past session branch ──────────────────────────────────
   if (selectedSessionId !== null) {
@@ -127,7 +51,7 @@ export default function StudentResults() {
           studentId={sid}
           sessionId={selectedSessionId}
           sessionName={selectedSessionName}
-          onDownload={handlePrevDownload}
+          onPrint={printReportPdf}
         />
       </>
     );

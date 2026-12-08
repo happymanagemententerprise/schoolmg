@@ -16,7 +16,6 @@ export default function PreviousSessionPanel({
   studentId,
   sessionId,
   sessionName,
-  onDownload,
   onPrint,
 }) {
   const [data, setData] = useState(null);
@@ -66,18 +65,14 @@ export default function PreviousSessionPanel({
       )}
       <AttendanceSummary data={data} />
       <GrowthSnapshot studentId={studentId} sessionId={sessionId} data={data} />
-      {(onDownload || onPrint) && (
+      {onPrint && (
         <div className="drawer-actions">
-          {onDownload && (
-            <button className="btn-primary" onClick={() => onDownload(data)}>
-              Download previous session report ↓
-            </button>
-          )}
-          {onPrint && (
-            <button className="outline-button" onClick={() => onPrint(printHint)}>
-              Print / PDF ↗
-            </button>
-          )}
+          <button
+            className="btn-primary"
+            onClick={() => onPrint(printHint, 'printing-prev-session')}
+          >
+            Download PDF ↓
+          </button>
         </div>
       )}
     </div>

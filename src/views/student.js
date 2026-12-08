@@ -7,7 +7,7 @@ import { getCurrentUser } from '../state.js';
 import { _csState, set_csState } from '../state.js';
 import {
   $, $q, $all, esc, toast, formatDate,
-  gradeLabel, toneClass, subjectChip, statusClass, currentTerm, passMark, downloadXlsx, showFormMessage
+  gradeLabel, toneClass, subjectChip, statusClass, currentTerm, passMark, showFormMessage
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
 import { openStudentReport } from './reports.js';
@@ -35,7 +35,6 @@ export function renderStudentDashboard() {
   if (!s) { toast('This login is not linked to a student record.', 'error'); return; }
   const term    = currentTerm();
   const cl      = Data.cls(s.classId);
-  const grading = Data.gradingBreakdownForLevel(cl?.level);
   const avg     = Academic.termAverage(sid, term);
   const att     = Academic.attendancePct(sid);
   const status  = Academic.promotionStatus(sid, term);
@@ -137,20 +136,9 @@ export function renderStudentDashboard() {
 
   $('std-mentor-card').innerHTML = mentorCard(mentor);
   $('std-view-report-btn').onclick = () => openStudentReport(sid);
-  $('std-download-btn').onclick = () => {
-    const scoreColumns = ['midterm', 'test', 'exam']
-      .map(field => `${grading.fields[field].label} / ${grading.fields[field].max}`);
-    const columns = termPublished
-      ? ['Subject', ...scoreColumns, 'Total / 100', 'Grade']
-      : midtermPublished
-        ? ['Subject', scoreColumns[0]]
-        : ['Subject'];
-    const rows = [[s.name, cl?.name || '', termNameOf(term), Data.session().name], columns];
-    releasedScores.forEach(sc => rows.push(termPublished
-      ? [sc.name, sc.midterm ?? '', sc.ca ?? '', sc.exam ?? '', sc.score ?? '', sc.score === null ? '' : gradeLabel(sc.score)]
-      : [sc.name, sc.midterm ?? '']));
-    downloadXlsx(`report_${s.name.replace(/\s+/g, '_')}_${termNameOf(term).replace(/\s+/g, '_')}.xlsx`, rows, termNameOf(term));
-  };
+  // Reports are PDF-only. Open the report drawer and hand straight to the
+  // browser's print dialog, where "Save as PDF" produces the download.
+  $('std-download-btn').onclick = () => openStudentReport(sid, null, { autoPrint: true });
 
   renderStudentSubjectsPanel();
   renderStudentGrowth();

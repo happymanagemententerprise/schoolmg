@@ -93,6 +93,39 @@ export function classRank(studentId, term) {
   return above + 1;
 }
 
+export function classRankForTerm(studentId, term) {
+  const s = Data.student(studentId);
+  if (!s) return null;
+  const peers = Data.studentsByClass(s.classId).filter(p => p.status !== 'archived');
+  const myAvg = Academic.termAverage(studentId, term);
+  if (!myAvg) return null;
+  const above = peers.filter(p => {
+    const a = Academic.termAverage(p.id, term);
+    return a > 0 && a > myAvg;
+  }).length;
+  return above + 1;
+}
+
+export function subjectSessionRank(studentId, subjectId) {
+  const s = Data.student(studentId);
+  if (!s) return null;
+  const averageFor = id => {
+    const scores = [1, 2, 3]
+      .map(t => Academic.termScores(id, t)
+        .find(sc => String(sc.subjectId) === String(subjectId))?.score)
+      .filter(v => v !== null && v !== undefined);
+    return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
+  };
+  const myAvg = averageFor(studentId);
+  if (myAvg === null) return null;
+  const peers = Data.studentsByClass(s.classId).filter(p => p.status !== 'archived');
+  const above = peers.filter(p => {
+    const a = averageFor(p.id);
+    return a !== null && a > myAvg;
+  }).length;
+  return { rank: above + 1, average: Math.round(myAvg) };
+}
+
 export function yearRank(studentId, term) {
   const s = Data.student(studentId);
   if (!s) return null;

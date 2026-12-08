@@ -43,6 +43,13 @@ Apply these in order to the linked Supabase project:
 9. `supabase/migrations/20261127010000_gate_first_attendance.sql`
 10. `supabase/migrations/20261127120000_premium_gate_tiering.sql`
 11. `supabase/migrations/20261128010000_exempted_attendance.sql`
+12. `supabase/migrations/20261207120000_teacher_assignment_delete_policies.sql`
+
+Migration 12 adds the missing DELETE policies found during the live
+two-session run (see “Silent DELETE no-ops” below). Its `timetables_delete`
+policy must not be applied to production until the fixed frontend bundle that
+expands every day into its own time-slot rows is deployed; the other four
+policies were applied and verified live.
 
 All are wrapped in transactions and are safe to rerun. They were applied
 sequentially to the linked project during this review; no account, password,
@@ -91,6 +98,32 @@ merge to `main` without review.
   helper grants were revoked.
 - `Progression.decideApproval()` now uses the same tenant-checked RPC as the
   rest of the approval flow instead of a direct client UPDATE.
+
+### Silent DELETE no-ops
+
+Several school tables had SELECT/INSERT/UPDATE policies but no DELETE policy.
+With RLS enabled PostgREST turns a denied DELETE into a successful zero-row
+response, so “replace the set” writes silently kept the old rows. Migration
+`20261207120000_teacher_assignment_delete_policies.sql` adds the missing
+policies:
+
+- `teacher_classes` / `teacher_subjects` — admin-only DELETE; a failed reassign
+  previously left the old assignment in place while the UI showed the new one.
+- `attendance_daily` — the class teacher, an admin, or the owning student’s
+  parent may delete only within their own scope; re-saving a week now actually
+  replaces the prior snapshot.
+- `parent_students` — admin-only DELETE; a parent can never unlink a child.
+- `timetables` — admin/class-teacher DELETE **held back on purpose**. It is in
+  the migration, but production must not receive it until the frontend bundle
+  that expands generated slots across Monday–Friday is deployed. Applying it to
+  the old bundle would let a single-day regenerate delete the other days.
+
+The four teacher/attendance/parent policies were applied live on the
+non-production fixture and probe-verified (denied role leaves the row, allowed
+role removes it). The application layer was hardened at the same time:
+`saveTimetable`, `_ensureTimeSlots`, `saveTeacherSubjects`, `assignClassTeacher`
+and `billClassFees` now surface write failures and roll the optimistic cache
+back instead of reporting a false success.
 
 ### Storage and private media
 

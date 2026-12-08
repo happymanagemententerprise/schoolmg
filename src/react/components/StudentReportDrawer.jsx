@@ -6,7 +6,8 @@ import { Data, Academic, Progression } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import {
   esc, toneClass, gradeLabel, statusClass,
-  currentTerm, passMark, downloadXlsx, downloadXlsxMulti, printReportPdf
+  currentTerm, passMark, printReportPdf,
+  classRank, classRankForTerm, subjectSessionRank, ordinal
 } from '../../utils.js';
 import { openDrawer } from '../../router.js';
 import { documentBrand } from '../../auth.js';
@@ -26,6 +27,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const [reportTerm, setReportTerm] = useState(termProp || currentTerm());
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [selectedSessionName, setSelectedSessionName] = useState(null);
+  const [includePrevious, setIncludePrevious] = useState(false);
   const term   = reportTerm;
   const cl     = Data.cls(s.classId);
   const grading = Data.gradingBreakdownForLevel(cl?.level);
@@ -50,6 +52,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
     setSelectedSessionId(null);
     setSelectedSessionName(null);
     setReportTerm(termProp || currentTerm());
+    setIncludePrevious(false);
   }, [studentId]);
 
   // Open the drawer after mount / re-render
@@ -95,8 +98,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
         {mentor && <MentorChip mentor={mentor} />}
         <ReportCardFooter brand={brand} isDemo={isDemo} />
         <div className="drawer-actions">
-          <button className="btn-primary" disabled>Download report ↓</button>
-          <button className="outline-button" disabled>Print / PDF ↗</button>
+          <button className="btn-primary" disabled>Download PDF ↓</button>
         </div>
         </>}
       </div>
@@ -159,8 +161,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           {mentor && <MentorChip mentor={mentor} />}
           <ReportCardFooter brand={brand} isDemo={isDemo} />
           <div className="drawer-actions">
-            <button className="btn-primary" disabled>Download full report ↓</button>
-            <button className="outline-button" disabled>Print / PDF ↗</button>
+            <button className="btn-primary" disabled>Download PDF ↓</button>
           </div>
         </>}
       </div>
@@ -171,94 +172,26 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const scores  = Academic.termScores(studentId, term);
   const isTerm3 = term === 3;
 
-  // For term 3: pull prior term totals per subject
-  const t2Scores = isTerm3 ? Academic.termScores(studentId, 2) : [];
-  const t1Scores = isTerm3 ? Academic.termScores(studentId, 1) : [];
+  // For term 3: pull prior term totals per subject, but only when the
+  // administrator opts to print previous results with the current term, and
+  // only for terms the school has actually published. A parent must never see
+  // T1/T2 marks just because the current term is released.
+  const previousTerms = Data.session().terms
+    .filter(t => t.term < term && Data.published(t.term))
+    .map(t => t.term);
+  const showT2 = isTerm3 && includePrevious && previousTerms.includes(2);
+  const showT1 = isTerm3 && includePrevious && previousTerms.includes(1);
+  const showPrevAvg = showT2 || showT1;
+  const t2Scores = showT2 ? Academic.termScores(studentId, 2) : [];
+  const t1Scores = showT1 ? Academic.termScores(studentId, 1) : [];
   const t2ById   = Object.fromEntries(t2Scores.map(s => [s.subjectId, s.score]));
   const t1ById   = Object.fromEntries(t1Scores.map(s => [s.subjectId, s.score]));
-
-  const handleDownload = () => {
-    const headers = isTerm3
-      ? ['Subject', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
-      : ['Subject', ...scoreHeaders, 'Total', 'Grade'];
-    const rows = [
-      brandRow,
-      ['Student', s.name], ['Class', cl?.name || ''], ['Term', term],
-      ['Average', avg], ['Status', status], [],
-      headers
-    ];
-    scores.forEach(sc => {
-      if (isTerm3) {
-        const t2 = t2ById[sc.subjectId] ?? null;
-        const t1 = t1ById[sc.subjectId] ?? null;
-        const vals = [sc.score, t2, t1].filter(v => v !== null);
-        const avg3 = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-        rows.push([sc.name, sc.midterm ?? '', sc.ca ?? '', sc.exam ?? '', sc.score ?? '', t2 ?? '', t1 ?? '', avg3 ?? '', avg3 !== null ? gradeLabel(avg3) : '']);
-      } else {
-        rows.push([sc.name, sc.midterm ?? '', sc.ca ?? '', sc.exam ?? '', sc.score ?? '', sc.score !== null ? gradeLabel(sc.score) : '']);
-      }
-    });
-    downloadXlsx(`report_${s.name.replace(/\s+/g, '_')}_term${term}.xlsx`, rows, `Term ${term}`);
-  };
-
-  // Export only the published final terms from a previous session.
-  const handlePrevDownload = (prevData) => {
-    const allSubjects = Data.subjects();
-    const exportedTerms = prevData.publishedTerms?.length
-      ? prevData.publishedTerms
-      : [1, 2, 3].filter(termNum => (prevData.gradesByTerm[termNum]?.length ?? 0) > 0);
-    const sheets = exportedTerms.map(termNum => {
-      const isT3 = termNum === 3;
-      const headers = isT3
-        ? ['Subject', ...scoreHeaders, 'T3 Total', 'T2 Total', 'T1 Total', '3-Term Avg', 'Grade']
-        : ['Subject', ...scoreHeaders, 'Total', 'Grade'];
-      const gradeRows = prevData.gradesByTerm[termNum] || [];
-
-      // For T3: build lookups for T2/T1 totals
-      const t2Map = {};
-      const t1Map = {};
-      if (isT3) {
-        (prevData.gradesByTerm[2] || []).forEach(r => {
-          const ca = r.test ?? null;
-          const ex = r.exam ?? null;
-          const mt = r.midterm ?? null;
-          if (ca !== null && ex !== null) t2Map[String(r.subject_id)] = (mt == null ? ca : mt + ca) + ex;
-        });
-        (prevData.gradesByTerm[1] || []).forEach(r => {
-          const ca = r.test ?? null;
-          const ex = r.exam ?? null;
-          const mt = r.midterm ?? null;
-          if (ca !== null && ex !== null) t1Map[String(r.subject_id)] = (mt == null ? ca : mt + ca) + ex;
-        });
-      }
-
-      const dataRows = gradeRows.map(r => {
-        const sub  = allSubjects.find(x => String(x.id) === String(r.subject_id));
-        const mt   = r.midterm ?? null;
-        const ca   = r.test  ?? null;
-        const exam = r.exam  ?? null;
-        const total = (ca !== null && exam !== null) ? (mt == null ? ca : mt + ca) + exam : null;
-        if (isT3) {
-          const t2 = t2Map[String(r.subject_id)] ?? null;
-          const t1 = t1Map[String(r.subject_id)] ?? null;
-          const vals = [total, t2, t1].filter(v => v !== null);
-          const avg3 = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-          return [sub?.name ?? '—', mt ?? '', ca ?? '', exam ?? '', total ?? '', t2 ?? '', t1 ?? '', avg3 ?? '', avg3 !== null ? gradeLabel(avg3) : ''];
-        }
-        return [sub?.name ?? '—', mt ?? '', ca ?? '', exam ?? '', total ?? '', total !== null ? gradeLabel(total) : ''];
-      });
-
-      return {
-        name: `Term ${termNum}`,
-        rows: [brandRow, ['Student', s.name], ['Session', selectedSessionName || ''], [], headers, ...dataRows]
-      };
-    });
-
-    downloadXlsxMulti(
-      `report_${s.name.replace(/\s+/g, '_')}_session_${(selectedSessionName || '').replace(/\s+/g, '_')}.xlsx`,
-      sheets
-    );
-  };
+  const showAchievements = !isConsumerView || Data.published(term);
+  const achievements = showAchievements
+    ? buildReportAchievements(s, term, isTerm3)
+    : [];
+  const termName = Data.session().terms.find(t => t.term === term)?.name || `Term ${term}`;
+  const printHint = `${brand.name} · ${s.name} · ${termName} report${includePrevious ? ' · all terms' : ''}`;
 
   return (
     <div className="drawer-content">
@@ -276,7 +209,6 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
           studentId={studentId}
           sessionId={selectedSessionId}
           sessionName={selectedSessionName}
-          onDownload={handlePrevDownload}
           onPrint={printReportPdf}
         />
       ) : (
@@ -334,7 +266,9 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
                   <tr>
                     <th rowSpan={2} style={{textAlign:'left'}}>Subject</th>
                     <th colSpan={4}>Score breakdown</th>
-                    {isTerm3 && <><th rowSpan={2}>T2</th><th rowSpan={2}>T1</th><th rowSpan={2}>3-Avg</th></>}
+                    {showT2 && <th rowSpan={2}>T2</th>}
+                    {showT1 && <th rowSpan={2}>T1</th>}
+                    {showPrevAvg && <th rowSpan={2}>{showT2 && showT1 ? '3-Avg' : '2-Avg'}</th>}
                     <th rowSpan={2}>Grade</th>
                   </tr>
                   <tr className="cr-sub-row">
@@ -346,10 +280,11 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
                 </thead>
                 <tbody>
                   {scores.map(sc => {
-                    if (isTerm3) {
+                    if (showPrevAvg) {
                       const t2   = t2ById[sc.subjectId] ?? null;
                       const t1   = t1ById[sc.subjectId] ?? null;
-                      const vals = [sc.score, t2, t1].filter(v => v !== null);
+                      const vals = [sc.score, showT2 ? t2 : null, showT1 ? t1 : null]
+                        .filter(v => v !== null && v !== undefined);
                       const avg3 = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
                       const pass = avg3 !== null && avg3 >= passMark();
                       return (
@@ -359,8 +294,8 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
                           <td className="cr-split">{sc.ca ?? '—'}</td>
                           <td className="cr-split">{sc.exam ?? '—'}</td>
                           <td className="cr-split"><b className={pass ? '' : 'text-danger'}>{sc.score ?? '—'}</b></td>
-                          <td className="cr-split muted-cell">{t2 ?? '—'}</td>
-                          <td className="cr-split muted-cell">{t1 ?? '—'}</td>
+                          {showT2 && <td className="cr-split muted-cell">{t2 ?? '—'}</td>}
+                          {showT1 && <td className="cr-split muted-cell">{t1 ?? '—'}</td>}
                           <td className="cr-split"><b>{avg3 ?? '—'}</b></td>
                           <td><small>{avg3 !== null ? gradeLabel(avg3) : '—'}</small></td>
                         </tr>
@@ -383,15 +318,30 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
               </table>
             </div>
           </div>
+          {includePrevious && previousTerms.map(prevTerm => (
+            <PreviousTermReport
+              key={prevTerm}
+              studentId={studentId}
+              termNum={prevTerm}
+              grading={grading}
+            />
+          ))}
+          <ReportAchievements items={achievements} />
           {mentor && <MentorChip mentor={mentor} />}
           <ReportCardFooter brand={brand} isDemo={isDemo} />
-          <div className="drawer-actions">
-            <button className="btn-primary" onClick={handleDownload}>Download report ↓</button>
-            <button
-              className="outline-button"
-              onClick={() => printReportPdf(`${brand.name} · ${s.name} · Term ${term} report`)}
-            >
-              Print / PDF ↗
+          <div className="drawer-actions report-print-actions">
+            {previousTerms.length > 0 && (
+              <label className="report-print-option">
+                <input
+                  type="checkbox"
+                  checked={includePrevious}
+                  onChange={e => setIncludePrevious(e.target.checked)}
+                />
+                <span>Print all previous results</span>
+              </label>
+            )}
+            <button className="btn-primary" onClick={() => printReportPdf(printHint)}>
+              Download PDF ↓
             </button>
           </div>
         </>
@@ -440,6 +390,122 @@ function ReportCardFooter({ brand, isDemo }) {
             <strong>{brand.name}</strong>
             <span>{brand.tagline}</span>
           </div>}
+    </div>
+  );
+}
+
+// Collect the achievements that belong on a report card. Everything here is
+// read-only and derived from records the school already verified: leadership
+// portfolio artifacts (prefect posts), class position and subject position.
+function buildReportAchievements(student, term, isTerm3) {
+  const items = [];
+  const studentId = student.id;
+  const sessionId = Data.session()._id;
+
+  const prefectPosts = (Data.artifacts() || [])
+    .filter(a =>
+      String(a.studentId) === String(studentId) &&
+      a.status === 'verified' &&
+      a.kind === 'leadership' &&
+      (!sessionId || !a.sessionId || String(a.sessionId) === String(sessionId))
+    )
+    .map(a => String(a.title || a.name || '').trim())
+    .filter(Boolean);
+  [...new Set(prefectPosts)].forEach(post => {
+    items.push({ icon: '🎖️', label: post, detail: 'Prefect post' });
+  });
+
+  const termRank = classRankForTerm(studentId, term);
+  if (termRank !== null && termRank <= 5) {
+    items.push({
+      icon: '🏅',
+      label: `${ordinal(termRank)} in class`,
+      detail: `Term ${term} position`
+    });
+  }
+
+  // The session position is only meaningful once the session is complete.
+  if (isTerm3) {
+    const sessionRank = classRank(studentId);
+    if (sessionRank !== null && sessionRank <= 5) {
+      items.push({
+        icon: '🏆',
+        label: `${ordinal(sessionRank)} in class`,
+        detail: 'Session position'
+      });
+    }
+  }
+
+  if (isTerm3) {
+    Data.subjects().forEach(subject => {
+      const result = subjectSessionRank(studentId, subject.id);
+      if (result && result.rank <= 3) {
+        items.push({
+          icon: '⭐',
+          label: `${ordinal(result.rank)} in ${subject.name}`,
+          detail: `Session position · ${result.average}%`
+        });
+      }
+    });
+  }
+
+  return items;
+}
+
+function ReportAchievements({ items }) {
+  if (!items.length) return null;
+  return (
+    <div className="report-achievements">
+      <p className="eyebrow">Achievements</p>
+      <ul className="report-achievement-list">
+        {items.map((item, idx) => (
+          <li key={`${item.label}-${idx}`}>
+            <span className="report-achievement-icon" aria-hidden="true">{item.icon}</span>
+            <span>
+              <strong>{item.label}</strong>
+              <small className="muted-cell">{item.detail}</small>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// Print a single earlier term from the same session when the administrator
+// ticks "Print all previous results". Kept on its own page by print CSS.
+function PreviousTermReport({ studentId, termNum, grading }) {
+  const rows = Academic.termScores(studentId, termNum);
+  const termName = Data.session().terms.find(t => t.term === termNum)?.name || `Term ${termNum}`;
+  return (
+    <div className="report-previous-term">
+      <h3 className="report-previous-term-title">{termName}</h3>
+      <div className="table-wrap">
+        <table className="cr-report-table">
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'left' }}>Subject</th>
+              <th>{esc(grading.fields.midterm.label)}</th>
+              <th>{esc(grading.fields.test.label)}</th>
+              <th>{esc(grading.fields.exam.label)}</th>
+              <th>Total</th>
+              <th>Grade</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(sc => (
+              <tr key={`${termNum}-${sc.subjectId || sc.name}`}>
+                <td>{esc(sc.name)}</td>
+                <td className="cr-split">{sc.midterm ?? '—'}</td>
+                <td className="cr-split">{sc.ca ?? '—'}</td>
+                <td className="cr-split">{sc.exam ?? '—'}</td>
+                <td className="cr-split"><b>{sc.score ?? '—'}</b></td>
+                <td><small>{sc.score !== null ? gradeLabel(sc.score) : '—'}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

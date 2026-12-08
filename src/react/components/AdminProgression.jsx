@@ -478,12 +478,23 @@ function PositionsPanel({ v: _v }) {
 function RemarksApprovalPanel({ refresh, v: _v }) {
   const currentUser = getCurrentUser();
   const [reasons, setReasons] = useState({});
+  const [picks,   setPicks]   = useState({});
+  const [busyId,  setBusyId]  = useState(null);
   const pending = Data.pendingRemarks();
 
   const decide = async (r, approved) => {
-    await Data.decideRemark(r.studentId, r.term, approved, currentUser.id, reasons[r.id] || '');
-    refresh();
-    toast(approved ? 'Remark approved and published.' : 'Remark returned to the teacher.');
+    if (busyId) return;
+    setBusyId(r.id);
+    try {
+      await Data.decideRemark(r.studentId, r.term, approved, currentUser.id, reasons[r.id] || '');
+      setPicks(p => { const next = { ...p }; delete next[r.id]; return next; });
+      refresh();
+      toast(approved ? 'Remark approved and published.' : 'Remark returned to the teacher.');
+    } catch (err) {
+      toast(err?.message || 'The remark decision could not be saved.', 'error');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -508,9 +519,37 @@ function RemarksApprovalPanel({ refresh, v: _v }) {
                 value={reasons[r.id] || ''}
                 onChange={e => setReasons(m => ({ ...m, [r.id]: e.target.value }))}
               />
-              <button className="btn-sm-save" style={{ width: 'auto' }} onClick={() => decide(r, true)}>Approve</button>
-              <button className="btn-sm-outline" style={{ width: 'auto' }} onClick={() => decide(r, false)}>Return</button>
+              <button
+                type="button"
+                className={`btn-sm-save approval-choice${picks[r.id] === 'approve' ? ' selected' : ''}`}
+                style={{ width: 'auto' }}
+                aria-pressed={picks[r.id] === 'approve'}
+                disabled={busyId === r.id}
+                onClick={() => setPicks(m => ({ ...m, [r.id]: 'approve' }))}
+              >Approve</button>
+              <button
+                type="button"
+                className={`btn-sm-outline approval-choice${picks[r.id] === 'return' ? ' selected' : ''}`}
+                style={{ width: 'auto' }}
+                aria-pressed={picks[r.id] === 'return'}
+                disabled={busyId === r.id}
+                onClick={() => setPicks(m => ({ ...m, [r.id]: 'return' }))}
+              >Return</button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: 'auto' }}
+                disabled={!picks[r.id] || busyId === r.id}
+                onClick={() => decide(r, picks[r.id] === 'approve')}
+              >
+                {busyId === r.id ? 'Saving…' : 'Confirm'}
+              </button>
             </div>
+            {picks[r.id] && (
+              <p className="approval-selection-note" role="status">
+                Selected: <strong>{picks[r.id] === 'approve' ? 'Approve & publish' : 'Return to teacher'}</strong>
+              </p>
+            )}
           </div>
         );
       }) : (
@@ -524,17 +563,22 @@ function RemarksApprovalPanel({ refresh, v: _v }) {
 function ApprovalsPanel({ refresh, v: _v }) {
   const currentUser = getCurrentUser();
   const rows = Progression.approvalsFor ? Progression.approvalsFor() : [];
+  const [picks,  setPicks]  = useState({});
+  const [busyId, setBusyId] = useState(null);
 
-  const handleApprove = async (a) => {
-    await Progression.decideApproval(a.id, true, currentUser.id);
-    refresh();
-    toast('Request approved.');
-  };
-
-  const handleReject = async (a) => {
-    await Progression.decideApproval(a.id, false, currentUser.id);
-    refresh();
-    toast('Request rejected.');
+  const handleDecision = async (a, approve) => {
+    if (busyId) return;
+    setBusyId(a.id);
+    try {
+      await Progression.decideApproval(a.id, approve, currentUser.id);
+      setPicks(p => { const next = { ...p }; delete next[a.id]; return next; });
+      refresh();
+      toast(approve ? 'Request approved.' : 'Request rejected.');
+    } catch (err) {
+      toast(err?.message || 'The approval decision could not be saved.', 'error');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   return (
@@ -554,9 +598,35 @@ function ApprovalsPanel({ refresh, v: _v }) {
                 {action} · {a.entityType || ''}{who ? ' · requested by ' + who.name : ''} · {formatDate(a.at)}
               </small>
             </div>
-            <span className="role-row-actions">
-              <button className="outline-button" onClick={() => handleApprove(a)}>Approve</button>
-              <button className="outline-button" onClick={() => handleReject(a)}>Reject</button>
+            <span className="role-row-actions approval-choices">
+              <button
+                type="button"
+                className={`outline-button approval-choice${picks[a.id] === 'approve' ? ' selected' : ''}`}
+                aria-pressed={picks[a.id] === 'approve'}
+                disabled={busyId === a.id}
+                onClick={() => setPicks(p => ({ ...p, [a.id]: 'approve' }))}
+              >Approve</button>
+              <button
+                type="button"
+                className={`outline-button approval-choice${picks[a.id] === 'reject' ? ' selected' : ''}`}
+                aria-pressed={picks[a.id] === 'reject'}
+                disabled={busyId === a.id}
+                onClick={() => setPicks(p => ({ ...p, [a.id]: 'reject' }))}
+              >Reject</button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ width: 'auto' }}
+                disabled={!picks[a.id] || busyId === a.id}
+                onClick={() => handleDecision(a, picks[a.id] === 'approve')}
+              >
+                {busyId === a.id ? 'Saving…' : 'Confirm'}
+              </button>
+              {picks[a.id] && (
+                <small className="approval-selection-note">
+                  {picks[a.id] === 'approve' ? 'Approving' : 'Rejecting'}
+                </small>
+              )}
             </span>
           </div>
         );
@@ -630,23 +700,42 @@ function DayStructurePanel({ refresh }) {
 function SensitiveConfirmModal({ open, title, message, onConfirm, onClose }) {
   const [password, setPassword] = useState('');
   const [error,    setError]    = useState('');
+  const [busy,     setBusy]     = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setPassword('');
+    setError('');
+    setBusy(false);
+  }, [open]);
 
   if (!open) return null;
 
   const handleConfirm = async () => {
+    if (busy) return;
     const currentUser = getCurrentUser();
+    if (!currentUser) { setError('Sign in again to continue.'); return; }
     const { ok, error } = await Data.verifyPassword({ userId: currentUser.id, password });
     if (!ok) {
       setError(error || 'That password is not right for this account.');
       return;
     }
     setError('');
-    setPassword('');
-    onClose();
-    if (typeof onConfirm === 'function') await onConfirm();
+    setBusy(true);
+    try {
+      if (typeof onConfirm === 'function') await onConfirm();
+      setPassword('');
+      onClose();
+    } catch (err) {
+      // Keep the dialog open so the administrator sees why nothing was saved.
+      setError(err?.message || 'That action could not be completed. Nothing was saved.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleClose = () => {
+    if (busy) return;
     setPassword('');
     setError('');
     onClose();
@@ -668,15 +757,17 @@ function SensitiveConfirmModal({ open, title, message, onConfirm, onClose }) {
               type="password"
               value={password}
               onChange={e => setPassword(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') handleConfirm(); }}
+              onKeyDown={e => { if (e.key === 'Enter' && !busy) handleConfirm(); }}
               autoComplete="current-password"
             />
           </div>
           {error && <p className="form-feedback mt8 text-danger">{error}</p>}
         </div>
         <div className="modal-footer">
-          <button className="outline-button" onClick={handleClose}>Cancel</button>
-          <button className="btn-primary" onClick={handleConfirm}>Confirm</button>
+          <button className="outline-button" onClick={handleClose} disabled={busy}>Cancel</button>
+          <button className="btn-primary" onClick={handleConfirm} disabled={busy}>
+            {busy ? 'Working…' : 'Confirm'}
+          </button>
         </div>
       </div>
     </div>
