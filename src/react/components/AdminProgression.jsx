@@ -742,10 +742,10 @@ function SensitiveConfirmModal({ open, title, message, onConfirm, onClose }) {
   };
 
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay modal-open" role="dialog" aria-modal="true" aria-labelledby="sc-modal-title">
       <div className="modal">
         <div className="modal-header">
-          <h3>{title}</h3>
+          <h3 id="sc-modal-title">{title}</h3>
           <button type="button" className="close-modal" onClick={handleClose}>&times;</button>
         </div>
         <div className="modal-body">
@@ -830,10 +830,10 @@ function PlacementModal({ open, studentId, classId: presetClassId, stream, onClo
   };
 
   return (
-    <div className="modal-overlay">
+    <div className="modal-overlay modal-open" role="dialog" aria-modal="true" aria-labelledby="place-modal-title">
       <div className="modal">
         <div className="modal-header">
-          <h3>Confirm Grade 10 pool placement</h3>
+          <h3 id="place-modal-title">Confirm Grade 10 pool placement</h3>
           <button type="button" className="close-modal" onClick={handleClose}>&times;</button>
         </div>
         <div className="modal-body">

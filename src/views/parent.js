@@ -174,9 +174,9 @@ export function showChildResults(studentId) {
     const midCell  = (termPublished || midtermPublished) ? (sub.midterm ?? '—') : '—';
     const caCell   = (termPublished || caPublished)      ? (sub.ca     ?? '—') : '—';
     const examCell = termPublished                       ? (sub.exam   ?? '—') : '—';
-    const breakdown = termPublished && sub.ca !== null
+    const breakdown = termPublished && sub.ca !== null && sub.exam !== null
       ? `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}`
-      : '—';
+      : '-';
     return `<tr>
       <td><div class="student">${subjectChip(sub)}${esc(sub.name)}</div></td>
       <td class="muted-cell">${midCell}</td>

@@ -44,12 +44,13 @@ Apply these in order to the linked Supabase project:
 10. `supabase/migrations/20261127120000_premium_gate_tiering.sql`
 11. `supabase/migrations/20261128010000_exempted_attendance.sql`
 12. `supabase/migrations/20261207120000_teacher_assignment_delete_policies.sql`
+13. `supabase/migrations/20261208120000_timetables_delete_policy.sql`
 
-Migration 12 adds the missing DELETE policies found during the live
-two-session run (see “Silent DELETE no-ops” below). Its `timetables_delete`
-policy must not be applied to production until the fixed frontend bundle that
-expands every day into its own time-slot rows is deployed; the other four
-policies were applied and verified live.
+Migration 12 adds the four non-timetable DELETE policies found during the live
+two-session run (see “Silent DELETE no-ops” below); those four were applied and
+verified live. Migration 13 is intentionally split out and must not be applied
+to production until the fixed frontend bundle that expands every day into its
+own time-slot rows is deployed.
 
 All are wrapped in transactions and are safe to rerun. They were applied
 sequentially to the linked project during this review; no account, password,
@@ -74,6 +75,12 @@ npx supabase functions deploy campus-api --project-ref <project-ref>
 
 Cloudflare Pages serves `origin/main` from `dist`; it does not run SQL. Do not
 merge to `main` without review.
+
+Branch state at the time of this record: the report/timetable/promotion fixes
+are committed locally on `security/backend-hardening` (`6c02b59`), one commit
+ahead of the pushed branch tip (`2b92b68`). `origin/main` remains `66f49e9`.
+Nothing was pushed, merged, or deployed as part of this follow-up, and the
+held-back timetable DELETE migration has not been applied to production.
 
 ## What changed
 
@@ -113,10 +120,11 @@ policies:
   parent may delete only within their own scope; re-saving a week now actually
   replaces the prior snapshot.
 - `parent_students` — admin-only DELETE; a parent can never unlink a child.
-- `timetables` — admin/class-teacher DELETE **held back on purpose**. It is in
-  the migration, but production must not receive it until the frontend bundle
-  that expands generated slots across Monday–Friday is deployed. Applying it to
-  the old bundle would let a single-day regenerate delete the other days.
+- `timetables` - admin/class-teacher DELETE **held back on purpose** in its own
+  migration (`20261208120000_timetables_delete_policy.sql`). Production must
+  not receive it until the frontend bundle that expands generated slots across
+  Monday-Friday is deployed. Applying it to the old bundle would let a single-day
+  regenerate delete the other days.
 
 The four teacher/attendance/parent policies were applied live on the
 non-production fixture and probe-verified (denied role leaves the row, allowed
@@ -124,6 +132,54 @@ role removes it). The application layer was hardened at the same time:
 `saveTimetable`, `_ensureTimeSlots`, `saveTeacherSubjects`, `assignClassTeacher`
 and `billClassFees` now surface write failures and roll the optimistic cache
 back instead of reporting a false success.
+
+### Report, timetable, and promotion follow-ups
+
+These were reported during the live two-session run and fixed on the branch.
+They are client-side/product fixes; no new authorization surface was added.
+
+- Report cards are **PDF only**. The staff/student report drawer and the
+  previous-session panel now hand off to the browser print dialog instead of
+  generating XLSX/CSV. The dashboard “Download report” opens the drawer and
+  auto-prints only when the term is published; a locked or mid-term sheet is
+  shown but not sent to the printer.
+- The current-term print contains only that term. “Print all previous results”
+  appends earlier **published** terms, and the T2/T1 columns are now gated on
+  each term's own `results_published` flag. Previously, releasing Term 3 could
+  expose unpublished Term 2 marks through the comparison columns.
+- The achievement block (staff, or a published term for consumers) derives
+  prefect posts from verified `portfolio_artifacts` of kind `leadership` and
+  adds term class position, session class position, and session subject
+  position (top 5 / top 5 / top 3 respectively).
+- Timetable generation accepts optional per-subject weekly frequencies
+  (`opts.frequencies`), caps the requested total to the actual weekly capacity,
+  and keeps the legacy core-weighted generator when the option is off.
+  `saveTimetable` now expands the generated day shape — including periods
+  after a break — across Monday–Friday instead of rebuilding a uniform grid,
+  which previously mis-keyed those slots and dropped rows.
+- Manual promotion is Administrator-only and DB-authoritative:
+  `Progression.setOverride`/`clearOverride` resolve the actor from
+  `auth.getUser()` and throw on write failure, rolling the cache back. The
+  approval and remark-approval panels use a two-step pick-then-Confirm flow
+  with `aria-pressed`, a busy state, and error toasts; the sensitive-confirm
+  modal stays open and shows the actual write error.
+- The School Setup logo panel is no longer sticky, so it does not appear to
+  move while the page scrolls.
+- React-owned progression dialogs now carry the `modal-open` class. The CSS
+  only lays out `.modal-overlay.modal-open`, so the manual-promotion and pool
+  placement dialogs were previously rendered but invisible.
+- Revisiting Progression now tears down the previous React root before showing
+  the loading placeholder; otherwise the panel stayed on “Loading progression
+  workspace…” because the container was wiped while React still owned it.
+
+Status: all of the above build and pass `node verify-data.js` (202 checks). A
+demo-mode browser probe (37 checks, temporary script, not committed) exercised
+the report drawer for staff/student/parent, locked and mid-term-only states,
+previous-published-term columns, PDF print hand-off (with `window.print`
+stubbed), timetable frequency generation and PDF scope, the manual-promotion
+password gate, and the approval pick-then-Confirm selection. The operating
+system print dialog and rendered PDF pagination were not opened; the probe only
+asserts the print hand-off, title, and print scope.
 
 ### Storage and private media
 
@@ -257,7 +313,12 @@ repo. Configure with `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
 `SECURITY_TEST_PASSWORD`, and `SECURITY_TEST_OTHER_SCHOOL_USER_ID`; optional
 IDs/API URL can also be overridden.
 
-Latest live result: **76/76 checks passed**, including:
+Latest recorded live result: **76/76 checks passed**. The suite has since gained
+four DELETE-policy probes (create a disposable row, attempt the delete as a
+denied role, confirm the row survives, then delete as the allowed role). Those
+probes are **fixed but not yet run live**: this shell has no
+`SECURITY_TEST_PASSWORD` or related fixture credentials, so the suite cannot be
+re-run here. The earlier 76 checks included:
 
 - cross-school reads for classes, students, assignments, score uploads, and
   events; inactive/unmapped users
@@ -286,7 +347,11 @@ Latest live result: **76/76 checks passed**, including:
 Other checks:
 
 - `npm run build` — passed
-- `node verify-data.js` — **195 passed, 0 failed**
+- `node verify-data.js` — **202 passed, 0 failed** (adds per-subject timetable
+  frequency quotas, capacity capping, and the admin-only manual-promotion
+  checks; the harness auth stub now reads `globalThis.__TEST_AUTH_EMAIL__`, so
+  the same code path as a real signed-in account is exercised without storing a
+  password)
 - `school_memberships.is_active` migration — targeted fresh-table simulation
   passed; the live column is `NOT NULL DEFAULT true`
 - entitlement marker guard — transaction-local probe confirmed browser writes
@@ -328,6 +393,13 @@ Other checks:
   clicks, the new onboarding selector, the fixed logo frame, the demo Premium
   nav, and the parent Exemptions page was not automated in this suite; the
   code path builds successfully.
+- Report states (staff/student/parent; locked, mid-term, published and
+  previous-term columns), timetable frequency generation, and the PDF print
+  hand-off were exercised by a demo-mode browser probe. The probe stubs
+  `window.print`, so OS print-dialog rendering, actual PDF pagination, and
+  signed-URL expiry/refresh visuals remain unautomated.
+- The four DELETE-policy probes added to `npm run test:security` were not run
+  live because the fixture credentials were unavailable in this shell.
 - The 12:00 SMS sweep was verified by code and by the exemption API state it
   reads, but a real noon dispatch was not waited on. An existing non-production
   dispatch confirmed the parent acknowledgement endpoint end to end; that fixed

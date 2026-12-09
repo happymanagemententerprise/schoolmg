@@ -246,6 +246,24 @@ const harness = `
   eq('legacy no-break slots', legacy.length, 6);
   eq('legacy first slot', legacy[0].time, '08:00 – 08:45');
 
+  // Per-subject weekly frequencies: each subject is placed exactly the number
+  // of times the administrator asked for, and the weekly capacity caps totals.
+  const countLessons = (schedule, subjectId) => schedule.days.reduce((n, d) =>
+    n + d.periods.filter(p => String(p.subjectId) === String(subjectId)).length, 0);
+  const freqOpts = { periodsPerDay: 6, startHour: 8, periodMinutes: 45 };
+  const freq = Timetable.generateAll({ ...freqOpts, frequencies: { 1: 5, 2: 4, 3: 3 } });
+  const freqClass = freq.schedules.find(s => s.classId === '10');
+  eq('frequency subject 1 quota', countLessons(freqClass, 1), 5);
+  eq('frequency subject 2 quota', countLessons(freqClass, 2), 4);
+  eq('frequency subject 3 quota', countLessons(freqClass, 3), 3);
+  const capped = Timetable.generateAll({ ...freqOpts, frequencies: { 1: 30, 2: 30, 3: 30 } });
+  const cappedClass = capped.schedules.find(s => s.classId === '10');
+  eq('frequency cap fills the week', cappedClass.days.reduce((n, d) =>
+    n + d.periods.filter(p => !p.free).length, 0), 30);
+  const legacyGen = Timetable.generateAll(freqOpts);
+  eq('legacy generator still runs without frequencies',
+     legacyGen.schedules.find(s => s.classId === '10').days.length, 5);
+
   // ── passwords ──────────────────────────────────────────────
   // Password verification moved to Supabase Auth. The local helper is a
   // compatibility stub that always refuses, so no client-side hash check

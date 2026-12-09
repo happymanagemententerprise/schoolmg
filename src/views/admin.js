@@ -1500,11 +1500,16 @@ export function renderAdminTimetable(preselectClassId = null) {
       'printing-timetable'
     );
     let saved = 0;
+    let saveError = null;
     try { saved = await Data.saveTimetable(result.schedules, currentTerm()); }
-    catch (err) { console.warn(err); }
-    toast(saved
-      ? `Timetable generated for all ${result.schedules.length} classes and saved.`
-      : `Timetable generated for all ${result.schedules.length} classes.`);
+    catch (err) { console.warn(err); saveError = err; }
+    if (saveError) {
+      toast(saveError.message || 'The timetable was generated but could not be saved.', 'error');
+    } else {
+      toast(saved
+        ? `Timetable generated for all ${result.schedules.length} classes and saved.`
+        : `Timetable generated for all ${result.schedules.length} classes.`);
+    }
   };
 }
 
@@ -2603,12 +2608,17 @@ export function renderProgressionApprovals() {
 export function renderAdminProgression() {
   const root = $('react-admin-progression');
   if (!root) return;
-  root.innerHTML = '<div class="panel mt16" role="status">Loading progression workspace…</div>';
-  import('../react/mount.js').then(({ mount }) =>
-    import('../react/components/AdminProgression.jsx').then(({ default: AdminProgression }) => {
+  import('../react/mount.js').then(({ mount, unmount }) => {
+    // A previous visit left a React root bound to this container. Wiping the
+    // container with innerHTML while that root is still alive strands the
+    // mount, leaving the panel stuck on the loading placeholder forever. Tear
+    // the old root down before replacing the placeholder.
+    unmount('react-admin-progression');
+    root.innerHTML = '<div class="panel mt16" role="status">Loading progression workspace…</div>';
+    return import('../react/components/AdminProgression.jsx').then(({ default: AdminProgression }) => {
       mount('react-admin-progression', AdminProgression, {});
-    })
-  ).catch(error => {
+    });
+  }).catch(error => {
     console.error('[HMA] Progression workspace failed to load:', error);
     root.innerHTML = `<div class="panel mt16 section-load-error" role="alert">
       <h2>Progression could not load</h2>

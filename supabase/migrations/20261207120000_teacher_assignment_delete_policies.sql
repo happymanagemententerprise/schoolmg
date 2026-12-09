@@ -17,17 +17,14 @@
 --   * parent_students — clearing a parent's children could not remove a link.
 --     Editing a parent could only add children, and a removed child kept portal
 --     access.
---   * timetables — a regenerate could not clear the previous term's rows.
 --
 -- Every policy is admin/teacher scoped like its matching INSERT policy, and the
 -- existing hma_active_school_scope RESTRICTIVE policy still ANDs
 -- private.has_school_access(school_id) into the command.
 --
--- NOTE: the timetables DELETE policy is safe only with the matching data.js fix
--- that expands Timetable.slotTimes() across all five school days before calling
--- _ensureTimeSlots(). Older bundles generated slots for one day, so deleting the
--- previous rows before writing no rows would wipe the timetable. Do not apply
--- this policy ahead of that frontend fix in production.
+-- The timetables DELETE policy ships separately in
+-- 20261208120000_timetables_delete_policy.sql and must not be applied until the
+-- matching frontend bundle is live.
 
 BEGIN;
 
@@ -57,17 +54,5 @@ DROP POLICY IF EXISTS parent_students_delete ON public.parent_students;
 CREATE POLICY parent_students_delete ON public.parent_students
   FOR DELETE TO authenticated
   USING (public.is_admin_user() AND private.has_school_access(school_id));
-
--- Ship with the data.js all-days time-slot fix (see note above).
-DROP POLICY IF EXISTS timetables_delete ON public.timetables;
-CREATE POLICY timetables_delete ON public.timetables
-  FOR DELETE TO authenticated
-  USING (
-    public.is_admin_user()
-    OR (
-      class_id = ANY (public.teacher_class_ids())
-      AND private.has_school_access(school_id)
-    )
-  );
 
 COMMIT;

@@ -15,20 +15,35 @@ import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
 import resultFooter from '../../../assets/result-footer.png';
 
-export default function StudentReportDrawer({ studentId, term: termProp = null }) {
+export default function StudentReportDrawer({ studentId, term: termProp = null, openToken = null }) {
   const currentUser = getCurrentUser();
   const s = Data.student(studentId);
-  if (!s) return null;
-  const brand = documentBrand();
-  const isDemo = !!Data.isDemoMode?.();
-  // First line of every exported sheet: demo keeps HMA, tenants get their name.
-  const brandRow = [isDemo ? `${brand.name} (${brand.initials})` : brand.name];
 
   const [reportTerm, setReportTerm] = useState(termProp || currentTerm());
   const [selectedSessionId, setSelectedSessionId] = useState(null);
   const [selectedSessionName, setSelectedSessionName] = useState(null);
   const [includePrevious, setIncludePrevious] = useState(false);
-  const term   = reportTerm;
+  const term = reportTerm;
+
+  // Reset to the requested session/term whenever the drawer is pointed at a
+  // different student or term, or reopened from a dashboard button. mount()
+  // re-renders this component in place, so without these deps the previous
+  // term, session, or "include previous results" choice would linger.
+  useEffect(() => {
+    setSelectedSessionId(null);
+    setSelectedSessionName(null);
+    setReportTerm(termProp || currentTerm());
+    setIncludePrevious(false);
+  }, [studentId, termProp, openToken]);
+
+  // Open the drawer after mount / re-render
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { openDrawer(); }, [studentId, term, openToken]);
+
+  if (!s) return null;
+
+  const brand = documentBrand();
+  const isDemo = !!Data.isDemoMode?.();
   const cl     = Data.cls(s.classId);
   const grading = Data.gradingBreakdownForLevel(cl?.level);
   const scoreHeaders = ['midterm', 'test', 'exam']
@@ -46,18 +61,6 @@ export default function StudentReportDrawer({ studentId, term: termProp = null }
   const isConsumerView = !!isConsumer;
   const allTermsPublished = [1, 2, 3].every(t => Data.published(t));
   const showStatus    = !isConsumerView || allTermsPublished;
-
-  // Reset to current session whenever the displayed student changes
-  useEffect(() => {
-    setSelectedSessionId(null);
-    setSelectedSessionName(null);
-    setReportTerm(termProp || currentTerm());
-    setIncludePrevious(false);
-  }, [studentId]);
-
-  // Open the drawer after mount / re-render
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { openDrawer(); }, [studentId, term]);
 
   if (locked) {
     const termName = Data.session().terms.find(t => t.term === Number(term))?.name || `Term ${term}`;

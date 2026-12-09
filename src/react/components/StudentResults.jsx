@@ -75,8 +75,13 @@ export default function StudentResults() {
   const scores   = Academic.termScores(sid, displayTerm);
   const isTerm3  = displayTerm === 3;
 
-  const t2Scores = isTerm3 && isPublished ? Academic.termScores(sid, 2) : [];
-  const t1Scores = isTerm3 && isPublished ? Academic.termScores(sid, 1) : [];
+  // Comparison columns are only for terms the school has released. Publishing
+  // Term 3 must not reveal unpublished Term 1/2 marks through them.
+  const showT2 = isTerm3 && isPublished && Data.published(2);
+  const showT1 = isTerm3 && isPublished && Data.published(1);
+  const showPrevAvg = showT2 || showT1;
+  const t2Scores = showT2 ? Academic.termScores(sid, 2) : [];
+  const t1Scores = showT1 ? Academic.termScores(sid, 1) : [];
   const t2ById   = Object.fromEntries(t2Scores.map(s => [s.subjectId, s.score]));
   const t1ById   = Object.fromEntries(t1Scores.map(s => [s.subjectId, s.score]));
 
@@ -144,9 +149,9 @@ export default function StudentResults() {
                       <th rowSpan={2} style={{textAlign:'left'}}>Subject</th>
                       <th rowSpan={2}>Type</th>
                       <th colSpan={4}>Score breakdown</th>
-                      <th rowSpan={2}>T2 Total</th>
-                      <th rowSpan={2}>T1 Total</th>
-                      <th rowSpan={2}>3-Term Avg</th>
+                      {showT2 && <th rowSpan={2}>T2 Total</th>}
+                      {showT1 && <th rowSpan={2}>T1 Total</th>}
+                      {showPrevAvg && <th rowSpan={2}>{showT2 && showT1 ? '3-Term Avg' : '2-Term Avg'}</th>}
                       <th rowSpan={2}>Grade</th>
                       <th rowSpan={2}>Status</th>
                     </tr>
@@ -180,7 +185,7 @@ export default function StudentResults() {
                   <tr>
                     <td
                       dangerouslySetInnerHTML={{ __html: 'No subject marks were recorded for this published term.' }}
-                      colSpan={isTerm3 ? 11 : 8}
+                      colSpan={8 + (showT2 ? 1 : 0) + (showT1 ? 1 : 0) + (showPrevAvg ? 1 : 0)}
                       className="muted-cell"
                     />
                   </tr>
@@ -192,7 +197,8 @@ export default function StudentResults() {
                     const total = sub.score;
                     const t2    = t2ById[sub.subjectId] ?? null;
                     const t1    = t1ById[sub.subjectId] ?? null;
-                    const vals  = [total, t2, t1].filter(v => v !== null);
+                    const vals  = [total, showT2 ? t2 : null, showT1 ? t1 : null]
+                      .filter(v => v !== null && v !== undefined);
                     const avg3  = vals.length
                       ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
                       : null;
@@ -215,9 +221,9 @@ export default function StudentResults() {
                         <td>{ca}</td>
                         <td>{exam}</td>
                         <td><strong>{total ?? '—'}</strong></td>
-                        <td className="muted-cell">{t2 ?? '—'}</td>
-                        <td className="muted-cell">{t1 ?? '—'}</td>
-                        <td><strong>{avg3 ?? '—'}</strong></td>
+                        {showT2 && <td className="muted-cell">{t2 ?? '—'}</td>}
+                        {showT1 && <td className="muted-cell">{t1 ?? '—'}</td>}
+                        {showPrevAvg && <td><strong>{avg3 ?? '—'}</strong></td>}
                         <td>{grade}</td>
                         <td>
                           <span

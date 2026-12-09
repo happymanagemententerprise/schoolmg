@@ -3698,8 +3698,23 @@ const Data = {
       .flatMap(day => sample.map(slot => ({ ...slot, day })));
     const slotIds   = await this._ensureTimeSlots(daySlots);
 
-    // 2. clear the old rows for this term
-    try { await _sb.from('timetables').delete().eq('term_id', termId); } catch {}
+    // 2. clear the old rows for this term. A denied DELETE is filtered to zero
+    // rows without an error, so ask for the deleted ids back. If the cache knew
+    // about rows for this term but nothing was deleted, the DELETE policy is
+    // missing; writing now would only duplicate the old timetable.
+    const { data: removed, error: deleteError } = await _sb
+      .from('timetables').delete().eq('term_id', termId).select('id');
+    if (deleteError) throw deleteError;
+    const hadCachedRows = (_cache.timetables || [])
+      .some(row => String(row.term) === String(t));
+    if (hadCachedRows && !(removed || []).length) {
+      throw new Error('The timetable could not be cleared before saving (permission denied). Nothing was written.');
+    }
+    // The old rows are gone in the database; drop them from the cache now so a
+    // later insert failure cannot leave the UI showing a timetable that no
+    // longer exists.
+    _cache.timetables = (_cache.timetables || [])
+      .filter(row => String(row.term) !== String(t));
 
     // 3. write the new rows
     const rows = [];
