@@ -77,10 +77,10 @@ Cloudflare Pages serves `origin/main` from `dist`; it does not run SQL. Do not
 merge to `main` without review.
 
 Branch state at the time of this record: the report/timetable/promotion fixes
-are committed locally on `security/backend-hardening` (`6c02b59`), one commit
-ahead of the pushed branch tip (`2b92b68`). `origin/main` remains `66f49e9`.
-Nothing was pushed, merged, or deployed as part of this follow-up, and the
-held-back timetable DELETE migration has not been applied to production.
+are committed on `security/backend-hardening`; the remote tip was `2b92b68`
+when this follow-up began, and `origin/main` remains `66f49e9`. Nothing was
+merged or deployed as part of this follow-up, and the held-back timetable
+DELETE migration has not been applied to production.
 
 ## What changed
 
