@@ -30,7 +30,7 @@ let src = readFileSync('data.js', 'utf8')
     '    return Promise.resolve({ data: [], error: null });\n' +
     '  },\n' +
     '  auth: {\n' +
-    '    getUser: async () => ({ data: { user: { email: null } } }),\n' +
+    '    getUser: async () => ({ data: { user: { email: globalThis.__TEST_AUTH_EMAIL__ || null } } }),\n' +
     '    getSession: async () => ({ data: { session: { access_token: "test-token" } } })\n' +
     '  }\n' +
     '};\n');
@@ -79,8 +79,8 @@ const harness = `
       { id: 10, class_id: 15, admission_no: '010' }  // above 50 everywhere -> promoted
     ],
     users: [
-      { id: 1, name: 'Amara Mensah', role: 'admin', staff_role: null, password: 'x' },
-      { id: 1002, name: 'Class Teacher', role: 'teacher', staff_role: 'Class Teacher', password: 'x' },
+      { id: 1, name: 'Amara Mensah', role: 'admin', staff_role: null, password: 'x', email: 'admin@test.local' },
+      { id: 1002, name: 'Class Teacher', role: 'teacher', staff_role: 'Class Teacher', password: 'x', email: 'teacher@test.local' },
       { id: 4, name: 'Student D', role: 'student', staff_role: null, password: 'x' },
       { id: 6, name: 'Student F', role: 'student', staff_role: null, password: 'x' },
       { id: 10, name: 'Teacher 10', role: 'teacher', staff_role: 'Subject Teacher', password: 'x' },
@@ -245,6 +245,24 @@ const harness = `
   const legacy = Timetable.slotTimes(6, 8, 45);
   eq('legacy no-break slots', legacy.length, 6);
   eq('legacy first slot', legacy[0].time, '08:00 – 08:45');
+
+  // Per-subject weekly frequencies: each subject is placed exactly the number
+  // of times the administrator asked for, and the weekly capacity caps totals.
+  const countLessons = (schedule, subjectId) => schedule.days.reduce((n, d) =>
+    n + d.periods.filter(p => String(p.subjectId) === String(subjectId)).length, 0);
+  const freqOpts = { periodsPerDay: 6, startHour: 8, periodMinutes: 45 };
+  const freq = Timetable.generateAll({ ...freqOpts, frequencies: { 1: 5, 2: 4, 3: 3 } });
+  const freqClass = freq.schedules.find(s => s.classId === '10');
+  eq('frequency subject 1 quota', countLessons(freqClass, 1), 5);
+  eq('frequency subject 2 quota', countLessons(freqClass, 2), 4);
+  eq('frequency subject 3 quota', countLessons(freqClass, 3), 3);
+  const capped = Timetable.generateAll({ ...freqOpts, frequencies: { 1: 30, 2: 30, 3: 30 } });
+  const cappedClass = capped.schedules.find(s => s.classId === '10');
+  eq('frequency cap fills the week', cappedClass.days.reduce((n, d) =>
+    n + d.periods.filter(p => !p.free).length, 0), 30);
+  const legacyGen = Timetable.generateAll(freqOpts);
+  eq('legacy generator still runs without frequencies',
+     legacyGen.schedules.find(s => s.classId === '10').days.length, 5);
 
   // ── passwords ──────────────────────────────────────────────
   // Password verification moved to Supabase Auth. The local helper is a
@@ -457,14 +475,26 @@ const harness = `
   eq('gate unlocks on term-3 publish', Data.promotionsGate().open, true);
 
   // ── admin manual promotion decisions (promotion_overrides) ──
+  // Manual decisions are written only by an Administrator. The harness has no
+  // real Supabase session, so impersonate the signed-in account through the
+  // auth stub for this section only; reset-password checks above still rely on
+  // the explicit actor argument.
   eq('no override at rest',          Progression.overrideOf('6'), null);
   eq('F rule says repeat',           Progression.decision('6').outcome, 'repeat');
+  globalThis.__TEST_AUTH_EMAIL__ = 'teacher@test.local';
+  let teacherOverrideBlocked = false;
+  try { await Progression.setOverride('6', 'promoted', 'Teacher attempt', 1002); }
+  catch { teacherOverrideBlocked = true; }
+  eq('teacher cannot write an override', teacherOverrideBlocked, true);
+  eq('teacher attempt stored nothing',   Progression.overrideOf('6'), null);
+  globalThis.__TEST_AUTH_EMAIL__ = 'admin@test.local';
   await Progression.setOverride('6', 'promoted', 'Academic board discretion', 1);
   eq('override stored',              Progression.overrideOf('6').decision, 'promoted');
   eq('override flips decision',      Progression.decision('6').outcome, 'promoted');
   eq('override notes the reason',    Progression.decision('6').reason, 'admin_override');
   await Progression.clearOverride('6');
   eq('override cleared -> rule back', Progression.decision('6').outcome, 'repeat');
+  globalThis.__TEST_AUTH_EMAIL__ = null;
 
   // ── start a new academic session ───────────────────────────
   const next = await Data.startNewSession({ name: '2027 / 2028', userId: 1 });

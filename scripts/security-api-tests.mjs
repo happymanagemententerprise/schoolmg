@@ -463,8 +463,8 @@ if (createdExemption.status === 201) {
 const markCleanup = await api(sessions.admin, 'DELETE',
   `/rest/v1/attendance?student_id=eq.${cfg.studentA}&date=eq.${probeStart}`);
 check('probe attendance row was removed', markCleanup.status >= 200 && markCleanup.status < 400);
-// There is intentionally no direct DELETE policy on attendance_daily. Reset
-// the seeded row to unmarked; the final live probe cleanup removes it outright.
+// Reset the seeded row to unmarked as well; the DELETE-policy probe below
+// proves an admin can remove attendance rows after this fix ships.
 const weeklyCleanup = await api(sessions.admin, 'PATCH',
   `/rest/v1/attendance_daily?student_id=eq.${cfg.studentA}&term_id=eq.${currentTerm?.id}&week_number=eq.1&day_index=eq.${dayIndex}`,
   { status: 'unmarked' });
@@ -476,6 +476,153 @@ const termRevert = currentTerm
   ? await api(sessions.admin, 'PATCH', `/rest/v1/terms?id=eq.${currentTerm.id}`, { start_date: originalStart })
   : { status: 0 };
 check('probe term start date was restored', termRevert.status >= 200 && termRevert.status < 400);
+
+// ── DELETE policies for replace-style assignment writes ───────────────────
+// Migration 20261207120000_teacher_assignment_delete_policies.sql adds DELETE
+// policies to teacher_classes, teacher_subjects, attendance_daily and
+// parent_students. RLS silently filters a denied DELETE to zero rows, so each
+// probe creates a disposable row, asks a role that must be denied to remove it,
+// then lets an allowed role clean up. Everything uses the test.local fixtures.
+const probeDelete = (session, table, filters) =>
+  api(session, 'DELETE', `/rest/v1/${table}?${filters}`, undefined, {
+    Prefer: 'return=representation',
+  });
+const deletedRows = response => Array.isArray(response.data) ? response.data : [];
+const rowExists = async (session, table, filters) => {
+  const res = await api(session, 'GET', `/rest/v1/${table}?select=id&${filters}&limit=1`);
+  return Array.isArray(res.data) && res.data.length > 0;
+};
+const teacherPublicId = await publicUserId(sessions.teacher);
+const ownClassRows = await api(sessions.admin, 'GET', `/rest/v1/classes?select=id&school_id=eq.${cfg.schoolA}&order=id`);
+const ownSubjects = await api(sessions.admin, 'GET', `/rest/v1/subjects?select=id&school_id=eq.${cfg.schoolA}&order=id`);
+
+// Class-teacher assignment: admin-only DELETE.
+const classTeacherRows = await api(sessions.admin, 'GET', `/rest/v1/teacher_classes?select=class_id&school_id=eq.${cfg.schoolA}`);
+const assignedClasses = new Set((classTeacherRows.data || []).map(r => String(r.class_id)));
+const freeClass = (ownClassRows.data || []).find(r => !assignedClasses.has(String(r.id)))?.id;
+if (teacherPublicId && freeClass) {
+  const inserted = await api(sessions.admin, 'POST', '/rest/v1/teacher_classes', {
+    teacher_id: Number(teacherPublicId), class_id: Number(freeClass), school_id: cfg.schoolA,
+  }, { Prefer: 'return=representation' });
+  const probeId = inserted.data?.[0]?.id;
+  check('probe can create a disposable class-teacher row', inserted.status === 201 && !!probeId);
+  if (probeId) {
+    const denied = await probeDelete(sessions.teacher, 'teacher_classes', `id=eq.${probeId}`);
+    check('a teacher cannot delete a class-teacher assignment',
+      deletedRows(denied).length === 0
+        && await rowExists(sessions.admin, 'teacher_classes', `id=eq.${probeId}`));
+    const allowed = await probeDelete(sessions.admin, 'teacher_classes', `id=eq.${probeId}`);
+    check('an admin can delete a class-teacher assignment',
+      deletedRows(allowed).length === 1
+        && !(await rowExists(sessions.admin, 'teacher_classes', `id=eq.${probeId}`)));
+  }
+}
+
+// Subject-teacher assignment: admin-only DELETE.
+const teacherSubRows = await api(sessions.admin, 'GET',
+  `/rest/v1/teacher_subjects?select=subject_id,class_id&teacher_id=eq.${teacherPublicId}&school_id=eq.${cfg.schoolA}`);
+const takenSubjectPairs = new Set((teacherSubRows.data || []).map(r => `${r.subject_id}|${r.class_id}`));
+let freeSubjectPair = null;
+for (const subject of ownSubjects.data || []) {
+  for (const cls of ownClassRows.data || []) {
+    if (!takenSubjectPairs.has(`${subject.id}|${cls.id}`)) {
+      freeSubjectPair = { subjectId: subject.id, classId: cls.id };
+      break;
+    }
+  }
+  if (freeSubjectPair) break;
+}
+if (teacherPublicId && freeSubjectPair) {
+  const inserted = await api(sessions.admin, 'POST', '/rest/v1/teacher_subjects', {
+    teacher_id: Number(teacherPublicId),
+    subject_id: Number(freeSubjectPair.subjectId),
+    class_id: Number(freeSubjectPair.classId),
+    school_id: cfg.schoolA,
+  }, { Prefer: 'return=representation' });
+  const probeId = inserted.data?.[0]?.id;
+  check('probe can create a disposable subject-teacher row', inserted.status === 201 && !!probeId);
+  if (probeId) {
+    const denied = await probeDelete(sessions.teacher, 'teacher_subjects', `id=eq.${probeId}`);
+    check('a teacher cannot delete a subject-teacher assignment',
+      deletedRows(denied).length === 0
+        && await rowExists(sessions.admin, 'teacher_subjects', `id=eq.${probeId}`));
+    const allowed = await probeDelete(sessions.admin, 'teacher_subjects', `id=eq.${probeId}`);
+    check('an admin can delete a subject-teacher assignment',
+      deletedRows(allowed).length === 1
+        && !(await rowExists(sessions.admin, 'teacher_subjects', `id=eq.${probeId}`)));
+  }
+}
+
+// Parent-child link: admin-only DELETE. A parent must never be able to unlink
+// a child directly, and an admin must be able to remove a stale link.
+if (parentPublicId) {
+  const parentLinks = await api(sessions.admin, 'GET',
+    `/rest/v1/parent_students?select=student_id&parent_id=eq.${parentPublicId}`);
+  const linkedStudents = new Set((parentLinks.data || []).map(r => String(r.student_id)));
+  const ownStudents = await api(sessions.admin, 'GET',
+    `/rest/v1/students?select=id&school_id=eq.${cfg.schoolA}&order=id&limit=200`);
+  const freeStudent = (ownStudents.data || []).find(r => !linkedStudents.has(String(r.id)))?.id;
+  if (freeStudent) {
+    const inserted = await api(sessions.admin, 'POST', '/rest/v1/parent_students', {
+      parent_id: Number(parentPublicId), student_id: Number(freeStudent), school_id: cfg.schoolA,
+    }, { Prefer: 'return=representation' });
+    const probeId = inserted.data?.[0]?.id;
+    check('probe can create a disposable parent-child link', inserted.status === 201 && !!probeId);
+    if (probeId) {
+      const denied = await probeDelete(sessions.parent, 'parent_students', `id=eq.${probeId}`);
+      check('a parent cannot delete a parent-child link',
+        deletedRows(denied).length === 0
+          && await rowExists(sessions.admin, 'parent_students', `id=eq.${probeId}`));
+      const allowed = await probeDelete(sessions.admin, 'parent_students', `id=eq.${probeId}`);
+      check('an admin can delete a parent-child link',
+        deletedRows(allowed).length === 1
+          && !(await rowExists(sessions.admin, 'parent_students', `id=eq.${probeId}`)));
+    }
+  }
+}
+
+// Attendance replacement: students cannot delete a daily mark; an admin or the
+// class teacher can. Pick an unused week/day slot so no fixture row is touched.
+const studentClassRow = await api(sessions.admin, 'GET',
+  `/rest/v1/students?select=class_id&id=eq.${cfg.studentA}&limit=1`);
+const studentClassId = studentClassRow.data?.[0]?.class_id;
+if (studentClassId) {
+  const dailyRows = await api(sessions.admin, 'GET',
+    `/rest/v1/attendance_daily?select=week_number,day_index&student_id=eq.${cfg.studentA}` +
+    `&term_id=eq.${cfg.ownSchoolTermId}&school_id=eq.${cfg.schoolA}`);
+  const usedSlots = new Set((dailyRows.data || []).map(r => `${r.week_number}-${r.day_index}`));
+  let freeSlot = null;
+  for (let week = 1; week <= 16 && !freeSlot; week++) {
+    for (let day = 0; day <= 4; day++) {
+      if (!usedSlots.has(`${week}-${day}`)) { freeSlot = { week, day }; break; }
+    }
+  }
+  if (freeSlot) {
+    const inserted = await api(sessions.admin, 'POST', '/rest/v1/attendance_daily', {
+      student_id: Number(cfg.studentA), term_id: Number(cfg.ownSchoolTermId),
+      week_number: freeSlot.week, day_index: freeSlot.day, status: 'present',
+      school_id: cfg.schoolA,
+    }, { Prefer: 'return=representation' });
+    const probeId = inserted.data?.[0]?.id;
+    check('probe can create a disposable daily attendance row', inserted.status === 201 && !!probeId);
+    if (probeId) {
+      const denied = await probeDelete(sessions.student, 'attendance_daily', `id=eq.${probeId}`);
+      check('a student cannot delete a daily attendance mark',
+        deletedRows(denied).length === 0
+          && await rowExists(sessions.admin, 'attendance_daily', `id=eq.${probeId}`));
+      const teacherClassRows = await api(sessions.admin, 'GET',
+        `/rest/v1/teacher_classes?select=class_id&teacher_id=eq.${teacherPublicId}&school_id=eq.${cfg.schoolA}`);
+      const teachesClass = (teacherClassRows.data || [])
+        .some(r => String(r.class_id) === String(studentClassId));
+      const allowed = teachesClass
+        ? await probeDelete(sessions.teacher, 'attendance_daily', `id=eq.${probeId}`)
+        : await probeDelete(sessions.admin, 'attendance_daily', `id=eq.${probeId}`);
+      check(`the ${teachesClass ? 'class teacher' : 'admin'} can delete a daily attendance mark`,
+        deletedRows(allowed).length === 1
+          && !(await rowExists(sessions.admin, 'attendance_daily', `id=eq.${probeId}`)));
+    }
+  }
+}
 
 const passed = results.filter(r => r.ok).length;
 console.log(`\n${passed}/${results.length} checks passed`);

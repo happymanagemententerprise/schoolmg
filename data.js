@@ -2492,10 +2492,12 @@ const Data = {
     const tid = teacherId ? Number(teacherId) : null;
     // A teacher may lead at most ONE class. Releasing any other class the
     // teacher currently leads keeps that rule true no matter when this runs.
+    const previous = new Map([[String(klass.id), klass.classTeacherId]]);
     const released = [];
     if (tid !== null) {
       _cache.classes.forEach(c => {
         if (c.id !== String(classId) && c.classTeacherId && String(c.classTeacherId) === String(tid)) {
+          previous.set(c.id, c.classTeacherId);
           c.classTeacherId = null;
           released.push(Number(c.id));
         }
@@ -2519,6 +2521,12 @@ const Data = {
           if (insErr) throw insErr;
         }
       } catch (err) {
+        // The UI already redrew from the optimistic cache; put the previous
+        // mapping back so a rejected write cannot masquerade as saved.
+        _cache.classes.forEach(c => {
+          if (previous.has(c.id)) c.classTeacherId = previous.get(c.id);
+        });
+        DB.set('classes', _cache.classes);
         console.warn('[HMA] class teacher not saved remotely:', err?.message || err);
       }
     } else {
@@ -2712,17 +2720,34 @@ const Data = {
     return row ? row.teacherId : null;
   },
   async saveTeacherSubjects(arr) {
+    const previous = _cache.teacherSubjects;
     _cache.teacherSubjects = arr;
     DB.set('teacherSubjects', arr);
     try {
-      await _sb.from('teacher_subjects').delete().neq('id', 0);
-      if (arr.length) {
-        const { error } = await _sb.from('teacher_subjects').insert(arr.map(r => ({
+      // Reconcile instead of delete-all/insert-all: the table is shared by every
+      // class in the school, so a wiped delete or one bad row would take the
+      // whole allocation sheet with it.
+      const { data: existing, error: readErr } = await _sb
+        .from('teacher_subjects').select('id,teacher_id,subject_id,class_id');
+      if (readErr) throw readErr;
+      const key = r => `${r.teacherId ?? r.teacher_id}|${r.subjectId ?? r.subject_id}|${r.classId ?? r.class_id}`;
+      const want = new Set(arr.map(key));
+      const have = new Set((existing || []).map(key));
+      const removed = (existing || []).filter(r => !want.has(key(r))).map(r => r.id);
+      const added = arr.filter(r => !have.has(key(r)));
+      if (removed.length) {
+        const { error } = await _sb.from('teacher_subjects').delete().in('id', removed);
+        if (error) throw error;
+      }
+      if (added.length) {
+        const { error } = await _sb.from('teacher_subjects').insert(added.map(r => ({
           teacher_id: Number(r.teacherId), subject_id: Number(r.subjectId), class_id: Number(r.classId)
         })));
         if (error) throw error;
       }
     } catch (err) {
+      _cache.teacherSubjects = previous;
+      DB.set('teacherSubjects', previous);
       console.warn('[HMA] teacher assignments not saved remotely:', err?.message || err);
     }
   },
@@ -3230,28 +3255,42 @@ const Data = {
     }
   },
 
-  // An administrator approves or rejects a submitted remark.
+  // An administrator approves or rejects a submitted remark. The write is
+  // authoritative: a failed save rolls the in-memory state back and throws so
+  // the approver sees the failure instead of a false success.
   async decideRemark(studentId, term, approved, userId, reason = '') {
     const t = Number(term || this.currentTerm());
     const r = this.remarkFor(studentId, t);
     if (!r) return null;
+    await Progression._requireAdminActor();
+    const fb = _cache.feedback[r.studentId];
+    const fbTouched = fb && fb.term === t;
+    const previous = {
+      status: r.status, decidedBy: r.decidedBy, decidedAt: r.decidedAt, rejectReason: r.rejectReason,
+      fbStatus: fbTouched ? fb.status : undefined,
+      fbReject: fbTouched ? fb.rejectReason : undefined
+    };
     r.status       = approved ? 'approved' : 'rejected';
     r.decidedBy    = userId ? String(userId) : null;
     r.decidedAt    = new Date().toISOString();
     r.rejectReason = approved ? '' : (reason || '');
-    const fb = _cache.feedback[r.studentId];
-    if (fb && fb.term === t) { fb.status = r.status; fb.rejectReason = r.rejectReason; }
+    if (fbTouched) { fb.status = r.status; fb.rejectReason = r.rejectReason; }
     DB.set('remarks', _cache.remarks);
-    if (r.termId) {
-      try {
-        await _sb.from('remarks').update({
-          status:        r.status,
-          decided_by:    userId ? Number(userId) : null,
-          decided_at:    r.decidedAt,
-          reject_reason: r.rejectReason || null
-        }).eq('student_id', Number(studentId)).eq('term_id', Number(r.termId));
-      } catch (err) {
-        console.warn('[HMA] remark decision not saved remotely:', err?.message || err);
+    if (r.termId && !_demoMode) {
+      const { error } = await _sb.from('remarks').update({
+        status:        r.status,
+        decided_by:    userId ? Number(userId) : null,
+        decided_at:    r.decidedAt,
+        reject_reason: r.rejectReason || null
+      }).eq('student_id', Number(studentId)).eq('term_id', Number(r.termId));
+      if (error) {
+        r.status       = previous.status;
+        r.decidedBy    = previous.decidedBy;
+        r.decidedAt    = previous.decidedAt;
+        r.rejectReason = previous.rejectReason;
+        if (fbTouched) { fb.status = previous.fbStatus; fb.rejectReason = previous.fbReject; }
+        DB.set('remarks', _cache.remarks);
+        throw new Error(error.message || 'Could not save the remark decision.');
       }
     }
     return r;
@@ -3427,26 +3466,42 @@ const Data = {
   },
   async billClassFees(classId, termId, feeStructureIds) {
     // Insert student_fees rows for every student in the class for the chosen fees.
-    // ON CONFLICT DO NOTHING so re-running is safe.
+    // Existing (student, fee, term) rows are skipped so re-running is safe even
+    // though student_fees has no unique constraint for an upsert to target.
     const school = this.activeSchool();
     if (!school) throw new Error('Select an active school first.');
     const students = this.students().filter(s => String(s.classId) === String(classId));
     if (!students.length) throw new Error('No active students found in that class.');
+    const feeIds = feeStructureIds.map(Number).filter(Number.isFinite);
+    const amounts = new Map();
+    for (const fid of feeIds) {
+      const fs = await _sb.from('fee_structures').select('amount').eq('id', fid).single();
+      if (fs.error) throw new Error(fs.error.message);
+      amounts.set(fid, fs.data?.amount || 0);
+    }
+    const existing = await _sb.from('student_fees')
+      .select('student_id,fee_structure_id,term_id')
+      .in('student_id', students.map(s => Number(s.id)))
+      .in('fee_structure_id', feeIds);
+    if (existing.error) throw new Error(existing.error.message);
+    const key = r => `${r.student_id}|${r.fee_structure_id}|${r.term_id ?? 'null'}`;
+    const have = new Set((existing.data || []).map(key));
+    const wantTerm = termId ? Number(termId) : null;
     const feeRows = [];
     for (const s of students) {
-      for (const fid of feeStructureIds) {
-        const fs = await _sb.from('fee_structures').select('amount').eq('id', Number(fid)).single();
-        feeRows.push({
+      for (const fid of feeIds) {
+        const row = {
           school_id: school.id, student_id: Number(s.id),
-          fee_structure_id: Number(fid),
-          term_id: termId ? Number(termId) : null,
-          amount_due: fs.data?.amount || 0, amount_paid: 0, status: 'unpaid'
-        });
+          fee_structure_id: fid, term_id: wantTerm,
+          amount_due: amounts.get(fid) || 0, amount_paid: 0, status: 'unpaid'
+        };
+        if (!have.has(key(row))) feeRows.push(row);
       }
     }
-    const { error } = await _sb.from('student_fees').upsert(feeRows,
-      { onConflict: 'student_id,fee_structure_id,term_id', ignoreDuplicates: true });
-    if (error) throw new Error(error.message);
+    if (feeRows.length) {
+      const { error } = await _sb.from('student_fees').insert(feeRows);
+      if (error) throw new Error(error.message);
+    }
     return feeRows.length;
   },
   async childFees(studentId) {
@@ -3634,16 +3689,32 @@ const Data = {
     if (!termId) { console.warn('[HMA] no term id — timetable not saved'); return 0; }
     if (!schedules.length) return 0;
 
-    // 1. make sure the time slots exist
-    const sample  = schedules[0].days[0].periods;
-    const first   = sample[0] || { start: '08:00', end: '08:45' };
-    const periods = sample.length;
-    const startHour = Number(String(first.start).slice(0, 2));
-    const minutes   = Math.max(20, _mins(first.end) - _mins(first.start));
-    const slotIds   = await this._ensureTimeSlots(Timetable.slotTimes(periods, startHour, minutes));
+    // 1. make sure the time slots exist for every school day. The generated
+    // day already carries the real start/end of each period (breaks included),
+    // so expand that shape across the week rather than rebuilding a uniform
+    // grid — rebuilding would drop periods that follow a break.
+    const sample   = schedules[0].days[0].periods;
+    const daySlots = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+      .flatMap(day => sample.map(slot => ({ ...slot, day })));
+    const slotIds   = await this._ensureTimeSlots(daySlots);
 
-    // 2. clear the old rows for this term
-    try { await _sb.from('timetables').delete().eq('term_id', termId); } catch {}
+    // 2. clear the old rows for this term. A denied DELETE is filtered to zero
+    // rows without an error, so ask for the deleted ids back. If the cache knew
+    // about rows for this term but nothing was deleted, the DELETE policy is
+    // missing; writing now would only duplicate the old timetable.
+    const { data: removed, error: deleteError } = await _sb
+      .from('timetables').delete().eq('term_id', termId).select('id');
+    if (deleteError) throw deleteError;
+    const hadCachedRows = (_cache.timetables || [])
+      .some(row => String(row.term) === String(t));
+    if (hadCachedRows && !(removed || []).length) {
+      throw new Error('The timetable could not be cleared before saving (permission denied). Nothing was written.');
+    }
+    // The old rows are gone in the database; drop them from the cache now so a
+    // later insert failure cannot leave the UI showing a timetable that no
+    // longer exists.
+    _cache.timetables = (_cache.timetables || [])
+      .filter(row => String(row.term) !== String(t));
 
     // 3. write the new rows
     const rows = [];
@@ -3686,9 +3757,14 @@ const Data = {
       .filter(s => !s.isBreak)
       .filter(s => !map[`${s.day}|${s.start}|${s.end}`]);
     if (missing.length) {
+      const schoolId = _activeSchoolId || Data.activeSchool?.()?.id || null;
       const { data, error } = await _sb.from('time_slots').insert(
-        missing.map(s => ({ day_of_week: s.day, start_time: s.start, end_time: s.end }))
+        missing.map(s => ({
+          day_of_week: s.day, start_time: s.start, end_time: s.end,
+          ...(schoolId ? { school_id: schoolId } : {})
+        }))
       ).select();
+      if (error) console.warn('[HMA] time slots not saved:', error.message || error);
       if (!error && data) {
         data.forEach(row => {
           const key = `${row.day_of_week}|${_hm(row.start_time)}|${_hm(row.end_time)}`;
@@ -4489,42 +4565,69 @@ const Progression = {
     if (!sessId) return ovs[0] || null;
     return ovs.find(o => String(o.sessionId) === String(sessId)) || null;
   },
+  // Manual promotion is an Administrator-only, password-confirmed action.
+  // Resolve the actor from the authenticated Supabase session instead of
+  // trusting the caller-supplied user id.
+  async _requireAdminActor() {
+    if (_demoMode) return null;
+    const { data, error } = await _sb.auth.getUser();
+    const email = data?.user?.email?.toLowerCase();
+    const actor = email
+      ? _cache.users.find(u => String(u.email || '').toLowerCase() === email)
+      : null;
+    if (error || !actor) throw new Error('Sign in again to continue.');
+    if (actor.role !== 'Administrator') {
+      throw new Error('Only an administrator can change promotion decisions.');
+    }
+    return actor;
+  },
+
   async setOverride(studentId, decision, reason, userId) {
     const sid      = String(studentId);
     const sessId   = Data.session()._id;
-    if (!sessId) return null;
+    if (!sessId) throw new Error('Select an active session before making a manual decision.');
+    if (!['promoted', 'repeat', 'pooled'].includes(decision)) {
+      throw new Error('Unsupported manual promotion decision.');
+    }
+    const actor = await this._requireAdminActor();
+    const actorId = actor?.id ?? (userId ? String(userId) : null);
     const existing = this.overrideOf(sid);
+    const previous = _cache.promotionOverrides || [];
     const record = {
       id: existing?.id || uid('ovr_'), studentId: sid, sessionId: String(sessId),
-      decision, reason: reason || '', setBy: userId ? String(userId) : null,
+      decision, reason: reason || '', setBy: actorId ? String(actorId) : null,
       setAt: new Date().toISOString()
     };
     _cache.promotionOverrides = [
-      ...(_cache.promotionOverrides || []).filter(o => !(o.studentId === sid && String(o.sessionId) === String(sessId))),
+      ...previous.filter(o => !(o.studentId === sid && String(o.sessionId) === String(sessId))),
       record
     ];
-    try {
-      await _sb.from('promotion_overrides').upsert({
-        student_id: Number(sid), session_id: Number(sessId),
-        decision, reason: reason || '',
-        set_by: userId ? Number(userId) : null, set_at: record.setAt
-      }, { onConflict: 'student_id,session_id' });
-    } catch (err) {
-      console.warn('[HMA] promotion override not saved:', err?.message || err);
+    if (_demoMode) return record;
+    const { error } = await _sb.from('promotion_overrides').upsert({
+      student_id: Number(sid), session_id: Number(sessId),
+      decision, reason: reason || '',
+      set_by: actorId ? Number(actorId) : null, set_at: record.setAt
+    }, { onConflict: 'student_id,session_id' });
+    if (error) {
+      _cache.promotionOverrides = previous;
+      throw new Error(error.message || 'Could not save the manual promotion decision.');
     }
     return record;
   },
   async clearOverride(studentId) {
     const sid    = String(studentId);
     const sessId = Data.session()._id;
-    if (!sessId) return;
-    _cache.promotionOverrides = (_cache.promotionOverrides || [])
+    if (!sessId) throw new Error('Select an active session before clearing a manual decision.');
+    await this._requireAdminActor();
+    const previous = _cache.promotionOverrides || [];
+    _cache.promotionOverrides = previous
       .filter(o => !(o.studentId === sid && String(o.sessionId) === String(sessId)));
-    try {
-      await _sb.from('promotion_overrides')
-        .delete().eq('student_id', Number(sid)).eq('session_id', Number(sessId));
-    } catch (err) {
-      console.warn('[HMA] promotion override not cleared:', err?.message || err);
+    if (_demoMode) return;
+    const { error } = await _sb.from('promotion_overrides')
+      .delete().eq('student_id', Number(sid)).eq('session_id', Number(sessId));
+    if (error) {
+      _cache.promotionOverrides = previous;
+      throw new Error(error.message || 'Could not clear the manual promotion decision.');
     }
   },
 
@@ -5073,21 +5176,16 @@ const Progression = {
   async decideApproval(id, approved, userId, note = '') {
     // Use the same tenant-checked RPC as Data.decideApproval. The decision
     // actor is derived from auth.uid() by the database, never from this arg.
-    try {
-      const result = await _supabaseRpc('principal_decide_request', {
-        p_request_id: Number(id), p_approve: !!approved, p_note: note || null
-      });
-      if (result.error) throw new Error(result.error.message);
-      const row = Array.isArray(result.data) ? result.data[0] : result.data;
-      _cache.approvalRequests = (_cache.approvalRequests || []).map(a => a.id === String(id)
-        ? { ...a, status: approved ? 'approved' : 'rejected',
-            decidedBy: row?.decided_by ? String(row.decided_by) : null, note }
-        : a);
-      return row;
-    } catch (err) {
-      console.warn('[HMA] approval decision not saved:', err?.message || err);
-      return null;
-    }
+    const result = await _supabaseRpc('principal_decide_request', {
+      p_request_id: Number(id), p_approve: !!approved, p_note: note || null
+    });
+    if (result.error) throw new Error(result.error.message || 'Could not save this decision.');
+    const row = Array.isArray(result.data) ? result.data[0] : result.data;
+    _cache.approvalRequests = (_cache.approvalRequests || []).map(a => a.id === String(id)
+      ? { ...a, status: approved ? 'approved' : 'rejected',
+          decidedBy: row?.decided_by ? String(row.decided_by) : null, note }
+      : a);
+    return row;
   },
 
   // ── Score entry coverage ─────────────────────────────────
@@ -5311,10 +5409,38 @@ const Timetable = {
       if (missing.length) unstaffed[cl.name] = missing.map(s => s.name);
       if (!subjects.length) { absent.push(cl.name); return; }
 
-      // core subjects appear twice as often in the pool
-      const pool = subjects.flatMap(s => s.type === 'core' ? [s, s] : [s]);
+      // Weekly lesson quota. When the administrator supplies per-subject
+      // frequencies, each subject appears exactly that many times (subject to
+      // teacher availability). Without frequencies the original core-weighted
+      // pool is used so existing generated timetables stay familiar.
+      const frequencies = opts.frequencies && Object.keys(opts.frequencies).length ? opts.frequencies : null;
+      const capacity = slots.filter(slot => !slot.isBreak).length * this.DAYS.length;
+      const freqSignature = frequencies
+        ? subjects.map(s => `${s.id}:${Math.max(0, Math.round(Number(frequencies[s.id]) || 0))}`).join(',')
+        : 'default';
+      const quota = new Map();
+      if (frequencies) {
+        subjects.forEach(s => {
+          const raw = Number(frequencies[s.id]);
+          const fallback = s.type === 'core' ? 4 : 2;
+          quota.set(s.id, Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : fallback);
+        });
+        let totalQuota = [...quota.values()].reduce((a, b) => a + b, 0);
+        // Never book more lessons than the week can hold.
+        while (totalQuota > capacity) {
+          const [id] = [...quota.entries()].sort((a, b) => b[1] - a[1])[0] || [];
+          if (!id || quota.get(id) <= 0) break;
+          quota.set(id, quota.get(id) - 1);
+          totalQuota--;
+        }
+      }
+      const dayUse = new Map(); // subjectId → lessons already placed today
+
       const days = this.DAYS.map((day, dayIdx) => {
-        const queue = shuffle(pool, `${cl.id}:${dayIdx}`);
+        const queue = frequencies
+          ? null
+          : shuffle(subjects.flatMap(s => s.type === 'core' ? [s, s] : [s]), `${cl.id}:${dayIdx}`);
+        dayUse.clear();
         const periods = slots.map((slot, slotIdx) => {
           // Breaks are school-wide pauses: no lesson, no teacher booking.
           if (slot.isBreak) {
@@ -5331,24 +5457,46 @@ const Timetable = {
           }
 
           const key = `${dayIdx}-${slotIdx}`;
-          // first subject in the queue whose teacher is free in this slot
-          const pick = queue.findIndex(s => {
+          const teacherFree = s => {
             const tid = Data.teacherFor(s.id, cl.id);
             return !tid || !busy.get(`${key}-${tid}`);
-          });
+          };
+          let chosen = null;
 
-          if (pick < 0) {
+          if (frequencies) {
+            const eligible = subjects.filter(s => (quota.get(s.id) || 0) > 0 && teacherFree(s));
+            if (eligible.length) {
+              const ordered = shuffle(eligible, `${cl.id}:${dayIdx}:${slotIdx}:${freqSignature}`);
+              ordered.sort((a, b) =>
+                (dayUse.get(a.id) || 0) - (dayUse.get(b.id) || 0) ||
+                (quota.get(b.id) || 0) - (quota.get(a.id) || 0));
+              chosen = ordered[0];
+              quota.set(chosen.id, quota.get(chosen.id) - 1);
+            }
+          } else {
+            // first subject in the queue whose teacher is free in this slot
+            const pick = queue.findIndex(teacherFree);
+            if (pick >= 0) {
+              chosen = queue[pick];
+              queue.splice(pick, 1);
+              if (!queue.length) {
+                queue.push(...shuffle(
+                  subjects.flatMap(s => s.type === 'core' ? [s, s] : [s]),
+                  `${cl.id}:${dayIdx}:${slotIdx}`
+                ));
+              }
+            }
+          }
+
+          if (!chosen) {
             freePeriods++;
             return { ...slot, free: true, subjectId: null, subject: 'Free period',
                      code: '', color: 'free', teacherId: null, teacher: '' };
           }
 
-          const chosen = queue[pick];
           const teacherId = Data.teacherFor(chosen.id, cl.id);
           if (teacherId) busy.set(`${key}-${teacherId}`, true);
-
-          queue.splice(pick, 1);
-          if (!queue.length) queue.push(...shuffle(pool, `${cl.id}:${dayIdx}:${slotIdx}`));
+          dayUse.set(chosen.id, (dayUse.get(chosen.id) || 0) + 1);
 
           return {
             ...slot,

@@ -2,6 +2,9 @@ node_modules/
 dist/
 test-results/
 playwright-report/
+verify-out.txt
+tmp-*.cjs
+tmp-*.txt
 server/.env
 .env.*
 !.env.example
