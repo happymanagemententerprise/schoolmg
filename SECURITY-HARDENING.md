@@ -181,6 +181,16 @@ password gate, and the approval pick-then-Confirm selection. The operating
 system print dialog and rendered PDF pagination were not opened; the probe only
 asserts the print hand-off, title, and print scope.
 
+Live verification of the manual-promotion path (11 Dec 2026, this branch served
+from the working tree against the live Basic fixture): the administrator
+`setOverride` wrote a `promotion_overrides` row with `set_by` set to the
+authenticated administrator (238); `decision` then resolved to the override;
+`clearOverride` deleted the row and the automatic `repeat` decision returned.
+An existing override for another student was untouched. A Subject Teacher
+session was rejected on both set and clear with “Only an administrator can
+change promotion decisions.” and wrote nothing, client- or DB-side (26/26
+checks).
+
 ### Storage and private media
 
 - `tenant-assets` remains public but accepts only `logo.*` names in a school
