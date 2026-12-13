@@ -8,3 +8,7 @@ tmp-*.txt
 server/.env
 .env.*
 !.env.example
+
+# Locally installed agent skills (per-machine, not shared)
+.opencode/
+.agents/
