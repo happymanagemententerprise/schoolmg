@@ -1,6 +1,6 @@
 ---
 name: Happy Campus / Happy Management
-description: A pinned school noticeboard for the sign-in homepage, with a quiet paper-and-pin visual system.
+description: A pinned school noticeboard for the public product index and sign-in homepage, with a quiet paper-and-pin visual system.
 colors:
   board: "#ede8dc"
   board-dot: "#c9c2b4"
@@ -8,8 +8,10 @@ colors:
   slip-line: "#d5cfc2"
   slip-ink: "#2c3338"
   slip-muted: "#77766e"
+  slip-muted-strong: "#67665f"
   input-line: "#b9b5aa"
   pin: "#b5563e"
+  pin-ink: "#96422f"
   pin-hover: "#3b444c"
   action-text: "#ffffff"
 typography:
@@ -97,16 +99,19 @@ components:
 
 **Creative North Star: "The Noticeboard Desk"**
 
-The sign-in homepage is a quiet school noticeboard: a cork-coloured field with a faint pin-hole grid, warm paper slips, graphite ink, and one red drawing pin holding each sheet. It is institutional without being cold, and educational without becoming a worksheet. The page speaks through alignment, ruled edges and the sparse red pin rather than through gradients, stock illustration or statistic-as-proof panels.
+The public surface is a quiet school noticeboard: a cork-coloured field with a faint pin-hole grid, warm paper slips, graphite ink, and one red drawing pin holding each sheet. It is institutional without being cold, and educational without becoming a worksheet. The page speaks through alignment, ruled edges and the sparse red pin rather than through gradients, stock illustration or statistic-as-proof panels.
 
-This refresh records the built sign-in homepage world. The authenticated, role-scoped workspace retains its practical data-workspace interface until that surface is separately refreshed; a future screen should not mix the noticeboard's paper slips into dashboards, tables and registers.
+Two public screens share the world. The product index is the corridor: a masthead, then a sequence of pinned sheets — statement, module index, office facts, a report card, a timetable, the parent view, and a closing sheet — each at its own width on a 12-column board. The sign-in homepage is the desk at the end of the corridor: one form sheet with role chips and quotation slips.
+
+This refresh records the built public world. The authenticated, role-scoped workspace retains its practical data-workspace interface until that surface is separately refreshed; a future screen should not mix the noticeboard's paper slips into dashboards, tables and registers.
 
 **Key Characteristics:**
 - Board field and pin-hole grid carry the page ground.
 - Paper slips are square, bordered and aligned to one grid.
 - One red pin marks each sheet; graphite ink does the reading work.
-- IBM Plex Sans carries the brand, heading and quotations; DM Sans carries fields and chips.
+- IBM Plex Sans carries the brand, heading and quotations; DM Sans carries fields, labels and chips.
 - Quotes live on the side at desktop widths and disappear below 860px.
+- The product index is a corridor of sheets at uneven widths, never an equal icon-card grid.
 
 ## Colors
 
@@ -118,12 +123,14 @@ The palette is deliberately small: a warm board, pale paper slips, graphite ink,
 
 ### Secondary
 - **Slip Hover Ink** (#3b444c): The primary button's hover fill, one step lighter than the graphite rest state.
+- **Pin Ink** (#96422f): The deeper pin tone for pin-coloured text on paper — link and quiet-button hovers in the product index. It holds 4.5:1 where the drawing-pin vermilion does not.
 
 ### Neutral
-- **Slip Paper** (#f7f5ef): Sign-in and quotation sheets.
+- **Slip Paper** (#f7f5ef): Sign-in, quotation and index sheets.
 - **Slip Ink** (#2c3338): Headings, body copy and filled-action text ground.
-- **Slip Muted** (#77766e): Supporting copy, labels and attributions.
-- **Slip Rule** (#d5cfc2): Sheet borders and demo-chip borders.
+- **Slip Muted** (#77766e): Supporting copy, labels and attributions on the sign-in sheet.
+- **Slip Muted Strong** (#67665f): The product index's small labels, captions and table headers, one step darker so 11px text on paper holds AA.
+- **Slip Rule** (#d5cfc2): Sheet borders, ruled lists and table rules.
 - **Input Rule** (#b9b5aa): Underline beneath form fields.
 - **Board Dot** (#c9c2b4): Faint pin-hole grid on the board ground.
 - **Action Text** (#ffffff): Text on the graphite primary button.
@@ -145,9 +152,12 @@ The palette is deliberately small: a warm board, pale paper slips, graphite ink,
 ### Hierarchy
 
 - **Display** (700, clamp(40px, 4vw, 56px), 1.03, -0.045em): “Welcome back.” and equivalent page statements only; maximum 12ch.
+- **Index Statement** (700, clamp(44px, 5.2vw, 68px), 1.01, -0.05em): The product index's “One record. Every role.” only; maximum 11ch.
+- **Sheet Heading** (700, clamp(24px, 2.6vw, 34px), 1.08, -0.035em): Module sheet titles, maximum 20ch.
 - **Quote** (500, clamp(21px, 2vw, 25px), 1.3, -0.02em): Three side-panel quotations, maximum 24ch.
 - **Body** (400, 16px, 1.5): Subcopy and demo disclosure, maximum 44–52ch.
-- **Label** (700, 11px, 0.08em, uppercase): Form labels, section labels and quotation attributions.
+- **Data** (400–600, 12–14px, tabular numerals): Ruled tables on index sheets; their column headers stay 11px uppercase.
+- **Label** (700, 11px, 0.08em, uppercase): Form labels, section labels, role labels, captions and quotation attributions.
 
 ### Named Rules
 
@@ -156,6 +166,8 @@ The palette is deliberately small: a warm board, pale paper slips, graphite ink,
 ## Layout
 
 The desktop sign-in is a two-column grid: a 720px maximum left column and a flexible right column, separated by a 32–72px gap inside 24–72px page padding. The left column holds the brand, statement, sign-in sheet and demo roles; the right column starts 104px lower and holds three aligned quote slips. Below 1100px the columns tighten and the quote column gives ground; below 860px the quotes are hidden and the left column becomes the whole page with 40px 24px padding. Vertical rhythm uses 8px label gaps, 12px control gaps, 24px field gaps, 40px quote gaps and 72px page padding at desktop.
+
+The product index uses a 1180px board inside 20–72px page padding and a 12-column grid with 16–32px gutters. Sheets take 6 to 10 columns and leave deliberate empty columns beside them, so the corridor drifts rather than stacking as a list: hero 7 + index 4 (offset 48px down), facts 7 + margin note 4, report 8 + note 3, timetable 10, parent view 6 at column 6, closing sheet 8 at column 2. Rows sit 28–52px apart. Below 900px every sheet becomes the full column and the drift becomes a single left-aligned corridor; the index statement grows to clamp(38px, 9vw, 56px).
 
 ## Elevation & Depth
 
@@ -198,6 +210,19 @@ Corners are square. Sheets use 1px borders and 26–30px internal padding. The o
 - **Hover:** Border and text shift to pin vermilion.
 - **Behavior:** Browser-local role entry; no implication that records are saved to the school database.
 
+### Product Index Sheets
+- **Corridor Sheet:** The same paper slip kit on the index board — 1px slip rule, one 9–11px pin at the upper-left, upward lift of 2px on hover. Width, not decoration, varies the rhythm.
+- **Masthead:** H mark, “Happy Campus”, “by Happy Management” and a quiet Sign in link on the open board; it is not a card.
+- **Module Index:** A ruled list of real module names with an uppercase DM Sans role label per line. No icons, no equal card grid, no counts.
+- **Fact List:** Ruled `dt`/`dd` rows, 11px uppercase term and 14px text. One sheet per audience; the margin note beside it stays unboxed on the board.
+- **Ruled Report and Timetable:** Real column headers with the maximum mark beside each (`Class /20`, `Mid-term /20`, `Exam /60`), ruled rows, tabular numerals and no zebra fill. Below 760px the sheet tightens and the table scrolls, keeping the period or subject column sticky, with one plain sentence saying it scrolls sideways. Below 480px report rows stack: subject, grade, then inline labelled marks.
+- **Actions:** The graphite fill and quiet outline buttons of the sign-in sheet, 48px high, square. The statement sheet and the closing sheet both carry Sign in first and View demo second.
+
+### Product Index Rules
+- **Proof is the record.** Show the real modules, roles, subjects, report columns and timetable structure; never invent a statistic, testimonial, school name or market claim.
+- **Sign in stays in the first viewport** on desktop and phone, and the sheet always says demo roles are browser-local.
+- **The corridor is uneven by design.** Alternate sheet widths and leave board visible; do not equalise sheets into a feature grid.
+
 ### Quotation Figures
 - **Style:** Paper slip with a pin, IBM Plex Sans quotation and uppercase DM Sans attribution.
 - **Responsive:** Hidden below 860px; never stacked onto the phone sign-in page.
@@ -210,6 +235,8 @@ Corners are square. Sheets use 1px borders and 26–30px internal padding. The o
 - **Do** hide the quotation column below 860px and keep the sign-in controls reachable on phones.
 - **Do** preserve the brand name, logo slot, form IDs and demo behavior used by the app scripts.
 - **Do** theme focus, caret, selection and underlines from the palette.
+- **Do** show the product index before the form, and let both its actions hand off to the same sign-in sheet.
+- **Do** keep the module index and tables reading from the product's real vocabulary — module names, role names, subject names, mark limits.
 
 ### Don't:
 - **Don't** add grading statistics, week counts, testimonials, market claims or decorative metrics.
@@ -217,3 +244,5 @@ Corners are square. Sheets use 1px borders and 26–30px internal padding. The o
 - **Don't** use gradients, glass, hard offset shadows, one-sided accent bars or system display faces.
 - **Don't** turn paper slips into nested cards or add a second accent color.
 - **Don't** place a kicker or eyebrow above the “Welcome back.” heading.
+- **Don't** turn the product index into an equal icon-card feature grid, a pricing table or a hero-metric panel.
+- **Don't** hide the demo disclosure or imply that demo records are saved.

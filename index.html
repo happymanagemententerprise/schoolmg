@@ -6,6 +6,7 @@
   <meta name="description" content="Happy Campus connects school administrators, mentors, parents, and students.">
   <meta name="theme-color" content="#ede8dc">
   <link rel="stylesheet" href="/src/styles.css">
+  <link rel="icon" type="image/svg+xml" href="/icons/hma.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Happy Campus</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,10 +16,159 @@
 <body>
 
 <!-- ══════════════════════════════════════════════════════════
+     PRODUCT INDEX — public page before sign-in
+══════════════════════════════════════════════════════════ -->
+<div id="landing-screen" class="landing-screen">
+  <a class="landing-skip" href="#landing-main">Skip to the product index</a>
+
+  <header class="landing-masthead">
+    <div class="landing-brand">
+      <div class="landing-logo" aria-hidden="true">H</div>
+      <div>
+        <strong>Happy Campus</strong>
+        <span>by Happy Management</span>
+      </div>
+    </div>
+    <button type="button" class="landing-masthead-link" data-landing-signin>Sign in</button>
+  </header>
+
+  <main id="landing-main" class="landing-board" tabindex="-1">
+    <div class="landing-row landing-row-hero">
+      <section class="landing-slip landing-hero" aria-labelledby="landing-statement">
+        <h1 id="landing-statement">One record.<br>Every role.</h1>
+        <p class="landing-lede">Happy Campus connects school administration, mentors, parents and students to the same school record &mdash; each role sees only what its work needs.</p>
+        <div class="landing-actions">
+          <button type="button" class="landing-cta" data-landing-signin>Sign in</button>
+          <button type="button" class="landing-cta landing-cta-quiet" data-landing-demo>View demo</button>
+        </div>
+        <p class="landing-note">Demo roles open the workspace in this browser only and never save to a school database.</p>
+      </section>
+
+      <aside class="landing-slip landing-index" aria-labelledby="landing-index-title">
+        <h2 id="landing-index-title" class="landing-slip-title">In the workspace</h2>
+        <ul class="landing-index-list">
+          <li><span>People &amp; classes</span><em>Administrator</em></li>
+          <li><span>Attendance</span><em>Staff, student, parent</em></li>
+          <li><span>Marks &amp; reports</span><em>Staff, student, parent</em></li>
+          <li><span>Timetable</span><em>Staff, student, parent</em></li>
+          <li><span>Lessons, assignments &amp; quizzes</span><em>Teacher, student</em></li>
+          <li><span>Progression</span><em>Administrator</em></li>
+          <li><span>Fees</span><em>Administrator, parent</em></li>
+          <li><span>Campus safety &amp; hostel</span><em>Guard, supervisor</em></li>
+        </ul>
+      </aside>
+    </div>
+
+    <div class="landing-row">
+      <section class="landing-slip landing-w7" aria-labelledby="landing-office-title">
+        <h2 id="landing-office-title" class="landing-slip-title">The office keeps the record.</h2>
+        <dl class="landing-facts">
+          <div><dt>People</dt><dd>Staff, students, guardians and the links between them.</dd></div>
+          <div><dt>Classes &amp; subjects</dt><dd>Classes, streams and which teacher takes which subject.</dd></div>
+          <div><dt>Grading</dt><dd>Components and mid-term tests, set per school level.</dd></div>
+          <div><dt>Timetable</dt><dd>Generated per class and teacher, checked for clashes.</dd></div>
+          <div><dt>Progression</dt><dd>Promotion decisions, repeated students and approvals.</dd></div>
+        </dl>
+      </section>
+      <aside class="landing-margin-note landing-w4">
+        <p class="landing-label">Also in the office</p>
+        <p>Fees and invoices, campus safety registers, recognition, and the school setup that ties the session, terms and classes together.</p>
+      </aside>
+    </div>
+
+    <div class="landing-row">
+      <section class="landing-slip landing-w8" aria-labelledby="landing-report-title">
+        <h2 id="landing-report-title" class="landing-slip-title">A report card, row for row.</h2>
+        <p class="landing-caption">Sample row &middot; Ama Osei &middot; Grade 7 &middot; First Term</p>
+        <div class="landing-table-wrap">
+          <table class="landing-table">
+            <caption class="sr-only">Sample report card for Ama Osei, Grade 7, First Term</caption>
+            <thead>
+              <tr>
+                <th scope="col">Subject</th>
+                <th scope="col">Class <span>/20</span></th>
+                <th scope="col">Mid-term <span>/20</span></th>
+                <th scope="col">Exam <span>/60</span></th>
+                <th scope="col">Total</th>
+                <th scope="col">Grade</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">English Studies</th><td data-label="Class">17</td><td data-label="Mid-term">18</td><td data-label="Exam">46</td><td data-label="Total">81</td><td class="landing-grade">A</td></tr>
+              <tr><th scope="row">Mathematics</th><td data-label="Class">15</td><td data-label="Mid-term">16 <small>8 + 8</small></td><td data-label="Exam">39</td><td data-label="Total">70</td><td class="landing-grade">B</td></tr>
+              <tr><th scope="row">Intermediate Science</th><td data-label="Class">16</td><td data-label="Mid-term">14</td><td data-label="Exam">37</td><td data-label="Total">67</td><td class="landing-grade">B</td></tr>
+              <tr><th scope="row">Social and Citizenship Studies</th><td data-label="Class">18</td><td data-label="Mid-term">17</td><td data-label="Exam">44</td><td data-label="Total">79</td><td class="landing-grade">A</td></tr>
+              <tr><th scope="row">Digital Technologies</th><td data-label="Class">19</td><td data-label="Mid-term">15</td><td data-label="Exam">43</td><td data-label="Total">77</td><td class="landing-grade">A</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="landing-note">Where a level configures mid-term tests, each test is shown beside the mid-term total. Reports download as a PDF.</p>
+      </section>
+      <aside class="landing-margin-note landing-w3 landing-offset1">
+        <p class="landing-label">One mark, one path</p>
+        <p>The same saved mark feeds the class register, the student report, the parent portal and the term's progression checks.</p>
+      </aside>
+    </div>
+
+    <div class="landing-row">
+      <section class="landing-slip landing-w10" aria-labelledby="landing-week-title">
+        <h2 id="landing-week-title" class="landing-slip-title">The week, pinned.</h2>
+        <p class="landing-caption">Generated timetable &middot; Grade 7 &middot; First Term &middot; sample</p>
+        <div class="landing-table-wrap" tabindex="0" role="region" aria-label="Sample Grade 7 weekly timetable">
+          <table class="landing-timetable">
+            <caption class="sr-only">Sample Grade 7 weekly timetable, First Term</caption>
+            <thead>
+              <tr><th scope="col">Period</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th></tr>
+            </thead>
+            <tbody>
+              <tr><th scope="row">1 &middot; 08:00</th><td>Mathematics</td><td>English Studies</td><td>Intermediate Science</td><td>Mathematics</td><td>English Studies</td></tr>
+              <tr><th scope="row">2 &middot; 09:00</th><td>English Studies</td><td>Mathematics</td><td>Social &amp; Citizenship</td><td>Digital Technologies</td><td>Intermediate Science</td></tr>
+              <tr class="landing-tt-break"><th colspan="6" scope="colgroup">Break &middot; 10:20</th></tr>
+              <tr><th scope="row">3 &middot; 10:40</th><td>Intermediate Science</td><td>Social &amp; Citizenship</td><td>English Studies</td><td>Business Studies</td><td>Mathematics</td></tr>
+              <tr><th scope="row">4 &middot; 11:40</th><td>Yoruba</td><td>Digital Technologies</td><td>Mathematics</td><td>English Studies</td><td>Nigerian History</td></tr>
+              <tr class="landing-tt-break"><th colspan="6" scope="colgroup">Lunch &middot; 12:40</th></tr>
+              <tr><th scope="row">5 &middot; 13:20</th><td>Physical &amp; Health Education</td><td>Cultural &amp; Creative Arts</td><td>Business Studies</td><td>Intermediate Science</td><td>Social &amp; Citizenship</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="landing-scroll-hint">Scroll sideways to see the rest of the week.</p>
+      </section>
+    </div>
+
+    <div class="landing-row">
+      <section class="landing-slip landing-w6 landing-offset5" aria-labelledby="landing-family-title">
+        <h2 id="landing-family-title" class="landing-slip-title">Families see the published record.</h2>
+        <dl class="landing-facts">
+          <div><dt>Results</dt><dd>Published term by term, with the same breakdown teachers record.</dd></div>
+          <div><dt>Attendance</dt><dd>Present, absent, late, and any approved exemption.</dd></div>
+          <div><dt>Timetable</dt><dd>The class week, the same one staff work from.</dd></div>
+          <div><dt>Assignments</dt><dd>What is due, what came back, and what is next.</dd></div>
+          <div><dt>Fees</dt><dd>Invoices and payments for linked children.</dd></div>
+        </dl>
+        <p class="landing-note">A parent account is linked to its children by the school office.</p>
+      </section>
+    </div>
+
+    <div class="landing-row landing-row-close">
+      <section class="landing-slip landing-close" aria-labelledby="landing-close-title">
+        <h2 id="landing-close-title" class="landing-slip-title">Start where you are.</h2>
+        <p class="landing-lede">Staff sign in with their school account. Anyone exploring can open a demo role instead.</p>
+        <div class="landing-actions">
+          <button type="button" class="landing-cta" data-landing-signin>Sign in</button>
+          <button type="button" class="landing-cta landing-cta-quiet" data-landing-demo>View demo</button>
+        </div>
+        <p class="landing-note">Happy Campus by Happy Management. Local demo changes stay in this browser.</p>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════
      LOGIN SCREEN
 ══════════════════════════════════════════════════════════ -->
-<div id="login-screen" class="login-screen">
+<div id="login-screen" class="login-screen" hidden>
   <div class="login-card">
+    <button type="button" id="login-back" class="login-back">About Happy Campus</button>
     <div class="login-brand">
       <div class="login-logo" id="login-brand-logo">H</div>
       <div>

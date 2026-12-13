@@ -300,8 +300,59 @@ export function isInviteLink() {
 }
 
 // ── Login / logout ───────────────────────────────────────────
+// The public product index is a separate screen from the sign-in sheet. The
+// index explains the product; both its actions land on the unchanged form,
+// and the form keeps a small way back to the index.
+function showSignInScreen({ demo = false } = {}) {
+  const landing = $('landing-screen');
+  const login = $('login-screen');
+  if (login) login.hidden = false;
+  if (landing) landing.hidden = true;
+  if (demo) {
+    document.querySelector('.demo-section')?.scrollIntoView({ block: 'center' });
+    document.querySelector('.demo-btn')?.focus({ preventScroll: true });
+    return;
+  }
+  window.scrollTo(0, 0);
+  $('login-email')?.focus({ preventScroll: true });
+}
+
+function showLandingScreen() {
+  const landing = $('landing-screen');
+  const login = $('login-screen');
+  if (login) login.hidden = true;
+  if (!landing) return;
+  landing.hidden = false;
+  window.scrollTo(0, 0);
+  document.querySelector('[data-landing-signin]')?.focus({ preventScroll: true });
+}
+
 export function initLogin() {
   const emailI = $('login-email'), pwI = $('login-password');
+
+  if ($('landing-screen')) {
+    $all('[data-landing-signin]').forEach(btn =>
+      btn.addEventListener('click', () => showSignInScreen()));
+    $all('[data-landing-demo]').forEach(btn =>
+      btn.addEventListener('click', () => showSignInScreen({ demo: true })));
+    $('login-back')?.addEventListener('click', showLandingScreen);
+
+    // One authored moment: sheets settle as they enter the corridor. The
+    // hero and index have already settled with the first paint.
+    if ('IntersectionObserver' in window
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const settle = new IntersectionObserver(entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-pinned');
+          settle.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -10% 0px', threshold: 0.06 });
+      $all('.landing-slip').forEach(slip => {
+        if (!slip.closest('.landing-row-hero, .landing-row-close')) settle.observe(slip);
+      });
+    }
+  }
 
   Data.onAuthStateChange?.((event, session) => {
     if (event === 'PASSWORD_RECOVERY' && session?.user) {
@@ -371,6 +422,7 @@ export function initLogin() {
       $('password-recovery-form').reset();
       window.history.replaceState(null, '', window.location.pathname);
       $('app-shell').hidden = true;
+      $('landing-screen').hidden = true;
       $('login-screen').hidden = false;
       emailI.value = email;
       statusMessage('Password updated. Sign in with your new password.');
@@ -434,6 +486,7 @@ function statusMessage(message) {
 
 export function openPasswordRecovery(email = '') {
   if (email) $('login-email').value = email;
+  $('landing-screen').hidden = true;
   $('login-screen').hidden = false;
   $('app-shell').hidden = true;
   openModal('auth-recovery-modal');
@@ -446,8 +499,10 @@ export function login(user) {
   const demoBanner = $('demo-mode-banner');
   if (demoBanner) demoBanner.hidden = !Data.isDemoMode();
   import('./pwa.js').then(({ showPWAActions }) => showPWAActions());
+  $('landing-screen').hidden = true;
   $('login-screen').hidden = true;
   $('app-shell').hidden    = false;
+  window.scrollTo(0, 0);
   applyTenantBranding();
   applySchoolBranding();
   buildNav(user);
@@ -467,6 +522,7 @@ export async function logout() {
   restoreProductBranding();
   clearPrevSessionCache();
   $('app-shell').hidden    = true;
+  $('landing-screen').hidden = true;
   $('login-screen').hidden = false;
   $('login-email').value = '';
   $('login-password').value = '';
