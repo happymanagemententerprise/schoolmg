@@ -178,7 +178,7 @@ export function openClassReportModal(classId) {
       });
       sheets.push({ name: sub.code.slice(0, 31), rows: subRows });
     });
-    downloadXlsxMulti(`register_${klass.name.replace(/\s+/g, '_')}_term${term}.xlsx`, sheets);
+    downloadXlsxMulti(`register_${klass.name.replace(/\s+/g, '_')}_term${term}.xlsx`, sheets, { protected: true, password: `${documentBrand().initials}-REPORTS` });
   };
   draw();
   openModal('class-register-modal');

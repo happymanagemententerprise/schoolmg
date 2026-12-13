@@ -14,14 +14,15 @@ import {
   $, $q, $all, esc, toast, formatDate, ordinal,
   gradeLabel, toneClass, avatarInitials, levelTag, streamTag,
   subjectChip, statusClass, currentTerm, passMark,
-  downloadXlsx, downloadXlsxMulti, printReportPdf,
+  downloadXlsx, downloadXlsxMulti,
   classRank, yearRank
 } from '../utils.js';
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
 import { compressImage, compressToDataUrl } from '../image.js';
-import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand } from '../auth.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand, schoolBrandName } from '../auth.js';
 import { openStudentReport } from './reports.js';
+import { downloadTimetablePdf } from '../pdf/timetablePdf.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
          renderStudentGrowth, renderPassport } from './shared.js';
@@ -1380,6 +1381,18 @@ export function syncSubjectForm() {
 }
 
 // ── Admin · Timetable ─────────────────────────────────────────
+function saveTimetablePdf(schedules) {
+  downloadTimetablePdf({
+    brand: documentBrand(),
+    sessionName: Data.session().name,
+    termName: termNameOf(currentTerm()),
+    schedules
+  }).catch(err => {
+    console.error(err);
+    toast('Could not create the timetable PDF. Please try again.', 'error');
+  });
+}
+
 export function renderAdminTimetable(preselectClassId = null) {
   const currentUser = getCurrentUser();
   const mine = myClassRecord(currentUser);
@@ -1402,7 +1415,7 @@ export function renderAdminTimetable(preselectClassId = null) {
            <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download PDF ↓</button>
          </div>${timetableTable(schedule)}</div>`;
       const dl = $('tt-download');
-      if (dl) dl.onclick = () => printReportPdf(`Timetable · ${cl?.name || 'Class'}`, 'printing-timetable');
+      if (dl) dl.onclick = () => saveTimetablePdf([schedule]);
     } else {
       $('timetable-output').innerHTML = '<div class="panel"><p class="muted-cell">No timetable has been generated for your class yet. Ask the administrator to generate one.</p></div>';
     }
@@ -1471,7 +1484,7 @@ export function renderAdminTimetable(preselectClassId = null) {
          <div><p class="eyebrow">Generated timetable · Term ${currentTerm()}</p><h2>${esc(one.name)} · Weekly schedule</h2></div>
          <button class="outline-button" id="tt-download" style="width:auto;margin:0">Download PDF ↓</button>
        </div>${timetableTable(one)}</div>`;
-    $('tt-download').onclick = () => printReportPdf(`Timetable · ${one.name}`, 'printing-timetable');
+    $('tt-download').onclick = () => saveTimetablePdf([one]);
     toast(`Timetable generated for ${one.name}.`);
   };
 
@@ -1495,10 +1508,7 @@ export function renderAdminTimetable(preselectClassId = null) {
              ${Object.entries(result.unstaffed).map(([c, subs]) => `<br>${esc(c)} — ${esc(subs.join(', '))}`).join('')}
            </div>` : ''}
        </div>`;
-    $('tt-download-all').onclick = () => printReportPdf(
-      `School timetable · Term ${currentTerm()}`,
-      'printing-timetable'
-    );
+    $('tt-download-all').onclick = () => saveTimetablePdf(result.schedules);
     let saved = 0;
     let saveError = null;
     try { saved = await Data.saveTimetable(result.schedules, currentTerm()); }
@@ -1651,25 +1661,32 @@ export function renderAdminAnalytics() {
       ? `${mb.start ? formatDate(mb.start) : '—'} → ${mb.end ? formatDate(mb.end) : '—'}`
       : 'not set';
     const subs  = Academic.classSubjects(classId);
+    const midtermParts = Data.midtermPartsForLevel(cl?.level);
     const mrows = students.map(s => {
       const sc   = Data.studentScores(s.id);
       const cas  = subs.map(sub => { const e = sc[sub.id]?.[term]; return (e && Number.isFinite(e.midterm)) ? e.midterm : ''; });
+      const parts = subs.map(sub => {
+        const e = sc[sub.id]?.[term];
+        return midtermParts.length && e?.parts
+          ? midtermParts.map(part => `${part.label} ${e.parts[part.key] ?? 0}`).join(' · ')
+          : '';
+      });
       const nums = cas.filter(v => v !== '');
       const avg  = nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : '';
-      return { s, cas, avg };
+      return { s, cas, parts, avg };
     });
     $('midterm-report-head').innerHTML =
       `<tr><th>Student</th>${subs.map(sub => `<th>${esc(sub.name)}</th>`).join('')}<th>Avg (${midtermMax})</th></tr>`;
     $('midterm-report-body').innerHTML = mrows.map(r => `<tr>
       <td><div class="student"><button type="button" class="student-avatar ${toneClass(r.s.tone)}" data-student-report="${r.s.id}" aria-label="Open report for ${esc(r.s.name)}" title="Open report for ${esc(r.s.name)}">${r.s.initials}</button>${esc(r.s.name)}</div></td>
-      ${r.cas.map(c => `<td>${c === '' ? '<span class="muted-cell">—</span>' : c}</td>`).join('')}
+      ${r.cas.map((c, i) => `<td>${c === '' ? '<span class="muted-cell">—</span>' : c}${r.parts[i] ? `<small class="midterm-parts">${r.parts[i]}</small>` : ''}</td>`).join('')}
       <td><strong>${r.avg === '' ? '—' : `${r.avg} / ${midtermMax}`}</strong></td>
     </tr>`).join('');
     $('midterm-download-btn').onclick = () => {
       const rows = [[`${schoolBrandName()} — ${cl?.name || ''} mid-term report · ${termNameOf(term)}`],
                     ['Student ID', 'Student', ...subs.map(x => x.name), 'Avg (mid-term only)']];
       mrows.forEach(r => rows.push([r.s.id, r.s.name, ...r.cas, r.avg]));
-      downloadXlsx(`midterm_${cl?.name.replace(/\s+/g, '_') || 'class'}_term${term}.xlsx`, rows, `Mid-term · ${termNameOf(term)}`);
+      downloadXlsx(`midterm_${cl?.name.replace(/\s+/g, '_') || 'class'}_term${term}.xlsx`, rows, `Mid-term · ${termNameOf(term)}`, { protected: true, password: `${documentBrand().initials}-REPORTS` });
       toast('Mid-term report downloaded.');
     };
   }

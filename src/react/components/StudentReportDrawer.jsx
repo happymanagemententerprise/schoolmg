@@ -11,6 +11,7 @@ import {
 } from '../../utils.js';
 import { openDrawer } from '../../router.js';
 import { documentBrand } from '../../auth.js';
+import { downloadReportCardPdf } from '../../pdf/reportPdf.js';
 import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
 import resultFooter from '../../../assets/result-footer.png';
@@ -46,6 +47,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
   const isDemo = !!Data.isDemoMode?.();
   const cl     = Data.cls(s.classId);
   const grading = Data.gradingBreakdownForLevel(cl?.level);
+  const midtermParts = grading.midtermParts || [];
   const scoreHeaders = ['midterm', 'test', 'exam']
     .map(field => `${grading.fields[field].label} (${grading.fields[field].max})`);
   const avg    = Academic.termAverage(studentId, term);
@@ -153,7 +155,14 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
                     <tr key={sc.subjectId || sc.name}>
                       <td>{esc(sc.name)}</td>
                       <td className="muted-cell">{sc.type === 'core' ? 'Core' : 'Elective'}</td>
-                      <td><strong>{sc.midterm}</strong></td>
+                      <td>
+                        <strong>{sc.midterm}</strong>
+                        {midtermParts.length > 0 && sc.parts && (
+                          <small className="midterm-parts">
+                            {midtermParts.map(part => `${part.label} ${sc.parts[part.key] ?? 0}`).join(' · ')}
+                          </small>
+                        )}
+                      </td>
                       <td><span className="status promoted">Released</span></td>
                     </tr>
                   ))}
@@ -194,7 +203,52 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
     ? buildReportAchievements(s, term, isTerm3)
     : [];
   const termName = Data.session().terms.find(t => t.term === term)?.name || `Term ${term}`;
-  const printHint = `${brand.name} · ${s.name} · ${termName} report${includePrevious ? ' · all terms' : ''}`;
+
+  // Build a real PDF file from the same figures shown on screen. The current
+  // term is the first (and default only) page set; earlier terms are appended
+  // only when "Print all previous results" is ticked.
+  const downloadReport = async () => {
+    const button = document.getElementById('report-download-btn');
+    if (button) { button.disabled = true; button.dataset.busy = 'true'; }
+    try {
+      await downloadReportCardPdf({
+        brand,
+        sessionName: Data.session().name,
+        term,
+        termName,
+        student: {
+          name: s.name,
+          className: cl?.name || '',
+          admissionNo: s.admissionNo || ''
+        },
+        grading,
+        avg,
+        status: showStatus ? status : null,
+        attendance: Academic.attendancePct(studentId, term),
+        scores,
+        showT2,
+        showT1,
+        showPrevAvg,
+        t2ById,
+        t1ById,
+        previousTerms: includePrevious
+          ? previousTerms.map(prevTerm => ({
+              term: prevTerm,
+              termName: Data.session().terms.find(t => t.term === prevTerm)?.name || `Term ${prevTerm}`,
+              rows: Academic.termScores(studentId, prevTerm)
+            }))
+          : [],
+        achievements,
+        mentor,
+        isDemo
+      });
+    } catch (err) {
+      console.error(err);
+      window.alert('Could not create the PDF. Please try again.');
+    } finally {
+      if (button) { button.disabled = false; delete button.dataset.busy; }
+    }
+  };
 
   return (
     <div className="drawer-content">
@@ -293,7 +347,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
                       return (
                         <tr key={sc.subjectId || sc.name}>
                           <td>{sc.name}<br/><small className="muted-cell">{sc.type === 'core' ? 'Core' : 'Elective'}</small></td>
-                          <td className="cr-split">{sc.midterm ?? '—'}</td>
+                          <MidtermCell score={sc} partsConfig={midtermParts} />
                           <td className="cr-split">{sc.ca ?? '—'}</td>
                           <td className="cr-split">{sc.exam ?? '—'}</td>
                           <td className="cr-split"><b className={pass ? '' : 'text-danger'}>{sc.score ?? '—'}</b></td>
@@ -309,7 +363,7 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
                     return (
                       <tr key={sc.subjectId || sc.name}>
                         <td>{sc.name}<br/><small className="muted-cell">{sc.type === 'core' ? 'Core' : 'Elective'}</small></td>
-                        <td className="cr-split">{sc.midterm ?? '—'}</td>
+                        <MidtermCell score={sc} partsConfig={midtermParts} />
                         <td className="cr-split">{sc.ca ?? '—'}</td>
                         <td className="cr-split">{sc.exam ?? '—'}</td>
                         <td className="cr-split"><b className={pass ? '' : 'text-danger'}>{sc.score ?? '—'}</b></td>
@@ -343,7 +397,11 @@ export default function StudentReportDrawer({ studentId, term: termProp = null, 
                 <span>Print all previous results</span>
               </label>
             )}
-            <button className="btn-primary" onClick={() => printReportPdf(printHint)}>
+            <button
+              className="btn-primary"
+              id="report-download-btn"
+              onClick={downloadReport}
+            >
               Download PDF ↓
             </button>
           </div>
@@ -475,10 +533,24 @@ function ReportAchievements({ items }) {
   );
 }
 
+function MidtermCell({ score, partsConfig = [] }) {
+  return (
+    <td className="cr-split">
+      {score.midterm ?? '—'}
+      {partsConfig.length > 0 && score.parts && (
+        <small className="midterm-parts">
+          {partsConfig.map(part => `${part.label} ${score.parts[part.key] ?? 0}`).join(' · ')}
+        </small>
+      )}
+    </td>
+  );
+}
+
 // Print a single earlier term from the same session when the administrator
 // ticks "Print all previous results". Kept on its own page by print CSS.
 function PreviousTermReport({ studentId, termNum, grading }) {
   const rows = Academic.termScores(studentId, termNum);
+  const midtermParts = grading.midtermParts || [];
   const termName = Data.session().terms.find(t => t.term === termNum)?.name || `Term ${termNum}`;
   return (
     <div className="report-previous-term">
@@ -499,7 +571,7 @@ function PreviousTermReport({ studentId, termNum, grading }) {
             {rows.map(sc => (
               <tr key={`${termNum}-${sc.subjectId || sc.name}`}>
                 <td>{esc(sc.name)}</td>
-                <td className="cr-split">{sc.midterm ?? '—'}</td>
+                <MidtermCell score={sc} partsConfig={midtermParts} />
                 <td className="cr-split">{sc.ca ?? '—'}</td>
                 <td className="cr-split">{sc.exam ?? '—'}</td>
                 <td className="cr-split"><b>{sc.score ?? '—'}</b></td>

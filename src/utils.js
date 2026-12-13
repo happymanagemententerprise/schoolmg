@@ -186,7 +186,34 @@ function _xlsxSheetName(value, index, used) {
   return name;
 }
 
-export function xlsxSheetXml(rows) {
+// Report workbooks are downloaded read-only: every sheet is protected and the
+// workbook structure is locked so marks cannot be edited or sheets removed.
+// Excel's legacy 16-bit hash only deters casual edits (the file is still
+// readable); it is the same algorithm OpenOffice and openpyxl use.
+export const _xlsxDefaultLockPassword = 'REPORT-LOCK';
+
+export function _xlsxPasswordHash(password = '') {
+  let hash = 0;
+  let shift = 1;
+  for (const char of String(password)) {
+    let value = char.codePointAt(0) << shift;
+    const rotated = value >> 15;
+    value &= 0x7fff;
+    hash ^= (value | rotated);
+    shift += 1;
+  }
+  hash ^= String(password).length;
+  hash ^= 0xCE4B;
+  return hash.toString(16).toUpperCase();
+}
+
+function _xlsxProtectionXml(options = {}) {
+  if (!options.protected) return '';
+  const password = _xlsxPasswordHash(options.password || _xlsxDefaultLockPassword);
+  return `<sheetProtection sheet="1" objects="1" scenarios="1" password="${password}"/>`;
+}
+
+export function xlsxSheetXml(rows, options = {}) {
   const body = rows.map((r, i) => {
     const rowN = i + 1;
     const cells = r.map((v, j) => {
@@ -201,7 +228,7 @@ export function xlsxSheetXml(rows) {
   }).join('');
   return _xlsxXml +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<sheetData>' + body + '</sheetData></worksheet>';
+    '<sheetData>' + body + '</sheetData>' + _xlsxProtectionXml(options) + '</worksheet>';
 }
 
 const _xlsxContentTypes = _xlsxXml +
@@ -280,11 +307,11 @@ export function zipStore(parts) {
   return out;
 }
 
-export function xlsxBlob(sheetName, rows) {
-  return xlsxBlobMulti([{ name: sheetName, rows }]);
+export function xlsxBlob(sheetName, rows, options = {}) {
+  return xlsxBlobMulti([{ name: sheetName, rows }], options);
 }
 
-export function xlsxBlobMulti(sheets) {
+export function xlsxBlobMulti(sheets, options = {}) {
   const normalizedSheets = sheets?.length ? sheets : [{ name: 'Report', rows: [['No report data available']] }];
   const usedSheetNames = new Set();
   const sheetRefs = normalizedSheets.map((s, i) =>
@@ -313,29 +340,32 @@ export function xlsxBlobMulti(sheets) {
     { name: '_rels/.rels',         data: _xlsxRootRels },
     { name: 'xl/workbook.xml',     data: _xlsxXml +
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      (options.protected
+        ? `<workbookProtection workbookPassword="${_xlsxPasswordHash(options.password || _xlsxDefaultLockPassword)}" lockStructure="1"/>`
+        : '') +
       `<sheets>${sheetRefs}</sheets></workbook>` },
     { name: 'xl/_rels/workbook.xml.rels', data: _xlsxXml +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${wbRels}</Relationships>` },
     { name: 'xl/styles.xml', data: _xlsxStyles },
     ...normalizedSheets.map((s, i) => ({
       name: `xl/worksheets/sheet${i + 1}.xml`,
-      data: xlsxSheetXml(s.rows)
+      data: xlsxSheetXml(s.rows, options)
     }))
   ];
   return new Blob([zipStore(parts)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 
-export function downloadXlsx(filename, rows, sheetName = 'Sheet1') {
+export function downloadXlsx(filename, rows, sheetName = 'Sheet1', options = {}) {
   const name = filename.endsWith('.xlsx') ? filename : filename + '.xlsx';
-  const url  = URL.createObjectURL(xlsxBlob(sheetName, rows));
+  const url  = URL.createObjectURL(xlsxBlob(sheetName, rows, options));
   const a    = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function downloadXlsxMulti(filename, sheets) {
+export function downloadXlsxMulti(filename, sheets, options = {}) {
   const name = filename.endsWith('.xlsx') ? filename : filename + '.xlsx';
-  const url  = URL.createObjectURL(xlsxBlobMulti(sheets));
+  const url  = URL.createObjectURL(xlsxBlobMulti(sheets, options));
   const a    = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -350,11 +380,19 @@ export function printReportPdf(filenameHint, printClass = 'printing-report') {
   const hint = typeof filenameHint === 'string' ? filenameHint : '';
   const cls  = /^[a-z][a-z-]*$/.test(printClass) ? printClass : 'printing-report';
   const previousTitle = document.title;
+  const scrollX = window.scrollX;
+  const scrollY = window.scrollY;
   if (hint) document.title = hint;
+  // Printers lay out from the top of the printable node. If the page or the
+  // report drawer is scrolled when Print is pressed, the first sheet can start
+  // mid-report (or after several blank sheets). Reset both scroll positions.
+  document.querySelectorAll('.drawer').forEach(drawer => { drawer.scrollTop = 0; });
+  window.scrollTo(0, 0);
   document.body.classList.add(cls);
   const done = () => {
     document.body.classList.remove(cls);
     if (hint) document.title = previousTitle;
+    window.scrollTo(scrollX, scrollY);
     window.removeEventListener('afterprint', done);
   };
   window.addEventListener('afterprint', done);

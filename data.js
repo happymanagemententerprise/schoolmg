@@ -451,7 +451,8 @@ function _hydrate(raw) {
     _cache.scores[sid][sub][_termNumFromId(g.term_id)] = {
       midterm: g.midterm_score == null ? null : Number(g.midterm_score),
       test: Number(g.ca_score) || 0,     // second-half CA, max 20 for the new three-part scheme
-      exam: Number(g.exam_score) || 0     // examination, max 60; legacy CA+exam rows stay identifiable
+      exam: Number(g.exam_score) || 0,    // examination, max 60; legacy CA+exam rows stay identifiable
+      parts: g.midterm_parts && typeof g.midterm_parts === 'object' ? g.midterm_parts : null
     };
   }
 
@@ -2579,8 +2580,10 @@ const Data = {
   saveScores(obj)      { _cache.scores = obj; DB.set('scores', obj); },
 
   // Write a single CA/exam entry for one student+subject+term to both the
-  // in-memory cache and the Supabase grades table.
-  async saveGrade(studentId, subjectId, term, midterm, ca, exam) {
+  // in-memory cache and the Supabase grades table. `parts` optionally carries
+  // the individual tests that make up the mid-term; pass null to clear them or
+  // omit the argument to leave the existing breakdown untouched.
+  async saveGrade(studentId, subjectId, term, midterm, ca, exam, parts) {
     const sid  = String(studentId);
     const sub  = String(subjectId);
     const termId = _termIdFromNum(term);
@@ -2598,10 +2601,32 @@ const Data = {
     const _level   = _student ? (this.cls(_student.classId)?.level) : null;
     const _norm    = !_level ? 'JSS' : _level === 'SS' ? 'SSS' : _level;
     const _maxFor  = (key) => this.scoreLimitForField(_norm, key);
-    const cleanMidterm = Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
+
+    // Mid-term breakdown: blanks count as zero, and the summed tests become
+    // midterm_score so every existing total/ranking path keeps working.
+    const _partsConfig = this.midtermPartsForLevel(_norm);
+    let cleanParts = _partsConfig.length ? (previous?.parts ?? null) : null;
+    let partsTotal = null;
+    if (parts === null) {
+      cleanParts = null;
+    } else if (parts && typeof parts === 'object' && _partsConfig.length) {
+      cleanParts = {};
+      for (const part of _partsConfig) {
+        const raw = parts[part.key];
+        const value = raw === '' || raw == null ? 0 : Number(raw);
+        cleanParts[part.key] = Math.min(part.max, Math.max(0, Number.isFinite(value) ? value : 0));
+      }
+      partsTotal = Object.values(cleanParts).reduce((sum, value) => sum + value, 0);
+    }
+
+    const cleanMidterm = partsTotal !== null
+      ? partsTotal
+      : Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
     const cleanCa      = Math.min(_maxFor('test'),    Math.max(0, Number(ca)      || 0));
     const cleanExam    = Math.min(_maxFor('exam'),     Math.max(0, Number(exam)   || 0));
-    _cache.scores[sid][sub][term] = { midterm: cleanMidterm, test: cleanCa, exam: cleanExam };
+    _cache.scores[sid][sub][term] = {
+      midterm: cleanMidterm, test: cleanCa, exam: cleanExam, parts: cleanParts
+    };
     try {
       const { error } = await _sb.from('grades').upsert({
         student_id: Number(sid),
@@ -2613,7 +2638,8 @@ const Data = {
         school_id:  Data.activeSchool?.()?.id || null,
         midterm_score: cleanMidterm,
         ca_score: cleanCa,
-        exam_score: cleanExam
+        exam_score: cleanExam,
+        midterm_parts: cleanParts
       }, { onConflict: 'student_id,subject_id,term_id' });
       if (error) throw error;
       return true;
@@ -3350,6 +3376,32 @@ const Data = {
     if (maxima.length) return Math.max(...maxima);
     return field === 'exam' ? 60 : 20;
   },
+  // Optional tests that make up the mid-term (e.g. Test 1 + Test 2). The
+  // admin configures them per school level; a school with two tests simply
+  // configures two entries. The total is still stored in midterm_score.
+  midtermPartsForLevel(schoolLevel) {
+    const components = this.gradingComponentsForLevel(schoolLevel);
+    const midterm = components.find(c =>
+      this.scoreFieldForComponent(c) === 'midterm'
+      && Array.isArray(c.parts)
+      && c.parts.length
+    );
+    if (!midterm) return [];
+    return midterm.parts
+      .map((part, index) => ({
+        key: String(part.key || `test${index + 1}`).trim() || `test${index + 1}`,
+        label: String(part.label || `Test ${index + 1}`).trim() || `Test ${index + 1}`,
+        max: Math.max(0, Number(part.max) || 0)
+      }))
+      .filter(part => part.max > 0);
+  },
+  midtermTotalFromParts(parts) {
+    if (!parts || typeof parts !== 'object') return null;
+    const values = Object.values(parts)
+      .map(value => Number(value))
+      .filter(value => Number.isFinite(value));
+    return values.length ? values.reduce((sum, value) => sum + value, 0) : 0;
+  },
   scoreLimitsForLevel(schoolLevel) {
     return {
       midterm: this.scoreLimitForField(schoolLevel, 'midterm'),
@@ -3389,7 +3441,8 @@ const Data = {
       const label = String(component.label || '').trim() || defaults[field]?.label || 'Component';
       return `${label} (${Number(component.max) || 0})`;
     }).join(' + ');
-    return { fields, formula, totalMax, totalLabel: 'Total (100)' };
+    const midtermParts = this.midtermPartsForLevel(schoolLevel);
+    return { fields, formula, totalMax, totalLabel: 'Total (100)', midtermParts };
   },
   async gradingStructures() {    const { data, error } = await _sb.from('grading_structures')
       .select('id,school_level,components,is_active').order('school_level');
@@ -4193,7 +4246,12 @@ function _computeScore(entry, schoolLevel) {
   // in the >100 average rule just like a second CA component does.
   const scores = components.map(c => {
     const field = Data.scoreFieldForComponent(c);
-    const raw = field ? entry[field] : null;
+    let raw = field ? entry[field] : null;
+    // Older or imported rows may have the test breakdown without the summed
+    // midterm_score; fall back to the sum so the result is never lost.
+    if (field === 'midterm' && (raw == null || raw === '') && entry.parts) {
+      raw = Data.midtermTotalFromParts(entry.parts);
+    }
     if (raw == null || raw === '') return null;
     return Number.isFinite(Number(raw)) ? Number(raw) : null;
   });
@@ -4238,6 +4296,7 @@ const Academic = {
         midterm:   entry ? entry.midterm : null,
         ca:        entry ? entry.test : null,
         exam:      entry ? entry.exam : null,
+        parts:     entry ? entry.parts || null : null,
         score
       };
     });

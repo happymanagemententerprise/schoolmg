@@ -1880,6 +1880,13 @@ body.demo-document-brand .report-card-footer-tenant { display: none; }
 .score-save-feedback.error { color: #a83f32; }
 .score-save-feedback.pending { color: #596675; }
 .score-input[aria-invalid="true"] { border-color: #b84d3c; box-shadow: 0 0 0 2px rgba(184,77,60,.14); }
+.score-parts { display: grid; gap: 5px; min-width: 96px; }
+.score-part { display: grid; gap: 2px; font-size: 10px; color: var(--muted); }
+.score-part span { display: flex; justify-content: space-between; gap: 6px; line-height: 1.2; }
+.score-part input { width: 100%; min-width: 0; padding: 5px 6px; }
+.score-parts-total { font-size: 10px; font-weight: 700; color: var(--ink); text-align: right; }
+.score-part-head { color: var(--muted); font-weight: 400; }
+.midterm-parts { display: block; margin-top: 2px; font-size: 8.5px; color: var(--muted); white-space: normal; line-height: 1.3; }
 .nav-account { margin-top: 12px; }
 
 /* Admin fee setup and shared grading scale */
@@ -2618,36 +2625,14 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 
 /* ── Print scoping for every PDF-producing surface ─────────── */
 @media print {
-  /* Previous-session panel, whether it lives in the session-history view,
-     the student results page, or the report drawer. */
-  body.printing-prev-session * { visibility: hidden !important; }
-  body.printing-prev-session .prev-session-panel,
-  body.printing-prev-session .prev-session-panel * { visibility: visible !important; }
-  body.printing-prev-session .report-drawer,
-  body.printing-prev-session .drawer {
-    display: block !important;
-    position: static !important;
-    width: auto !important;
-    max-width: none !important;
-    height: auto !important;
-    overflow: visible !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    box-shadow: none !important;
-  }
-  body.printing-prev-session .drawer-backdrop,
-  body.printing-prev-session .close-drawer,
-  body.printing-prev-session .prev-session-panel .drawer-actions,
-  body.printing-prev-session .prev-session-panel button { display: none !important; }
+  /* Focused print targets remove the rest of the app from layout. Hiding the
+     dashboard with visibility alone keeps its full height in the document,
+     so the report would start on page 11 (or later) instead of page 1. */
 
-  /* A report drawn via "Print / PDF" prints the open drawer alone: the
-     dashboard stays hidden, the drawer becomes a plain sheet, and its
-     selectors/buttons never reach the page. */
-  body.printing-report * { visibility: hidden !important; }
-  body.printing-report .report-drawer,
-  body.printing-report .report-drawer * { visibility: visible !important; }
-  body.printing-report .report-drawer { display: block !important; position: static !important; }
+  /* The report drawer is a direct child of <body>. Hide the app shell and
+     every open modal, but keep the tenant watermark overlay. */
+  body.printing-report > *:not(.report-drawer):not(#tenant-watermark) { display: none !important; }
+  body.printing-report > .report-drawer { display: block !important; position: static !important; }
   body.printing-report .drawer {
     display: block !important;
     position: static !important;
@@ -2668,10 +2653,47 @@ button:disabled { cursor: not-allowed; opacity: .58; }
   body.printing-report .session-eyebrow,
   body.printing-report .report-print-actions { display: none !important; }
 
+  /* Previous-session panel, whether it lives in the session-history view or
+     the report drawer. Only the container that actually holds the panel is
+     left in layout, so the panel always starts on sheet 1. */
+  body.printing-prev-session:has(.report-drawer .prev-session-panel) > #app-shell { display: none !important; }
+  body.printing-prev-session:has(#app-shell .prev-session-panel) > .report-drawer { display: none !important; }
+  body.printing-prev-session .page-wrap:not(:has(.prev-session-panel)) { display: none !important; }
+  body.printing-prev-session .sidebar,
+  body.printing-prev-session .topbar,
+  body.printing-prev-session .mobile-menu,
+  body.printing-prev-session .demo-mode-banner,
+  body.printing-prev-session #view-session-history > .welcome-row,
+  body.printing-prev-session #view-session-history .panel-heading,
+  body.printing-prev-session #view-session-history .form-group,
+  body.printing-prev-session #view-session-history #sh-empty { display: none !important; }
+  body.printing-prev-session .report-drawer:has(.prev-session-panel),
+  body.printing-prev-session .drawer:has(.prev-session-panel) {
+    display: block !important;
+    position: static !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  body.printing-prev-session .drawer-backdrop,
+  body.printing-prev-session .close-drawer,
+  body.printing-prev-session .prev-session-panel .drawer-actions,
+  body.printing-prev-session .prev-session-panel button { display: none !important; }
+
   /* Timetables print one class block per sheet, without controls. */
-  body.printing-timetable * { visibility: hidden !important; }
-  body.printing-timetable #timetable-output,
-  body.printing-timetable #timetable-output * { visibility: visible !important; }
+  body.printing-timetable .page-wrap:not(:has(#timetable-output)) { display: none !important; }
+  body.printing-timetable .sidebar,
+  body.printing-timetable .topbar,
+  body.printing-timetable .mobile-menu,
+  body.printing-timetable .demo-mode-banner,
+  body.printing-timetable #view-admin-timetable > .welcome-row,
+  body.printing-timetable #view-admin-timetable > .timetable-gen-panel { display: none !important; }
+  body.printing-timetable > .report-drawer { display: none !important; }
   body.printing-timetable #timetable-output button,
   body.printing-timetable #timetable-output .form-feedback { display: none !important; }
   body.printing-timetable .tt-class-block { break-before: page; }

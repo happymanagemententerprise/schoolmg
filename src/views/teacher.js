@@ -17,7 +17,7 @@ import { openDrawer, closeMenus } from '../router.js';
 // showView / renderView loaded lazily to avoid a circular import with router.js
 function showView(page) { import('../router.js').then(m => m.showView(page)); }
 function renderView(page) { import('../router.js').then(m => m.renderView(page)); }
-import { isTeacher, isAdmin, isHOD, myClassRecord, hasClass, myDepartments, hasCustomFeature } from '../auth.js';
+import { isTeacher, isAdmin, isHOD, myClassRecord, hasClass, myDepartments, hasCustomFeature, documentBrand } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import {
   askSensitiveConfirm, openClassReportModal, openResetPasswordModal, timetableTable
@@ -323,44 +323,71 @@ export function renderSubjectScores() {
     scoresTable.addEventListener('change', async e => {
       const inp = e.target.closest('input.score-input');
       if (!inp) return;
-      const { sid, sub, term: t, type } = inp.dataset;
+      const { sid, sub, term: t, type, part } = inp.dataset;
       const entry = Data.studentScores(sid)[sub]?.[+t] || {};
       const studentLevel = Data.cls(Data.student(sid)?.classId)?.level;
       const scoreLimits = Data.scoreLimitsForLevel(studentLevel);
       const requestedScore = inp.value.trim() === '' ? 0 : Number(inp.value);
       const feedback = $('st-scores-feedback');
-      if (!Number.isFinite(requestedScore) || requestedScore < 0 || requestedScore > scoreLimits[type]) {
-        if (feedback) {
-          feedback.className = 'score-save-feedback error';
-          feedback.textContent = `Enter a score from 0 to ${scoreLimits[type]}. No change was saved.`;
+      const setFeedback = (state, message) => {
+        if (!feedback) return;
+        feedback.className = `score-save-feedback ${state}`;
+        feedback.textContent = message;
+      };
+      const studentName = inp.closest('tr')?.querySelector('.student')?.textContent.trim() || 'student';
+
+      let midterm = type === 'midterm' ? requestedScore : (entry.midterm ?? 0);
+      let ca      = type === 'test' ? requestedScore : (entry.test ?? 0);
+      let exam    = type === 'exam' ? requestedScore : (entry.exam ?? 0);
+      let partsPayload;
+
+      if (type === 'midterm-part') {
+        const partsConfig = Data.midtermPartsForLevel(studentLevel);
+        const config = partsConfig.find(item => item.key === part);
+        if (!config) {
+          setFeedback('error', 'This mid-term test is no longer configured. Reload the page and try again.');
+          return;
         }
+        if (!Number.isFinite(requestedScore) || requestedScore < 0 || requestedScore > config.max) {
+          setFeedback('error', `Enter ${config.label} from 0 to ${config.max}. No change was saved.`);
+          inp.setAttribute('aria-invalid', 'true');
+          return;
+        }
+        inp.removeAttribute('aria-invalid');
+        // Gather every test input in this row so blanks count as zero and the
+        // saved midterm_score is always the sum of the visible tests.
+        const row = inp.closest('tr');
+        partsPayload = {};
+        partsConfig.forEach(item => {
+          const field = row?.querySelector(`input.score-input[data-type="midterm-part"][data-part="${item.key}"]`);
+          const raw = field ? field.value.trim() : '';
+          const value = raw === '' ? 0 : Number(raw);
+          partsPayload[item.key] = Number.isFinite(value) ? value : 0;
+        });
+        partsPayload[config.key] = requestedScore;
+        midterm = Object.values(partsPayload).reduce((sum, value) => sum + value, 0);
+      } else if (!Number.isFinite(requestedScore) || requestedScore < 0 || requestedScore > scoreLimits[type]) {
+        setFeedback('error', `Enter a score from 0 to ${scoreLimits[type]}. No change was saved.`);
         inp.setAttribute('aria-invalid', 'true');
         return;
+      } else {
+        inp.removeAttribute('aria-invalid');
       }
-      inp.removeAttribute('aria-invalid');
-      const midterm = type === 'midterm' ? Number(inp.value) : (entry.midterm ?? 0);
-      const ca    = type === 'test' ? Number(inp.value) : (entry.test  ?? 0);
-      const exam  = type === 'exam' ? Number(inp.value) : (entry.exam  ?? 0);
-      if (feedback) {
-        feedback.className = 'score-save-feedback pending';
-        feedback.textContent = `Saving ${inp.closest('tr')?.querySelector('.student')?.textContent.trim() || 'student'}’s mark…`;
-      }
+
+      setFeedback('pending', `Saving ${studentName}’s mark…`);
       inp.disabled = true;
       let ok = false;
-      try { ok = await Data.saveGrade(sid, sub, +t, midterm, ca, exam); }
-      catch { ok = false; }
+      try {
+        ok = partsPayload
+          ? await Data.saveGrade(sid, sub, +t, midterm, ca, exam, partsPayload)
+          : await Data.saveGrade(sid, sub, +t, midterm, ca, exam);
+      } catch { ok = false; }
       finally { inp.disabled = false; }
       if (ok) {
-        if (feedback) {
-          feedback.className = 'score-save-feedback success';
-          feedback.textContent = `Saved to the school record · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`;
-        }
+        setFeedback('success', `Saved to the school record · ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`);
         draw();
       } else {
-        if (feedback) {
-          feedback.className = 'score-save-feedback error';
-          feedback.textContent = 'Could not save this mark. The previous saved value has been restored; check your connection and try again.';
-        }
+        setFeedback('error', 'Could not save this mark. The previous saved value has been restored; check your connection and try again.');
         toast('Score not saved — the previous value is unchanged.', 'error');
         draw();
       }
@@ -387,10 +414,13 @@ export function renderSubjectScores() {
     const level   = Data.cls(classIds[0])?.level;
     const limits  = Data.scoreLimitsForLevel(level);
     const grading = Data.gradingBreakdownForLevel(level);
+    const midtermParts = Data.midtermPartsForLevel(level);
     const headRow = $('st-scores-table')?.closest('table')?.querySelector('thead tr');
     if (headRow) {
       headRow.innerHTML = `<th>Student</th><th>Class</th>
-        <th>${esc(grading.fields.midterm.label)} (max ${limits.midterm})</th>
+        <th>${esc(grading.fields.midterm.label)} (max ${limits.midterm})${midtermParts.length
+          ? `<br><small class="score-part-head">${midtermParts.map(p => esc(p.label)).join(' + ')}</small>`
+          : ''}</th>
         <th>${esc(grading.fields.test.label)} (max ${limits.test})</th>
         <th>${esc(grading.fields.exam.label)} (max ${limits.exam})</th><th>${esc(grading.totalLabel)}</th><th>Grade</th>`;
     }
@@ -418,7 +448,12 @@ export function renderSubjectScores() {
           const grade = total !== null ? gradeLabel(total) : '—';
           const pass  = total !== null && total >= passMark();
           const midtermCell = midtermOpen
-            ? `<input class="score-input" type="number" min="0" max="${limits.midterm}" value="${midterm ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm">`
+            ? (midtermParts.length
+              ? `<div class="score-parts">${midtermParts.map(part => `<label class="score-part">
+                  <span>${esc(part.label)} <small>/ ${part.max}</small></span>
+                  <input class="score-input" type="number" min="0" max="${part.max}" value="${entry?.parts?.[part.key] ?? ''}" placeholder="0" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm-part" data-part="${esc(part.key)}">
+                </label>`).join('')}<small class="score-parts-total">= ${midterm ?? 0} / ${limits.midterm}</small></div>`
+              : `<input class="score-input" type="number" min="0" max="${limits.midterm}" value="${midterm ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm">`)
             : (midterm ?? '—');
           const caCell = caOpen
             ? `<input class="score-input" type="number" min="0" max="${limits.test}" value="${ca ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="test">`
@@ -660,15 +695,21 @@ export async function processScoreUpload(file) {
       let midterm = existing.midterm ?? null;
       let ca      = existing.test ?? 0;
       let exam    = existing.exam ?? 0;
+      let parts;
       sheet.compCols.forEach(({ comp, colIndex, field }, idx) => {
         if (colIndex < 0 || field !== 'midterm' && field !== 'test' && field !== 'exam') return;
+        // A blank cell leaves the saved mark untouched. A supplied mid-term
+        // total replaces the breakdown because the individual tests are no
+        // longer guaranteed to add up to the new total.
+        const raw = compValues[idx]?.raw;
+        if (raw == null || String(raw).trim() === '') return;
         const value = clamped[idx];
-        if (field === 'midterm') midterm = value;
+        if (field === 'midterm') { midterm = value; parts = null; }
         else if (field === 'test') ca = value;
         else exam = value;
       });
 
-      const ok = await Data.saveGrade(student.id, subjectId, term, midterm, ca, exam);
+      const ok = await Data.saveGrade(student.id, subjectId, term, midterm, ca, exam, parts);
       if (ok) saved++; else skipped++;
     }
   }
@@ -944,7 +985,7 @@ export function renderClassReport() {
       });
       sheets.push({ name: sub.code.slice(0, 31), rows: subRows });
     });
-    downloadXlsxMulti(`class_report_${cl.name.replace(/\s+/g, '_')}_term${term}.xlsx`, sheets);
+    downloadXlsxMulti(`class_report_${cl.name.replace(/\s+/g, '_')}_term${term}.xlsx`, sheets, { protected: true, password: `${documentBrand().initials}-REPORTS` });
   };
   $('cr-register-btn').onclick = () => openClassReportModal(cl.id);
   $('cr-feedback-btn').onclick = () => { showView('view-class-feedback'); renderClassFeedback(); };

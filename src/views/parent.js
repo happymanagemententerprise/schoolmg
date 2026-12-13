@@ -139,6 +139,7 @@ export function showChildResults(studentId) {
   const term  = currentTerm();
   const cl    = Data.cls(s.classId);
   const grading = Data.gradingBreakdownForLevel(cl?.level);
+  const midtermParts = grading.midtermParts || [];
   const check = Academic.promotionCheck(studentId, term);
   const headRow = $('par-results-head');
   if (headRow) {
@@ -171,12 +172,18 @@ export function showChildResults(studentId) {
     // component the admin explicitly released is visible (matching the student
     // results view). Without this a published term showed "—" in the mid-term
     // and second-half CA columns while the total and breakdown used those marks.
-    const midCell  = (termPublished || midtermPublished) ? (sub.midterm ?? '—') : '—';
+    const released = termPublished || midtermPublished;
+    const partsText = midtermParts.length && sub.parts
+      ? midtermParts.map(part => `${part.label} ${sub.parts[part.key] ?? 0}`).join(' + ')
+      : '';
+    const midCell  = released
+      ? `${sub.midterm ?? '—'}${partsText ? `<small class="midterm-parts">${partsText}</small>` : ''}`
+      : '—';
     const caCell   = (termPublished || caPublished)      ? (sub.ca     ?? '—') : '—';
     const examCell = termPublished                       ? (sub.exam   ?? '—') : '—';
     const breakdown = termPublished && sub.ca !== null && sub.exam !== null
-      ? `${sub.midterm == null ? '' : `${sub.midterm} + `}${sub.ca} + ${sub.exam} = ${sub.score}`
-      : '-';
+      ? `${partsText ? `${partsText} = ${sub.midterm}; ` : (sub.midterm == null ? '' : `${sub.midterm} + `)}${sub.ca} + ${sub.exam} = ${sub.score}`
+      : (midtermPublished && partsText ? `${partsText} = ${sub.midterm}` : '-');
     return `<tr>
       <td><div class="student">${subjectChip(sub)}${esc(sub.name)}</div></td>
       <td class="muted-cell">${midCell}</td>

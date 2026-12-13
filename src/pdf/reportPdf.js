@@ -115,6 +115,47 @@ export async function downloadReportCardPdf(model) {
     doc.cursor += ROW_HEIGHT;
   });
 
+  // ── mid-term test breakdown (only when configured) ─────────
+  const midtermParts = Array.isArray(grading.midtermParts) ? grading.midtermParts : [];
+  const breakdownRows = midtermParts.length
+    ? scores.filter(score => score.parts && Object.keys(score.parts).length)
+    : [];
+  if (breakdownRows.length) {
+    ensureBlock(doc, 40 + breakdownRows.length * ROW_HEIGHT, {
+      brand, logo, sessionName, student, termName
+    });
+    doc.text('MID-TERM BREAKDOWN', doc.margin, doc.cursor, {
+      size: 8.5, bold: true, color: PDF_COLORS.academy
+    });
+    doc.cursor += 16;
+    const partWidth = Math.min(
+      CELL_WIDTH,
+      Math.max(34, (doc.contentWidth - 130) / (midtermParts.length + 1))
+    );
+    const columns = [
+      {
+        key: 'subject',
+        label: 'Subject',
+        width: doc.contentWidth - partWidth * (midtermParts.length + 1),
+        align: 'left'
+      },
+      ...midtermParts.map(part => ({ key: part.key, label: part.label, width: partWidth })),
+      { key: 'total', label: 'Mid-term', width: partWidth }
+    ];
+    doc.cursor = drawTableHeader(doc, columns, doc.cursor);
+    breakdownRows.forEach((score, index) => {
+      if (doc.cursor + ROW_HEIGHT > doc.bottom) {
+        doc.addPage();
+        doc.cursor = drawRunHeader(doc, { brand, logo, sessionName, student, termName });
+        doc.cursor = drawTableHeader(doc, columns, doc.cursor);
+      }
+      const row = { subject: score.name, total: text(score.midterm) };
+      midtermParts.forEach(part => { row[part.key] = text(score.parts?.[part.key]); });
+      drawTableRow(doc, columns, row, doc.cursor, index);
+      doc.cursor += ROW_HEIGHT;
+    });
+  }
+
   // ── previous published terms (only when requested) ─────────
   previousTerms.forEach(prev => {
     doc.addPage();
@@ -266,7 +307,7 @@ function drawFirstHeader(doc, { brand, logo, sessionName, termName, student, avg
     y + 30,
     { size: 9, color: PDF_COLORS.muted }
   );
-  doc.text(`Attendance ${attendance ?? '-'}%`, doc.margin + 14, y + 49, {
+  doc.text(`Attendance ${attendance ?? '-'}`, doc.margin + 14, y + 49, {
     size: 8.5, color: PDF_COLORS.muted
   });
 
@@ -283,7 +324,7 @@ function drawFirstHeader(doc, { brand, logo, sessionName, termName, student, avg
   }
 
   y += boxHeight + 10;
-  doc.text(`Score = ${grading.formula}  ·  Attendance ${attendance ?? '-'}%`, doc.margin, y, {
+  doc.text(`Score = ${grading.formula}  ·  Attendance ${attendance ?? '-'}`, doc.margin, y, {
     size: 7.5, color: PDF_COLORS.faint
   });
   return y + 20;

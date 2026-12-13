@@ -4,8 +4,6 @@
 
 import { Data } from '../data/index.js';
 import { mount } from '../react/mount.js';
-import { documentBrand } from '../auth.js';
-import { printReportPdf } from '../utils.js';
 import StudentReportDrawer from '../react/components/StudentReportDrawer.jsx';
 
 export function openStudentReport(studentId, termOverride = null, options = {}) {
@@ -29,15 +27,15 @@ export function openStudentReport(studentId, termOverride = null, options = {}) 
     drawer.setAttribute('aria-hidden', 'false');
   }
 
-  // Some entry points ("Download report") want the PDF dialog immediately.
-  // Wait for React to commit the drawer before printing. Only a published term
-  // has a downloadable report — printing a locked or mid-term sheet would
-  // produce a page the drawer itself refuses to export.
+  // Some entry points ("Download report") want the file immediately. Wait for
+  // React to commit the drawer, then trigger its real-PDF button. Only a
+  // published term has a downloadable report — a locked or mid-term sheet
+  // stays on screen but is not exported.
   const term = termOverride ?? Data.session().currentTerm;
   if (options.autoPrint && Data.published(term)) {
-    const hint = `${documentBrand().name} · ${s.name} report`;
     setTimeout(() => {
-      requestAnimationFrame(() => requestAnimationFrame(() => printReportPdf(hint)));
-    }, 150);
+      const button = document.getElementById('report-download-btn');
+      if (button) button.click();
+    }, 200);
   }
 }
