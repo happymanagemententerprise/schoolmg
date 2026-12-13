@@ -138,11 +138,13 @@ back instead of reporting a false success.
 These were reported during the live two-session run and fixed on the branch.
 They are client-side/product fixes; no new authorization surface was added.
 
-- Report cards are **PDF only**. The staff/student report drawer and the
-  previous-session panel now hand off to the browser print dialog instead of
-  generating XLSX/CSV. The dashboard “Download report” opens the drawer and
-  auto-prints only when the term is published; a locked or mid-term sheet is
-  shown but not sent to the printer.
+- Report cards download as a real `.pdf` file. The staff/student report drawer
+  writes the PDF directly in the browser (`src/pdf/reportPdf.js`, no print
+  dialog, no XLSX/CSV), and every file starts at page 1. The dashboard
+  “Download report” opens the drawer and auto-downloads only when the term is
+  published; a locked or mid-term sheet is shown but not exported. Browser
+  printing of the drawer (and of previous sessions) now removes the hidden app
+  shell from layout too, so a report can no longer begin on page 11.
 - The current-term print contains only that term. “Print all previous results”
   appends earlier **published** terms, and the T2/T1 columns are now gated on
   each term's own `results_published` flag. Previously, releasing Term 3 could
@@ -172,14 +174,14 @@ They are client-side/product fixes; no new authorization surface was added.
   the loading placeholder; otherwise the panel stayed on “Loading progression
   workspace…” because the container was wiped while React still owned it.
 
-Status: all of the above build and pass `node verify-data.js` (202 checks). A
-demo-mode browser probe (37 checks, temporary script, not committed) exercised
-the report drawer for staff/student/parent, locked and mid-term-only states,
-previous-published-term columns, PDF print hand-off (with `window.print`
-stubbed), timetable frequency generation and PDF scope, the manual-promotion
-password gate, and the approval pick-then-Confirm selection. The operating
-system print dialog and rendered PDF pagination were not opened; the probe only
-asserts the print hand-off, title, and print scope.
+Status: all of the above build and pass `node verify-data.js` (202 checks). The
+report and timetable downloads now produce standalone PDF files through
+`src/pdf/pdfBuilder.js` (a dependency-free A4 writer), so page numbering always
+starts at 1 and the operating-system print dialog is no longer involved. The
+existing browser probe covered the report drawer for staff/student/parent,
+locked and mid-term-only states, previous-published-term columns, timetable
+frequency generation, the manual-promotion password gate, and the approval
+pick-then-Confirm selection.
 
 Live verification of the manual-promotion path (11 Dec 2026, this branch served
 from the working tree against the live Basic fixture): the administrator

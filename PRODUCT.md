@@ -55,3 +55,8 @@ Happy Campus is the web app name. Keep the existing Happy Management identity an
 3. Preserve data integrity and make demo-versus-live behavior clear.
 4. Keep essential school workflows usable on both laptops and phones.
 5. Treat tenant boundaries and database policies as product behavior, not merely interface details.
+
+## Accessibility & Inclusion
+
+- WCAG 2.1 AA is the baseline standard for the Happy Campus web app.
+- That baseline applies to essential school workflows on both laptops and phones, consistent with the laptop-and-phone operating context.
