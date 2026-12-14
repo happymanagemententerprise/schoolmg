@@ -1867,6 +1867,40 @@ const Data = {
   sessions() { return _cache.sessionsAll || []; },
   terms()    { return _cache.session?.terms || []; },
 
+  async schoolOwnerActivity() {
+    const [sessionResult, termResult, attendanceResult, eventResult, gradeResult] = await Promise.all([
+      _supabaseFrom('sessions').select('id,name,is_current').order('id'),
+      _supabaseFrom('terms').select('id,session_id,start_date,end_date').order('start_date'),
+      _supabaseFrom('attendance_daily').select('attendance_date,status,term_id'),
+      _supabaseFrom('events').select('id,title,date,type').order('date', { ascending: false }),
+      _supabaseFrom('grades').select('id,term_id,created_at').order('created_at', { ascending: false })
+    ]);
+    for (const result of [sessionResult, termResult, attendanceResult, eventResult, gradeResult]) {
+      if (result.error) throw new Error(result.error.message || 'Could not load school activity.');
+    }
+    const sessions = sessionResult.data || [];
+    const terms = termResult.data || [];
+    const termById = new Map(terms.map(term => [String(term.id), term]));
+    const events = eventResult.data || [];
+    const attendance = attendanceResult.data || [];
+    const grades = gradeResult.data || [];
+    return sessions.map(session => {
+      const termIds = new Set(terms.filter(term => String(term.session_id) === String(session.id)).map(term => String(term.id)));
+      const sessionTerms = terms.filter(term => termIds.has(String(term.id)));
+      const start = sessionTerms.map(term => term.start_date).filter(Boolean).sort()[0] || '';
+      const end = sessionTerms.map(term => term.end_date).filter(Boolean).sort().at(-1) || '';
+      const attendanceRows = attendance.filter(row => termIds.has(String(row.term_id)));
+      const gradeRows = grades.filter(row => termIds.has(String(row.term_id)));
+      const eventRows = events.filter(row => (!start || row.date >= start) && (!end || row.date <= end));
+      return {
+        id: String(session.id), name: session.name, isCurrent: !!session.is_current, start, end,
+        attendance: attendanceRows.map(row => ({ date: row.attendance_date, status: row.status })),
+        grades: gradeRows.map(row => ({ date: row.created_at?.slice(0, 10) || '', id: row.id })),
+        events: eventRows.map(row => ({ date: row.date, title: row.title, type: row.type }))
+      };
+    });
+  },
+
   async createSession(name, userId) {
     const label = (name || '').trim() || nextSessionLabel(_cache.session?.name);
     let row = { id: uid('sess_'), name: label, isCurrent: false, isClosed: false };
@@ -2239,6 +2273,7 @@ const Data = {
     const payload = {
       name: u.name, email: u.email,
       role: _unmapRole(u.role), staff_role: ['Class Teacher','Subject Teacher','HOD'].includes(u.role) ? u.role : null,
+      admin_tier: u.adminTier || null,
       phone: u.phone || null, tone: u.tone || 'blue',
       initials: u.initials || avatarInitials(u.name),
       is_mentor: !!u.isMentor,
@@ -2257,14 +2292,15 @@ const Data = {
     DB.set('users', _cache.users);
     const response = await fetch(`${base}/api/users`, {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-School-ID': String(schoolId), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, password: u.password })
+    body: JSON.stringify({ ...payload, admin_tier: u.adminTier || null, password: u.password })
     });
     const saved = await response.json().catch(() => ({}));
     if (!response.ok) { _cache.users = _cache.users.filter(x => x !== record); DB.set('users', _cache.users); throw new Error(saved.error || 'Could not create this account.'); }
     Object.assign(record, { id: String(saved.id), role: _mapRole(saved.role, saved.staff_role), name: saved.name,
       initials: saved.initials || record.initials, tone: saved.tone || record.tone, email: saved.email, phone: saved.phone,
       isMentor: !!saved.is_mentor, mentorSubject: saved.mentor_subject || '', mentorBio: saved.mentor_bio || '',
-      customTitle: saved.custom_title || null, customFeatures: saved.custom_features || {} });
+      customTitle: saved.custom_title || null, customFeatures: saved.custom_features || {},
+      adminTier: saved.admin_tier || null });
     if (saved.student) Object.assign(record, {
       student: saved.student, studentId: String(saved.student.id),
       classId: String(saved.student.class_id), admissionNo: saved.student.admission_no,
@@ -2295,6 +2331,9 @@ const Data = {
       if (!isStaff) { payload.is_mentor = false; user.isMentor = false; }
       else if (patch.isMentor === undefined) { user.isMentor = !!user.isMentor; }
     }
+    if (patch.adminTier !== undefined) payload.admin_tier = patch.adminTier;
+    if (patch.customTitle !== undefined) payload.custom_title = patch.customTitle;
+    if (patch.customFeatures !== undefined) payload.custom_features = patch.customFeatures;
     if (patch.mentorSubject !== undefined) payload.mentor_subject = patch.mentorSubject;
     if (patch.mentorBio  !== undefined) payload.mentor_bio = patch.mentorBio;
     if (Object.keys(payload).length) {

@@ -135,7 +135,7 @@ async function authenticate(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Sign in required.' });
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData?.user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
-  const { data: user, error } = await rawFrom('users').select('id,name,email,role,staff_role,custom_features')
+  const { data: user, error } = await rawFrom('users').select('id,name,email,role,staff_role,admin_tier,custom_features')
     .eq('auth_user_id', authData.user.id).maybeSingle();
   if (error || !user) return res.status(403).json({ error: 'School user account is not linked.' });
   const requestedSchoolId = String(req.headers['x-school-id'] || '').trim();
@@ -182,7 +182,7 @@ async function authenticate(req, res, next) {
   req.schoolId = access.schoolId;
   req.db = createSchoolDb(req.schoolId);
   const operationalRole = ['security_guard', 'hostel_staff', 'custom_staff'].includes(user.role) ? user.role : null;
-  req.schoolUser = { ...user, role: operationalRole || roleMap[access.role] || access.role };
+  req.schoolUser = { ...user, role: user.admin_tier === 'school_owner' ? 'school_owner' : operationalRole || roleMap[access.role] || access.role };
   next();
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
@@ -837,6 +837,16 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || !allowedRoles.includes(role)) {
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a supported role.' });
   }
+  const adminTier = req.body?.admin_tier || null;
+  if (adminTier && !['principal','vice_principal','school_owner'].includes(adminTier)) {
+    return res.status(400).json({ error: 'Choose a supported administrator tier.' });
+  }
+  if (role === 'admin' && !adminTier) {
+    return res.status(403).json({ error: 'Choose Principal, Vice Principal, or School Owner for this administrator account.' });
+  }
+  if (adminTier && (req.schoolUser?.role !== 'admin' || req.schoolUser?.admin_tier)) {
+    return res.status(403).json({ error: 'A school administrator is required to assign this role.' });
+  }
   let customTitle: string | null = null;
   let customFeatures: Record<string, boolean> = {};
   if (role === 'custom_staff') {
@@ -883,10 +893,11 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
   if (authError) return res.status(409).json({ error: authError.message || 'Could not create the account.' });
   const { data, error } = await req.db.from('users').insert({
     auth_user_id: created.user.id, name, email, role, staff_role: req.body?.staff_role || null,
+    admin_tier: adminTier,
     phone: req.body?.phone || null, tone: req.body?.tone || 'blue', initials: req.body?.initials || name.slice(0, 2).toUpperCase(),
     is_mentor: !!req.body?.is_mentor, mentor_subject: req.body?.mentor_subject || null, mentor_bio: req.body?.mentor_bio || null,
     custom_title: customTitle, custom_features: customFeatures
-  }).select('id,name,email,role,staff_role,phone,initials,tone,is_mentor,mentor_subject,mentor_bio,custom_title,custom_features').single();
+  }).select('id,name,email,role,staff_role,admin_tier,phone,initials,tone,is_mentor,mentor_subject,mentor_bio,custom_title,custom_features').single();
   if (error) {
     await db.auth.admin.deleteUser(created.user.id).catch(() => {});
     if (error.code === '23505') return res.status(409).json({ error: 'A school account with this email already exists.' });
@@ -1375,23 +1386,58 @@ async function dispatchUpcomingClassesForSchool(schoolDb) {
   if (!vapidReady) return;
   const termId = await currentTermId(schoolDb);
   if (!termId) return;
-  const now = new Date(), local = localParts(now);
-  const target = new Date(now.getTime() + 5 * 60 * 1000), targetLocal = localParts(target);
-  if (local.weekday !== targetLocal.weekday) return;
-  const { data: slots, error: slotError } = await schoolDb.from('time_slots').select('id,end_time').eq('day_of_week', targetLocal.weekday);
-  if (slotError) throw slotError;
-  const minuteOfDay = Number(targetLocal.hour) * 60 + Number(targetLocal.minute);
-  const dueSlots = (slots || []).filter(slot => {
+  const now = new Date();
+  const date = dayKey(now);
+
+  // Send the requested pre-class phone alerts. The scheduler runs once a minute;
+  // matching the minute keeps each threshold precise, while dispatch keys make
+  // retries safe and ensure each period only sends once per threshold per day.
+  for (const threshold of [15, 10, 5]) {
+    const targetLocal = localParts(new Date(now.getTime() + threshold * 60 * 1000));
+    const { data: slots, error: slotError } = await schoolDb.from('time_slots').select('id,start_time').eq('day_of_week', targetLocal.weekday);
+    if (slotError) throw slotError;
+    const targetMinute = Number(targetLocal.hour) * 60 + Number(targetLocal.minute);
+    const dueSlots = (slots || []).filter(slot => {
+      const [h, m] = String(slot.start_time).split(':').map(Number);
+      return h * 60 + m === targetMinute;
+    });
+    if (!dueSlots.length) continue;
+    const { data: periods, error } = await schoolDb.from('timetables').select('id,teacher_id,subjects(name),classes(class_name)')
+      .eq('term_id', termId).in('time_slot_id', dueSlots.map(s => s.id));
+    if (error) throw error;
+    for (const period of periods || []) {
+      const { data: swap, error: swapError } = await schoolDb.from('timetable_swaps').select('covering_teacher_id').eq('timetable_id', period.id).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
+      if (swapError) throw swapError;
+      if (!swap?.covering_teacher_id && !period.teacher_id) continue;
+      const teacherId = Number(swap?.covering_teacher_id || period.teacher_id);
+      const dispatchKey = `preclass:${period.id}:${date}:${threshold}:${teacherId}`;
+      const { error: insertError } = await schoolDb.from('notification_dispatches').insert({ dispatch_key: dispatchKey, user_id: teacherId, notification_type: 'preclass_push' });
+      if (insertError?.code === '23505') continue;
+      if (insertError) throw insertError;
+      await deliverPush(teacherId, {
+        title: 'Class starting soon',
+        body: `${period.subjects?.name || 'Class'} · ${period.classes?.class_name || 'your class'} starts in ${threshold} minutes.`,
+        url: '/'
+      }, schoolDb);
+    }
+  }
+
+  // Keep the existing attendance reminder five minutes before a class ends.
+  const targetLocal = localParts(new Date(now.getTime() + 5 * 60 * 1000));
+  const { data: endSlots, error: endSlotError } = await schoolDb.from('time_slots').select('id,end_time').eq('day_of_week', targetLocal.weekday);
+  if (endSlotError) throw endSlotError;
+  const targetMinute = Number(targetLocal.hour) * 60 + Number(targetLocal.minute);
+  const dueEndSlots = (endSlots || []).filter(slot => {
     const [h, m] = String(slot.end_time).split(':').map(Number);
-    return h * 60 + m === minuteOfDay;
+    return h * 60 + m === targetMinute;
   });
-  if (!dueSlots.length) return;
-  const { data: periods, error } = await schoolDb.from('timetables').select('id,teacher_id,subject_id,class_id,subjects(name),classes(class_name)')
-    .eq('term_id', termId).in('time_slot_id', dueSlots.map(s => s.id));
+  if (!dueEndSlots.length) return;
+  const { data: periods, error } = await schoolDb.from('timetables').select('id,teacher_id,subjects(name),classes(class_name)')
+    .eq('term_id', termId).in('time_slot_id', dueEndSlots.map(s => s.id));
   if (error) throw error;
   for (const period of periods || []) {
-    const date = dayKey(now);
-    const { data: swap } = await schoolDb.from('timetable_swaps').select('covering_teacher_id').eq('timetable_id', period.id).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
+    const { data: swap, error: swapError } = await schoolDb.from('timetable_swaps').select('covering_teacher_id').eq('timetable_id', period.id).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
+    if (swapError) throw swapError;
     if (!swap?.covering_teacher_id && !period.teacher_id) continue;
     const teacherId = Number(swap?.covering_teacher_id || period.teacher_id);
     const dispatchKey = `attendance:${period.id}:${date}:${teacherId}`;
@@ -1399,8 +1445,8 @@ async function dispatchUpcomingClassesForSchool(schoolDb) {
     if (insertError?.code === '23505') continue;
     if (insertError) throw insertError;
     await deliverPush(teacherId, {
-      title: 'Attendance due soon',
-      body: `${period.subjects?.name || 'Class'} · ${period.classes?.class_name || 'your class'} ends in 5 minutes. Please submit attendance.`,
+      title: 'Take attendance now',
+      body: `${period.subjects?.name || 'Class'} · ${period.classes?.class_name || 'your class'} ends in 5 minutes. Record attendance now so it can be included in the parent pickup SMS.`,
       url: '/'
     }, schoolDb);
   }

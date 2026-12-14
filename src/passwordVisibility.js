@@ -26,15 +26,21 @@ const EYE_OFF = `
 function addToggle(input) {
   if (!input || input.dataset.pwEye === '1') return;
   if (input.closest('.password-wrap')) return; // login already has a toggle
-  const host = input.parentElement;
+  let host = input.parentElement;
   if (!host) return;
 
-  input.dataset.pwEye = '1';
-  if (getComputedStyle(host).position === 'static') host.classList.add('password-field-host');
+  // Give the eye its own box matching the input, so it stays centered inside
+  // the textbox even when labels, help text, or grid layout surround it.
+  host = document.createElement('span');
+  host.className = 'password-field-host';
+  input.parentNode.insertBefore(host, input);
+  host.appendChild(input);
 
+  input.dataset.pwEye = '1';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'toggle-pw password-eye';
+  button.dataset.passwordEye = 'true';
   button.setAttribute('aria-label', 'Show password');
   button.setAttribute('aria-pressed', 'false');
   button.innerHTML = EYE;

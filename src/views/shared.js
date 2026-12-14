@@ -13,7 +13,7 @@ import {
   currentTerm, passMark, subjectChip, downloadXlsxMulti
 } from '../utils.js';
 import { openModal } from '../modals.js';
-import { myClassRecord, documentBrand } from '../auth.js';
+import { myClassRecord, documentBrand, displayRoleName } from '../auth.js';
 
 const ATT_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 
@@ -91,7 +91,7 @@ export function openResetPasswordModal(userIdOrStudentId) {
     return;
   }
   set_resetUserId(userId);
-  $('rp-eyebrow').textContent    = user.role;
+  $('rp-eyebrow').textContent    = displayRoleName(user);
   $('rp-title').textContent      = `Reset password · ${user.name}`;
   $('rp-sub').textContent        = `You can safely make up a new password — the old one stops working immediately.`;
   $('rp-feedback').textContent   = '';

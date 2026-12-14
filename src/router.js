@@ -41,6 +41,7 @@ import { renderAdminFeeSetup } from './views/fee-setup.js';
 import { renderParentFees } from './views/fees.js';
 import { renderParentLearning } from './views/parent-learning.js';
 import { renderTeacherDevices } from './views/push-devices.js';
+import { renderSchoolOwnerActivity } from './views/school-owner.js';
 
 // ── View helpers ─────────────────────────────────────────────
 export function showView(pageId) {
@@ -105,6 +106,7 @@ export function renderView(pageId) {
   ({
     'view-owner-schools':     renderPlatformSchools,
     'view-owner-onboarding':  renderPlatformOnboarding,
+    'view-school-owner-activity': renderSchoolOwnerActivity,
     'view-admin-overview':    renderAdminOverview,
     'view-campus':            renderCampus,
     'view-admin-people':      renderAdminPeople,
@@ -234,6 +236,7 @@ function wireNotifications() {
   button.setAttribute('aria-expanded', 'false');
 
   const storageKey = user => `hma-notifications-read:${user?.id || 'guest'}`;
+  let activeNotices = [];
   const getRead = user => {
     try { return new Set(JSON.parse(localStorage.getItem(storageKey(user)) || '[]')); }
     catch { return new Set(); }
@@ -286,6 +289,7 @@ function wireNotifications() {
       const db = await (Data.unreadSchoolNotifications?.(user.id) || Promise.resolve([]));
       if (db.length) notices = [...db, ...notices];
     } catch { /* in-app notifications are best-effort */ }
+    activeNotices = notices;
     const read = getRead(user);
     const unread = notices.filter(notice => !read.has(notice.id));
     const count = $('notification-count');
@@ -312,7 +316,7 @@ function wireNotifications() {
   $('notification-mark').addEventListener('click', () => {
     const user = getCurrentUser();
     const read = getRead(user);
-    noticesFor(user).forEach(notice => read.add(notice.id));
+    activeNotices.forEach(notice => read.add(notice.id));
     storeRead(user, read); refresh();
   });
   $('notification-list').addEventListener('click', event => {

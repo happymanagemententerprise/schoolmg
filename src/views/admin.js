@@ -20,7 +20,7 @@ import {
 import { openModal, closeModal } from '../modals.js';
 import { openDrawer, closeMenus } from '../router.js';
 import { compressImage, compressToDataUrl } from '../image.js';
-import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand, schoolBrandName } from '../auth.js';
+import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand, schoolBrandName, displayRoleName } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { downloadTimetablePdf } from '../pdf/timetablePdf.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
@@ -461,6 +461,8 @@ export function renderAdminPeople() {
     $('nu-first-name').value = ''; $('nu-middle-name').value = ''; $('nu-last-name').value = '';
     $('nu-email').value = ''; $('nu-phone').value = '';
     $('nu-password').value = ''; $('nu-admission').value = '';
+    $('nu-custom-title').value = '';
+    $q('#nu-role option[value="Custom staff"]')?.replaceChildren(document.createTextNode('Custom staff'));
     $all('#nu-children option').forEach(option => { option.selected = false; });
     $('nu-role').value = 'Subject Teacher';
     $('nu-gender').value = 'M';
@@ -482,7 +484,14 @@ export function renderAdminPeople() {
 
   $('nu-first-name').oninput = updateGeneratedPersonEmail;
   $('nu-last-name').oninput = updateGeneratedPersonEmail;
+  $('nu-children-search')?.addEventListener('input', filterParentChildren);
   $('nu-role').onchange = syncPersonForm;
+  $('nu-custom-title').addEventListener('input', () => {
+    if ($('nu-role').value === 'Custom staff') {
+      const option = $q('#nu-role option[value="Custom staff"]');
+      if (option) option.textContent = $('nu-custom-title').value.trim() || 'Custom staff';
+    }
+  });
   $('save-user-btn').onclick = saveUserFromForm;
 }
 
@@ -494,7 +503,9 @@ function emailNamePart(value) {
 function basePersonEmail(firstName, lastName) {
   const first = emailNamePart(firstName);
   const last = emailNamePart(lastName);
-  return first && last ? `${first}.${last}@happy.edu` : '';
+  const schoolName = Data.activeSchool?.()?.name || 'Happy Man Academy';
+  const domain = emailNamePart(schoolName) || 'school';
+  return first && last ? `${first}.${last}@${domain}.edu` : '';
 }
 
 function nextCachedEmail(firstName, lastName) {
@@ -581,6 +592,13 @@ function refreshParentChildrenSelect(selectedIds = null) {
   [...sel.options].forEach(option => { option.selected = chosen.has(option.value); });
 }
 
+function filterParentChildren() {
+  const query = String($('nu-children-search')?.value || '').trim().toLowerCase();
+  [...($('nu-children')?.options || [])].forEach(option => {
+    option.hidden = !!query && !option.textContent.toLowerCase().includes(query);
+  });
+}
+
 export function syncPersonForm() {
   const role = $('nu-role').value;
   const isParentRole  = role === 'Parent';
@@ -613,6 +631,8 @@ export function syncPersonForm() {
   if (isCustomStaff) {
     const titleInput = $('nu-custom-title');
     if (!_editingUserId && !titleInput.value.trim()) titleInput.value = 'Fees manager';
+    const customOption = $q('#nu-role option[value="Custom staff"]');
+    if (customOption) customOption.textContent = titleInput.value.trim() || 'Custom staff';
     renderCustomAccessOptions();
   }
   $('nu-mentor').innerHTML = '<option value="">— No mentor —</option>' +
@@ -656,6 +676,8 @@ export async function saveUserFromForm() {
   const name = [firstName, middleName, lastName].filter(Boolean).join(' ');
   let email = $('nu-email').value.trim().toLowerCase();
   const role  = $('nu-role').value;
+  const adminTier = role === 'Principal' ? 'principal' : role === 'Vice Principal' ? 'vice_principal' : role === 'School Owner' ? 'school_owner' : null;
+  const storedRole = adminTier ? 'Administrator' : role;
   const pw    = $('nu-password').value.trim();
   const phone = $('nu-phone').value.trim();
   const childIds = role === 'Parent'
@@ -735,8 +757,10 @@ export async function saveUserFromForm() {
     saveButton.disabled = true;
     try {
       await Data.updateUser(editingUserId, {
-        name, phone, role, isMentor,
+        name, phone, role: storedRole, adminTier, isMentor,
         ...(childIds !== undefined ? { childIds } : {}),
+        ...(adminTier || Data.user(editingUserId)?.adminTier ? { adminTier } : {}),
+        ...(role === 'Custom staff' ? { customTitle, customFeatures } : {}),
         ...(pw ? { password: pw } : {})
       });
 
@@ -803,7 +827,7 @@ export async function saveUserFromForm() {
         admissionNo: $('nu-admission').value.trim(), mentorId: $('nu-class').value && $('nu-mentor').value
       })
     : Data.addUser({
-        name, email, password: pw, phone: phone || null, role, childIds,
+        name, email, password: pw, phone: phone || null, role: storedRole, adminTier, childIds,
         initials: avatarInitials(name), tone: 'blue',
         ...(role === 'Custom staff' ? { customTitle, customFeatures } : {}),
         isMentor: ['Class Teacher', 'Subject Teacher', 'HOD'].includes(role) && !!$('nu-mentor-flag')?.checked
@@ -878,12 +902,24 @@ function openEditPersonModal(userId) {
   $('nu-email').value = p.email;
   $('nu-phone').value = p.phone || '';
   $('nu-password').value = '';
-  $('nu-role').value = p.role;
+  $('nu-role').value = p.adminTier === 'principal' ? 'Principal'
+    : p.adminTier === 'vice_principal' ? 'Vice Principal'
+    : p.adminTier === 'school_owner' ? 'School Owner' : p.role;
+  $('nu-custom-title').value = p.customTitle || '';
   $('nu-mentor-flag').checked = !!p.isMentor;
   $('nu-class-lead').value = '';
   $('nu-dept').value = '';
   if (p.role === 'Parent') refreshParentChildrenSelect(p.childIds || []);
   syncPersonForm();
+  $('nu-custom-features').querySelectorAll('.nu-custom-feature').forEach(input => {
+    const level = p.customFeatures?.[input.value];
+    input.checked = level === true || level === 'view' || level === 'manage';
+    const access = input.closest('.custom-feature-option')?.querySelector('.nu-custom-feature-level');
+    if (access) {
+      access.disabled = !input.checked;
+      access.value = level === true ? 'manage' : (level || 'view');
+    }
+  });
 
   // Preselect the class this teacher leads or the department they head.
   const ledClass = Data.classes().find(c => String(c.classTeacherId) === String(p.id));
@@ -914,7 +950,7 @@ export async function renderPeopleTab(tab) {
         const subs = [...new Set(myTeacherSubjectsOf(u.id).map(ts => Data.subject(ts.subjectId)?.code).filter(Boolean))];
         const customAccess = Object.entries(u.customFeatures || {}).filter(([, level]) => ['view','manage',true].includes(level))
           .map(([key, level]) => `${CUSTOM_ACCESS_MODULES.find(module => module.key === key)?.title || key} · ${level === 'manage' || level === true ? 'Manage' : 'View'}`);
-        const roleLabel = u.role === 'Custom staff' ? (u.customTitle || 'Custom staff') : u.role;
+        const roleLabel = displayRoleName(u);
         const detail = u.role === 'Custom staff' ? `Access: ${customAccess.join(', ') || 'No modules selected'}`
           : subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—');
         return `<tr>

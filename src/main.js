@@ -66,7 +66,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (statusEl)  { statusEl.textContent = 'Loading…'; statusEl.hidden = false; }
 
   if (typeof window.loadFromSupabase === 'function') {
-    await window.loadFromSupabase();
+    try { await window.loadFromSupabase(); }
+    catch (error) { console.warn('[HMA] initial data load failed:', error?.message || error); }
   }
 
   // Re-enable login once data is ready.
@@ -79,7 +80,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Restore session from Supabase Auth (handles cookie/localStorage automatically)
-  const session = await Data.getSession();
+  let session = null;
+  try { session = await Data.getSession(); }
+  catch (error) { console.warn('[HMA] saved session could not be restored:', error?.message || error); }
   if (session?.user?.email) {
     const isPasswordRecovery = new URLSearchParams(window.location.search).get('auth') === 'password-recovery';
     if (isPasswordRecovery || inviteLink) {
@@ -93,4 +96,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
   }
+
+  // Keep the splash screen up until the initial data and saved session have
+  // both settled, which also covers launches from an installed PWA shortcut.
+  document.getElementById('app-loader')?.classList.add('is-dismissed');
 });

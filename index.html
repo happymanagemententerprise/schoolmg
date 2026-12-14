@@ -15,6 +15,12 @@
 </head>
 <body>
 
+<div id="app-loader" class="app-loader" role="status" aria-live="polite">
+  <span class="app-loader-mark" aria-hidden="true">H</span>
+  <span class="app-loader-spinner" aria-hidden="true"></span>
+  <strong>Happy Campus</strong><small>Getting your school ready…</small>
+</div>
+
 <!-- ══════════════════════════════════════════════════════════
      PRODUCT INDEX — public page before sign-in
 ══════════════════════════════════════════════════════════ -->
@@ -324,6 +330,23 @@
       </section>
       <div id="campus-feedback" class="form-feedback mt8" hidden></div>
       <div id="campus-content"></div>
+    </div>
+
+    <div class="page-wrap" id="view-school-owner-activity" hidden>
+      <section class="welcome-row">
+        <div><p class="eyebrow">School Owner · Read only</p><h1>School activity</h1><p class="subcopy">Follow attendance, results updates, and school events across days, weeks, months, and academic sessions.</p></div>
+        <button type="button" class="btn-sm-save" id="school-owner-activity-refresh">Refresh activity</button>
+      </section>
+      <div id="school-owner-activity-feedback" class="form-feedback mt8" role="status" hidden></div>
+      <section class="panel school-owner-activity-panel">
+        <div class="school-owner-activity-filters">
+          <label class="form-group"><span>View activity by</span><select id="school-owner-activity-period"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option><option value="session">Session</option></select></label>
+          <label class="form-group" id="school-owner-activity-date-group"><span>Select date</span><input id="school-owner-activity-date" type="date"></label>
+          <label class="form-group" id="school-owner-activity-session-group"><span>Academic session</span><select id="school-owner-activity-session"></select></label>
+        </div>
+        <div id="school-owner-activity-summary" aria-live="polite"></div>
+        <div id="school-owner-activity-timeline" class="school-owner-activity-timeline"></div>
+      </section>
     </div>
 
     <!-- ┌─────────────────────────────────────────────────────┐ -->
@@ -1914,19 +1937,20 @@
         <div class="form-group"><label for="nu-middle-name">Middle name <small class="muted-cell">(optional)</small></label><input id="nu-middle-name" type="text" autocomplete="additional-name"></div>
         <div class="form-group"><label for="nu-last-name">Last name</label><input id="nu-last-name" type="text" autocomplete="family-name" required></div>
       </div>
-      <div class="form-group"><label for="nu-email">Generated email</label><input id="nu-email" type="email" placeholder="firstname.lastname@happy.edu" readonly><small class="muted-cell">Created automatically from first and last name. A number is added if the address is already in use.</small></div>
+      <div class="form-group"><label for="nu-email">Generated email</label><input id="nu-email" type="email" placeholder="firstname.lastname@schoolname.edu" readonly><small class="muted-cell">Created automatically from first and last name and your school name. A number is added if the address is already in use.</small></div>
       <div class="form-group" id="nu-phone-group" hidden>
         <label for="nu-phone">Phone number <span class="required-tag" id="nu-phone-required" hidden>required</span></label>
         <input id="nu-phone" type="tel" placeholder="e.g. 08012345678">
       </div>
       <div class="form-group" id="nu-children-group" hidden>
         <label for="nu-children">Linked children <small class="muted-cell">(choose one or more)</small></label>
+        <input id="nu-children-search" type="search" placeholder="Find a student by name or class" aria-label="Search students to link">
         <select id="nu-children" multiple size="5" aria-describedby="nu-children-help"></select>
-        <small id="nu-children-help" class="role-muted">A parent can see every selected child. Leave empty if the link will be added later.</small>
+        <small id="nu-children-help" class="role-muted">Search, then select every child this parent should be able to view. Hold Ctrl (Windows) or Command (Mac) to select more than one.</small>
       </div>
       <div class="form-group"><label for="nu-role">Role</label>
         <select id="nu-role">
-          <option>Administrator</option><option>Class Teacher</option><option>Subject Teacher</option>
+          <option>Administrator</option><option>Principal</option><option>Vice Principal</option><option>School Owner</option><option>Class Teacher</option><option>Subject Teacher</option>
           <option>HOD</option><option>Security Guard</option><option>Hostel Supervisor</option><option>Custom staff</option><option>Student</option><option>Parent</option>
         </select>
       </div>

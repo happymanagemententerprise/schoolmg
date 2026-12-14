@@ -29,6 +29,17 @@ export function isStudent(user) { return user?.role === 'Student'; }
 export function isParent(user)  { return user?.role === 'Parent'; }
 export function isHOD(user)     { return user?.role === 'HOD'; }
 
+// Keep internal role keys for access checks, but show a school's chosen title
+// everywhere people see the account's role.
+export function displayRoleName(user) {
+  if (!user) return '';
+  if (user.adminTier === 'school_owner') return 'School Owner';
+  if (user.adminTier === 'principal') return 'Principal';
+  if (user.adminTier === 'vice_principal') return 'Vice Principal';
+  if (user.role === 'Custom staff') return user.customTitle?.trim() || 'Custom staff';
+  return user.role || '';
+}
+
 // ── Brand presentation ────────────────────────────────────────
 // The local demo keeps the Happy Campus product identity. Signed-in schools
 // see only their own school name in the shell, browser title and documents.
@@ -191,6 +202,9 @@ export function buildTeacherCapabilities(user) {
 }
 
 export function navForUser(user) {
+  if (user?.role === 'Administrator' && user.adminTier === 'school_owner') return [
+    { page: 'view-school-owner-activity', label: 'School activity', icon: 'A' }
+  ];
   if (user?.role === 'SaaS Owner') return [
     { page: 'view-owner-schools', label: 'Schools', icon: 'S' },
     { page: 'view-owner-onboarding', label: 'Onboard school', icon: '+' }
@@ -633,7 +647,7 @@ function navGroupsForUser(user, items) {
 
 export function updateSidebarUser(user) {
   $('sidebar-name').textContent   = user.name;
-  $('sidebar-role').textContent   = user.role;
+  $('sidebar-role').textContent   = displayRoleName(user);
   $('sidebar-avatar').textContent = avatarInitials(user.name);
   $('sidebar-avatar').className   = `avatar ${user.tone}`;
   $('topbar-name').textContent    = user.name.split(' ')[0];
@@ -728,6 +742,7 @@ function _deriveSchoolPalette(primaryHex) {
   const ll = Math.max(22, Math.min(l, 52));  // dark enough for white text
 
   const academy      = _hslToHex(h, ss, ll);
+  const academyHover = _hslToHex(h, ss, Math.max(ll - 7, 16));
   const academySoft  = `hsl(${h} ${Math.min(ss, 60)}% ${Math.min(ll + 46, 95)}%)`;
   const focusRing    = `0 0 0 3px hsl(${h} ${ss}% ${ll}% / 0.22)`;
   const brass        = _hslToHex((h + 32) % 360, Math.min(ss + 10, 75), Math.min(ll + 14, 62));
@@ -735,11 +750,11 @@ function _deriveSchoolPalette(primaryHex) {
   const sidebarActive = `hsl(${h} ${ss}% 80% / 0.13)`;
   const sidebarActiveBox = `inset 3px 0 ${brass}`;
 
-  return { academy, academySoft, focusRing, brass, navy, sidebarActive, sidebarActiveBox, h, s: ss, l: ll };
+  return { academy, academyHover, academySoft, focusRing, brass, navy, sidebarActive, sidebarActiveBox, h, s: ss, l: ll };
 }
 
 const TENANT_BRAND_PROPS = [
-  '--academy', '--academy-soft', '--focus-ring', '--brass', '--navy',
+  '--academy', '--academy-hover', '--academy-soft', '--focus-ring', '--brass', '--navy',
   '--sidebar-active-bg', '--sidebar-active-box', '--tenant-accent-2',
   '--tenant-logo-url'
 ];
@@ -773,6 +788,7 @@ export function applyTenantBranding() {
   const palette = _deriveSchoolPalette(school.primaryColor);
   if (palette) {
     root.style.setProperty('--academy',          palette.academy);
+    root.style.setProperty('--academy-hover',    palette.academyHover);
     root.style.setProperty('--academy-soft',     palette.academySoft);
     root.style.setProperty('--focus-ring',       palette.focusRing);
     root.style.setProperty('--brass',            palette.brass);
