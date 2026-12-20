@@ -88,7 +88,7 @@ function toggleMobileNav() {
   }
 }
 
-export function renderView(pageId) {
+export async function renderView(pageId) {
   // Before rendering, check the feature gate. If the page requires a plan
   // feature the active school doesn't have, show an upgrade notice instead.
   // This is the last line of defence — the nav already hides these pages.
@@ -105,6 +105,37 @@ export function renderView(pageId) {
       <p class="role-muted" style="padding:24px">This feature is not included in your current plan. Contact your school owner to upgrade.</p>
     </div>`;
     return;
+  }
+  if (!Data.hasViewData(pageId)) {
+    const view = $(pageId);
+    if (!view) return;
+    view.querySelector('.view-load-status')?.remove();
+    const status = document.createElement('div');
+    status.className = 'view-load-status panel mt16';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading school data…';
+    view.prepend(status);
+    view.classList.add('is-data-loading');
+    try {
+      await Data.ensureViewData(pageId);
+    } catch (error) {
+      status.setAttribute('role', 'alert');
+      status.replaceChildren(document.createTextNode(error.message || 'Could not load this section.'));
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn';
+      retry.textContent = 'Try again';
+      retry.onclick = () => renderView(pageId);
+      status.append(' ', retry);
+      return;
+    }
+    status.remove();
+    view.classList.remove('is-data-loading');
+    if (view.hidden || getCurrentUser() !== currentUser) return;
+  } else {
+    const view = $(pageId);
+    view?.querySelector('.view-load-status')?.remove();
+    view?.classList.remove('is-data-loading');
   }
   ({
     'view-owner-schools':     renderPlatformSchools,

@@ -1,0 +1,4 @@
+.accounting-payable { margin-top: 16px; padding: 20px; border: 1px solid #b9d9ce; border-radius: 14px; background: #edf7f2; color: #234b3d; }
+.accounting-payable > span { font-size: 13px; font-weight: 700; }
+.accounting-payable > strong { display: block; margin: 5px 0; font-size: clamp(24px, 4vw, 38px); line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.accounting-payable #accounting-payable-lines p { margin: 5px 0; font-size: 13px; }

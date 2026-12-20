@@ -5,10 +5,19 @@
 import { Data } from '../data/index.js';
 import { mount } from '../react/mount.js';
 import StudentReportDrawer from '../react/components/StudentReportDrawer.jsx';
+import { toast } from '../utils.js';
 
-export function openStudentReport(studentId, termOverride = null, options = {}) {
+export async function openStudentReport(studentId, termOverride = null, options = {}) {
   const s = Data.student(studentId);
   if (!s) return;
+  if (!Data.hasReportData()) {
+    try {
+      await Data.ensureReportData();
+    } catch (error) {
+      toast(error.message || 'Could not load the student report.', 'error');
+      return;
+    }
+  }
   // React component handles the drawer open + all rendering.
   // The 'term' prop name matches the component's prop signature.
   mount('react-report-drawer', StudentReportDrawer, {

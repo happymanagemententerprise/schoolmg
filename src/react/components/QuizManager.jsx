@@ -1,7 +1,7 @@
 // ============================================================
 //  Happy Man Academy — QuizManager React component (teacher)
 // ============================================================
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Data } from '../../data/index.js';
 import { getCurrentUser } from '../../state.js';
 import { esc, toneClass, formatDate, toast } from '../../utils.js';
@@ -47,6 +47,8 @@ export default function QuizManager() {
   const [msg,   setMsg]   = useState(null);   // { text, kind }
   const [v,     setV]     = useState(0);
   const [detail, setDetail] = useState(null); // { mode: 'editor'|'results', quiz }
+  const [pendingPublish, setPendingPublish] = useState({});
+  const publishing = useRef(new Set());
 
   const [subjectId, classId] = combo ? combo.split('|') : ['', ''];
 
@@ -66,12 +68,19 @@ export default function QuizManager() {
   };
 
   const handleTogglePublish = async (quiz) => {
+    if (publishing.current.has(quiz.id)) return;
+    const next = !quiz.isPublished;
+    publishing.current.add(quiz.id);
+    setPendingPublish(p => ({ ...p, [quiz.id]: next }));
     try {
-      await Data.setQuizPublished(quiz.id, !quiz.isPublished);
+      await Data.setQuizPublished(quiz.id, next);
       setV(n => n + 1);
-      if (detail?.quiz?.id === quiz.id) setDetail(d => ({ ...d, quiz: { ...d.quiz, isPublished: !quiz.isPublished } }));
+      if (detail?.quiz?.id === quiz.id) setDetail(d => d ? ({ ...d, quiz: { ...d.quiz, isPublished: next } }) : d);
     } catch (err) {
       toast(err?.message || 'Could not update this quiz.', 'error');
+    } finally {
+      publishing.current.delete(quiz.id);
+      setPendingPublish(p => { const updated = { ...p }; delete updated[quiz.id]; return updated; });
     }
   };
 
@@ -152,7 +161,9 @@ export default function QuizManager() {
                   </tr>
                 </thead>
                 <tbody>
-                  {mine.map(q => (
+                  {mine.map(q => {
+                    const published = pendingPublish[q.id] ?? q.isPublished;
+                    return (
                     <tr key={q.id}>
                       <td>{Data.subject(q.subjectId)?.name || '—'}</td>
                       <td>{Data.classNameOf ? Data.classNameOf(q.classId) : Data.cls(q.classId)?.name || '—'}</td>
@@ -164,8 +175,8 @@ export default function QuizManager() {
                       </td>
                       <td className="muted-cell">{Data.questionsForQuiz(q.id).length}</td>
                       <td>
-                        <span className={`status ${q.isPublished ? 'promoted' : 'review'}`}>
-                          {q.isPublished ? 'Published' : 'Draft'}
+                        <span className={`status ${published ? 'promoted' : 'review'}`}>
+                          {published ? 'Published' : 'Draft'}
                         </span>
                       </td>
                       <td>
@@ -173,8 +184,8 @@ export default function QuizManager() {
                           <button className="text-button" onClick={() => setDetail({ mode: 'editor', quiz: q })}>
                             Questions
                           </button>
-                          <button className="text-button" onClick={() => handleTogglePublish(q)}>
-                            {q.isPublished ? 'Unpublish' : 'Publish'}
+                          <button className="text-button" disabled={q.id in pendingPublish} onClick={() => handleTogglePublish(q)}>
+                            {published ? 'Unpublish' : 'Publish'}
                           </button>
                           <button className="text-button" onClick={() => setDetail({ mode: 'results', quiz: q })}>
                             Results
@@ -185,7 +196,7 @@ export default function QuizManager() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ); })}
                 </tbody>
               </table>
             </div>

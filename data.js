@@ -31,6 +31,8 @@ let _demoMode = false;
 const DEMO_SESSION_KEY = 'hma_local_demo_email';
 const _supabaseFrom = _sb.from.bind(_sb);
 const _supabaseRpc = _sb.rpc.bind(_sb);
+const _planCatalogueCache = new Map();
+const _planCatalogueTtl = 5 * 60 * 1000;
 const ACTIVE_SCHOOL_KEY = 'hma_active_school_id';
 const TENANT_BASE_DOMAIN = String(import.meta.env.VITE_TENANT_BASE_DOMAIN || '').trim().toLowerCase().replace(/^\.|\.$/g, '');
 function hostnameSchoolSlug() {
@@ -270,7 +272,7 @@ async function applyQueuedAttendanceToCache() {
 const _sources = {
   session:      () => _sb.from('sessions').select('*').eq('is_current', true).limit(1),
   sessionsAll:  () => _sb.from('sessions').select('*').order('id', { ascending: false }),
-  terms:        () => _sb.from('terms').select('*'),
+  terms:        () => _sb.from('terms').select('id,session_id,name,is_current,start_date,end_date,results_published,midterm_published,ca_published'),
   // Password credentials are managed by Supabase Auth and are never selected here.
   users:        () => _sb.from('users').select(
     'id, auth_user_id, name, initials, email, role, staff_role, tone, phone, ' +
@@ -281,17 +283,20 @@ const _sources = {
   teacherClasses: () => _sb.from('teacher_classes').select('teacher_id, class_id'),
   // students has two foreign keys into users (user_id and mentor_id), so the
   // relationship has to be named or PostgREST cannot pick one.
-  students:     () => _sb.from('students').select('*, users!students_user_id_fkey(name,initials,tone,phone,email,role), classes(class_name)'),
+  students:     () => _sb.from('students').select(
+    'id,user_id,class_id,mentor_id,gender,admission_no,photo_path,photo_url,residence_status,hostel_id,status,status_reason,' +
+    'users!students_user_id_fkey(name,initials,tone),classes(class_name)'
+  ),
   parents:      () => _sb.from('parent_students').select('*'),
   teacherSubs:  () => _sb.from('teacher_subjects').select('*'),
   departments:  () => _sb.from('departments').select('*'),
-  grades:       () => _sb.from('grades').select('*'),
-  attendance:   () => _sb.from('attendance_weekly').select('*'),
-  attendanceDaily:() => _sb.from('attendance_daily').select('*'),
-  assignments:  () => _sb.from('assignments').select('*'),
+  grades:       () => _sb.from('grades').select('student_id,subject_id,term_id,midterm_score,ca_score,exam_score,midterm_parts,assessment_locks'),
+  attendance:   () => _sb.from('attendance_weekly').select('student_id,term_id,week_number,days_present'),
+  attendanceDaily:() => _sb.from('attendance_daily').select('student_id,term_id,week_number,day_index,status,attendance_date'),
+  assignments:  () => _sb.from('assignments').select('id,subject_id,class_id,teacher_id,term_id,title,description,due_date'),
   events:       () => _sb.from('events').select('*').order('date'),
   remarks:      () => _sb.from('remarks').select('*'),
-  timetables:   () => _sb.from('timetables').select('*'),
+  timetables:   () => _sb.from('timetables').select('id,class_id,subject_id,teacher_id,time_slot_id,term_id'),
   timeSlots:    () => _sb.from('time_slots').select('*'),
   promotions:   () => _sb.from('promotions').select('*'),
   pathRequests: () => _sb.from('path_requests').select('*'),
@@ -319,7 +324,10 @@ const _sources = {
 // ── Map raw database rows into the synchronous cache ─────────
 // Shared by the live Supabase read and the bundled demo school so both
 // paths always produce the same cache shape.
-function _hydrate(raw) {
+function _hydrate(raw, destination = _cache) {
+  // Deferred reads hydrate into a temporary cache so existing local edits are
+  // preserved when a new section is opened.
+  const _cache = destination;
   // PostgREST select queries return arrays. If an edge/cache returns a single
   // object or malformed payload, normalize it here instead of letting a
   // downstream .map() crash the entire dashboard (notably Progression).
@@ -832,8 +840,185 @@ function _hydrate(raw) {
   _cache.loaded = true;
 }
 
+// The UI reads from a synchronous cache. Load its shared identity and school
+// context first, then hydrate additional groups before a view uses them.
+const _baseSources = [
+  'session', 'terms', 'users', 'subjects', 'classes', 'teacherClasses',
+  'students', 'parents', 'teacherSubs', 'departments', 'schoolConfiguration'
+];
+const _dashboardSources = {
+  admin: ['grades', 'attendance', 'attendanceDaily', 'events', 'assignments'],
+  teacher: ['grades', 'attendance', 'attendanceDaily', 'assignments', 'events',
+    'timetables', 'timeSlots', 'ttSettings', 'weeklyTopics'],
+  student: ['grades', 'attendance', 'attendanceDaily', 'assignments', 'events',
+    'promotions', 'promotionOverrides', 'pathRequests', 'subjectSelections',
+    'selectionRules', 'weeklyTopics', 'artifacts', 'commendations', 'teacherRecognitions'],
+  parent: ['grades', 'attendance', 'attendanceDaily', 'assignments', 'events',
+    'promotions', 'promotionOverrides', 'pathRequests', 'subjectSelections',
+    'selectionRules', 'artifacts', 'commendations', 'teacherRecognitions'],
+  custom_staff: ['grades', 'attendance', 'attendanceDaily', 'assignments', 'events',
+    'timetables', 'timeSlots', 'ttSettings', 'weeklyTopics']
+};
+const _reports = ['grades', 'attendance', 'attendanceDaily', 'remarks', 'promotions',
+  'promotionOverrides', 'artifacts', 'commendations', 'teacherRecognitions'];
+const _progression = [..._reports, 'pathRequests', 'subjectSelections', 'selectionRules',
+  'approvalRequests', 'transfers'];
+const _timetable = ['timetables', 'timeSlots', 'ttSettings', 'weeklyTopics'];
+const _learning = ['lmsLessons', 'lmsQuizzes', 'lmsQuestions', 'lmsAttempts',
+  'lmsDiscussions', 'lmsPosts', 'weeklyTopics', 'attendanceDaily'];
+const _viewSources = {
+  'view-admin-overview': [..._dashboardSources.admin],
+  'view-subject-dashboard': [..._dashboardSources.teacher],
+  'view-student-dashboard': [..._dashboardSources.student],
+  'view-parent-dashboard': [..._dashboardSources.parent],
+  'view-admin-people': [..._reports, 'transfers', 'approvalRequests'],
+  'view-admin-classes': [..._reports, ..._timetable],
+  'view-admin-subjects': ['selectionRules', 'subjectSelections'],
+  'view-admin-progression': _progression,
+  'view-admin-timetable': _timetable,
+  'view-admin-analytics': [..._reports, 'events', 'assignments'],
+  'view-admin-leaderboard': _reports,
+  'view-admin-recognition': [..._reports, 'parentEngagements'],
+  'view-admin-setup': ['sessionsAll', 'events'],
+  'view-admin-grading': ['grades', 'scoreUploads'],
+  'view-admin-approvals': ['approvalRequests', 'transfers'],
+  'view-admin-fees': [],
+  'view-parent-fees': [],
+  'view-campus': [],
+  'view-teacher-devices': [],
+  'view-subject-scores': ['grades', 'scoreUploads', 'remarks'],
+  'view-class-overview': [..._reports, 'assignments', ..._timetable],
+  'view-class-report': _reports,
+  'view-class-attendance': ['attendance', 'attendanceDaily'],
+  'view-class-feedback': ['remarks', 'grades'],
+  'view-hod-dashboard': [..._reports, 'assignments', ..._timetable],
+  'view-teacher-timetable': _timetable,
+  'view-teacher-lessons': _learning,
+  'view-teacher-quizzes': _learning,
+  'view-teacher-discussions': _learning,
+  'view-student-results': _reports,
+  'view-student-pathway': _progression,
+  'view-student-lessons': _learning,
+  'view-student-quizzes': _learning,
+  'view-student-discussions': _learning,
+  'view-student-attendance': ['attendance', 'attendanceDaily'],
+  'view-student-assignments': ['assignments'],
+  'view-student-timetable': _timetable,
+  'view-parent-attendance': ['attendance', 'attendanceDaily'],
+  'view-parent-exemptions': ['attendance', 'attendanceDaily'],
+  'view-parent-assignments': ['assignments'],
+  'view-parent-learning': _learning,
+  'view-parent-timetable': _timetable,
+  'view-session-history': ['sessionsAll', ..._reports],
+  'view-school-owner-activity': ['sessionsAll', 'attendance', 'attendanceDaily', 'grades', 'events']
+};
+// Only replace the cache fields belonging to newly fetched sources. Rebuilding
+// the entire cache here would overwrite edits made since sign-in.
+const _sourceFields = {
+  session: ['session'], terms: ['session', 'published', 'midtermPublished', 'caPublished'],
+  sessionsAll: ['sessionsAll'], users: ['users', 'mentors'], subjects: ['subjects'],
+  classes: ['classes'], teacherClasses: ['classes'], students: ['students'],
+  parents: ['users', 'mentors'], teacherSubs: ['teacherSubjects', 'mentors'],
+  departments: ['departments'], grades: ['scores'], attendance: ['attendance'],
+  attendanceDaily: ['attendanceDaily', 'attendanceDailyDates'], assignments: ['assignments'],
+  events: ['events'], remarks: ['remarks', 'feedback'], timetables: ['timetables'],
+  timeSlots: ['timeSlots'], promotions: ['promotions'], pathRequests: ['pathRequests'],
+  subjectSelections: ['subjectSelections'], selectionRules: ['selectionRules'],
+  approvalRequests: ['approvalRequests'], transfers: ['transfers'], scoreUploads: ['scoreUploads'],
+  weeklyTopics: ['weeklyTopics'], lmsLessons: ['lmsLessons'], lmsQuizzes: ['lmsQuizzes'],
+  lmsQuestions: ['lmsQuestions'], lmsAttempts: ['lmsAttempts'],
+  lmsDiscussions: ['lmsDiscussions'], lmsPosts: ['lmsPosts'], ttSettings: ['ttSettings'],
+  promotionOverrides: ['promotionOverrides'], artifacts: ['artifacts'],
+  commendations: ['commendations'], parentEngagements: ['parentEngagements'],
+  teacherRecognitions: ['teacherRecognitions'], schoolConfiguration: ['schoolConfiguration']
+};
+let _lazyState = null;
+
+const _currentTermSources = new Set([
+  'grades', 'attendance', 'attendanceDaily', 'assignments', 'remarks', 'timetables'
+]);
+const _pagedSources = new Set([
+  'users', 'students', 'grades', 'attendance', 'attendanceDaily', 'assignments',
+  'remarks', 'timetables', 'weeklyTopics', 'lmsLessons', 'lmsQuizzes',
+  'lmsAttempts', 'lmsDiscussions', 'lmsPosts', 'artifacts', 'commendations'
+]);
+const _readPageSize = 500;
+
+async function _readSource(key, raw) {
+  const makeQuery = () => {
+    let query = _sources[key]();
+    if (_currentTermSources.has(key)) {
+      const sessionId = raw.session?.[0]?.id;
+      const termIds = (raw.terms || [])
+        .filter(term => String(term.session_id) === String(sessionId))
+        .map(term => term.id);
+      if (!sessionId || !termIds.length) return null;
+      query = query.in('term_id', termIds);
+    }
+    return _pagedSources.has(key) ? query.order('id') : query;
+  };
+  if (!_pagedSources.has(key)) {
+    const query = makeQuery();
+    return query ? await query : { data: [], error: null };
+  }
+  const rows = [];
+  for (let offset = 0; ; offset += _readPageSize) {
+    const query = makeQuery();
+    if (!query) return { data: [], error: null };
+    const result = await query.range(offset, offset + _readPageSize - 1);
+    // PostgREST may return 416 when the last page exactly fills the range.
+    if (offset && result.status === 416) break;
+    if (result.error) return result;
+    const page = result.data || [];
+    rows.push(...page);
+    if (page.length < _readPageSize) break;
+  }
+  return { data: rows, error: null };
+}
+
+async function _fetchSources(keys, raw, loaded) {
+  const needed = [...new Set(keys)].filter(key => _sources[key] && !loaded.has(key));
+  const results = await Promise.allSettled(needed.map(key => _readSource(key, raw)));
+  const successful = [];
+  const failed = [];
+  needed.forEach((key, index) => {
+    const result = results[index];
+    if (result.status === 'fulfilled' && !result.value.error) {
+      raw[key] = result.value.data || [];
+      loaded.add(key);
+      successful.push(key);
+    } else failed.push(key);
+  });
+  return { successful, failed };
+}
+
+function _ensureSources(keys) {
+  const state = _lazyState;
+  if (_demoMode || !state) return Promise.resolve();
+  const task = state.queue.then(async () => {
+    if (_lazyState !== state) throw new Error('The active session changed.');
+    const { successful, failed } = await _fetchSources(keys, state.raw, state.loaded);
+    if (_lazyState !== state) throw new Error('The active session changed.');
+    if (successful.length) {
+      const next = { ..._cache };
+      _hydrate(state.raw, next);
+      for (const key of successful) {
+        for (const field of _sourceFields[key] || []) _cache[field] = next[field];
+      }
+    }
+    _cache.failed = _cache.failed.filter(key => !state.loaded.has(key));
+    if (failed.length) {
+      _cache.failed = [...new Set([..._cache.failed, ...failed])];
+      throw new Error('Some school data could not be loaded. Please try again.');
+    }
+  });
+  state.queue = task.catch(() => {});
+  return task;
+}
+
 // ── Bootstrap — called once from DOMContentLoaded ────────────
 async function loadFromSupabase() {
+  _lazyState = null;
   // A fresh visitor only needs the login shell. Do not query school records
   // with the unauthenticated anon client before an Auth session exists.
   let session = null;
@@ -953,18 +1138,25 @@ async function loadFromSupabase() {
   _demoMode = false;
   _usingSeedFallback = false;
   _cache.failed = [];
-  const keys = Object.keys(_sources);
-  const settled = await Promise.allSettled(keys.map(k => _sources[k]()));
   const raw = {};
-  keys.forEach((k, i) => {
-    if (settled[i].status === 'fulfilled' && !settled[i].value.error) raw[k] = settled[i].value.data || [];
-    else {
-      _cache.failed.push(k);
-      raw[k] = [];
-    }
-  });
+  const loaded = new Set();
+  const base = await _fetchSources(_baseSources, raw, loaded);
+  if (raw.session?.[0]?.id) {
+    raw.terms = (raw.terms || []).filter(term => String(term.session_id) === String(raw.session[0].id));
+  }
+  const profile = (raw.users || []).find(user =>
+    String(user.auth_user_id) === String(session.user.id) ||
+    String(user.email || '').toLowerCase() === String(session.user.email || '').toLowerCase()
+  );
+  let dashboard = _dashboardSources[profile?.role] || [];
+  if (profile?.role === 'admin' && profile.admin_tier === 'school_owner') {
+    dashboard = _viewSources['view-school-owner-activity'];
+  }
+  const initial = await _fetchSources(dashboard, raw, loaded);
+  _cache.failed = [...base.failed, ...initial.failed];
 
   _hydrate(raw);
+  _lazyState = { raw, loaded, queue: Promise.resolve() };
   // Private photos are stored outside the public bucket. Resolve them through
   // the school-scoped API after the cache is built; failures are non-fatal.
   try {
@@ -1647,6 +1839,18 @@ function _loadDemoSchool() {
 //  SYNCHRONOUS DATA API  (app.js calls these directly)
 // ============================================================
 const Data = {
+  hasViewData(page) {
+    if (_demoMode || !_lazyState) return true;
+    const keys = _viewSources[page] || Object.keys(_sources);
+    return keys.every(key => _lazyState.loaded.has(key));
+  },
+  ensureViewData(page) {
+    return _ensureSources(_viewSources[page] || Object.keys(_sources));
+  },
+  ensureReportData() { return _ensureSources(_reports); },
+  hasReportData() {
+    return _demoMode || !_lazyState || _reports.every(key => _lazyState.loaded.has(key));
+  },
 
   configuration() { return _cache.schoolConfiguration || (_demoMode ? DB.get('school_configuration') : null) || {}; },
   gradingScale() {
@@ -1704,15 +1908,33 @@ const Data = {
   },
   async platformPlans() {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
-    const { data, error } = await _supabaseRpc('platform_available_plans');
-    if (error) throw new Error(error.message || 'Could not load subscription plans.');
-    return data || [];
+    const key = String(_cache.platformAccount.authUserId);
+    const cached = _planCatalogueCache.get(key);
+    if (cached && cached.expires > Date.now()) return cached.promise;
+    const entry = { expires: Date.now() + _planCatalogueTtl, promise: null };
+    entry.promise = Promise.resolve(_supabaseRpc('platform_available_plans')).then(({ data, error }) => {
+      if (error) throw new Error(error.message || 'Could not load subscription plans.');
+      return data || [];
+    }).catch(error => {
+      if (_planCatalogueCache.get(key) === entry) _planCatalogueCache.delete(key);
+      throw error;
+    });
+    _planCatalogueCache.set(key, entry);
+    return entry.promise;
   },
   async platformAccounting() {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
-    const { data, error } = await _supabaseRpc('platform_accounting_summary');
+    const { data, error } = await _supabaseRpc('platform_accounting_breakdown');
     if (error) throw new Error(error.message || 'Could not load platform accounting.');
     return data || [];
+  },
+  async setPlatformSubscriptionCancelled(schoolId, cancelled, reason = '') {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const { data, error } = await _supabaseRpc('platform_set_subscription_cancelled', {
+      p_school_id: schoolId, p_cancelled: cancelled, p_reason: reason || null
+    });
+    if (error) throw new Error(error.message || 'Could not update the subscription.');
+    return data;
   },
   async platformSchoolGroups() {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
@@ -2091,6 +2313,9 @@ const Data = {
     const terms    = (sess?.terms || []).slice();
     const gate     = this.promotionsGate();
     if (!gate.open) return null;
+    // Final decisions need the full progression data even when the setup
+    // screen was opened directly after sign-in.
+    await _ensureSources(_progression);
 
     // 1. Final promotion records for the closing year (all active students).
     const rows = Data.students()
@@ -3637,13 +3862,12 @@ const Data = {
     if (!school) throw new Error('Select an active school first.');
     const students = this.students().filter(s => String(s.classId) === String(classId));
     if (!students.length) throw new Error('No active students found in that class.');
-    const feeIds = feeStructureIds.map(Number).filter(Number.isFinite);
-    const amounts = new Map();
-    for (const fid of feeIds) {
-      const fs = await _sb.from('fee_structures').select('amount').eq('id', fid).single();
-      if (fs.error) throw new Error(fs.error.message);
-      amounts.set(fid, fs.data?.amount || 0);
-    }
+    const feeIds = [...new Set(feeStructureIds.map(Number).filter(Number.isFinite))];
+    if (!feeIds.length) return 0;
+    const structures = await _sb.from('fee_structures').select('id,amount').in('id', feeIds);
+    if (structures.error) throw new Error(structures.error.message);
+    const amounts = new Map((structures.data || []).map(row => [Number(row.id), row.amount || 0]));
+    if (feeIds.some(id => !amounts.has(id))) throw new Error('A selected fee structure could not be found.');
     const existing = await _sb.from('student_fees')
       .select('student_id,fee_structure_id,term_id')
       .in('student_id', students.map(s => Number(s.id)))
@@ -4218,6 +4442,7 @@ const Data = {
   },
 
   async startDemoMode(email) {
+    _lazyState = null;
     const cleanEmail = String(email || '').trim().toLowerCase();
     try { await _sb.auth.signOut(); } catch {}
     if (typeof window !== 'undefined' && window._hmaRealtime) {
@@ -4276,6 +4501,7 @@ const Data = {
     return { session: data.session, error: null };
   },
   async signOut() {
+    _lazyState = null;
     if (_demoMode || localStorage.getItem(DEMO_SESSION_KEY)) {
       _demoMode = false;
       _usingSeedFallback = false;

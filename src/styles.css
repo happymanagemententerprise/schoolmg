@@ -777,6 +777,21 @@ input[data-pw-eye="1"] { padding-right: 42px; }
    ============================================================ */
 .app-shell { display: flex; min-height: 100vh; }
 
+.page-wrap.is-data-loading > :not(.view-load-status) { display: none !important; }
+.view-load-status { padding: 16px 20px; }
+.student-pagination {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 8px 16px; padding: 12px 0 0; font-size: 13px; color: var(--text-muted, #687386);
+}
+.student-pagination[hidden] { display: none; }
+.student-pagination > div { display: flex; gap: 8px; }
+.student-pagination button {
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--border, #dce1e8);
+  border-radius: 6px; background: transparent; color: inherit; cursor: pointer;
+}
+.student-pagination button:disabled { opacity: .45; cursor: default; }
+.student-pagination button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
 /* ── Sidebar ───────────────────────────────────────────────── */
 .sidebar {
   background: var(--navy); color: #eef0f5;

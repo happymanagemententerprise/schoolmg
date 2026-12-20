@@ -36,8 +36,11 @@ function termNumberFromName(name) {
 // Map preserves insertion order.  Oldest entry = first key.
 const MAX_ENTRIES = 50;
 const _cache = new Map();
+const _pending = new Map();
+let _generation = 0;
 
-function _cacheSet(key, value) {
+function _cacheSet(key, value, generation = _generation) {
+  if (generation !== _generation) return;
   // Move to end (newest) on re-insert
   if (_cache.has(key)) _cache.delete(key);
   // Evict oldest entry when at capacity
@@ -56,6 +59,21 @@ function _cacheGet(key) {
   return value;
 }
 
+function _cachedRead(key, read) {
+  const cached = _cacheGet(key);
+  if (cached) return Promise.resolve(cached);
+  if (_pending.has(key)) return _pending.get(key);
+  const generation = _generation;
+  const request = read().then(value => {
+    _cacheSet(key, value, generation);
+    return value;
+  }).finally(() => {
+    if (_pending.get(key) === request) _pending.delete(key);
+  });
+  _pending.set(key, request);
+  return request;
+}
+
 // ── Exports ──────────────────────────────────────────────────
 
 /**
@@ -66,11 +84,15 @@ function _cacheGet(key) {
  * @returns {Promise<Array>}  session rows from the sessions table
  */
 export async function getSessionsWithData(studentId) {
+  return _cachedRead(`sessions:${studentId}`, () => _getSessionsWithData(studentId));
+}
+
+async function _getSessionsWithData(studentId) {
   const sb = await _sb();
   // Fetch all closed, non-current sessions
   const { data: sessions, error: sessErr } = await sb
     .from('sessions')
-    .select('*')
+    .select('id,name,is_closed,created_at')
     .eq('is_current', false)
     .eq('is_closed', true)
     .order('created_at', { ascending: false });
@@ -80,31 +102,27 @@ export async function getSessionsWithData(studentId) {
 
   // Only published final term results are visible for a past session. A session
   // with just mid-term marks never appears in the selector.
-  const result = [];
-  for (const session of sessions) {
-    const { data: terms, error: termErr } = await sb
-      .from('terms')
-      .select('id,name,results_published')
-      .eq('session_id', session.id);
-
-    if (termErr) throw new Error('[prevSessionCache] getSessionsWithData terms: ' + termErr.message);
-    const publishedTermIds = (terms || [])
-      .filter(t => t.results_published && termNumberFromName(t.name))
-      .map(t => t.id);
-    if (!publishedTermIds.length) continue;
-
-    const { count, error: gradeErr } = await sb
-      .from('grades')
-      .select('id', { count: 'exact', head: true })
-      .in('term_id', publishedTermIds)
-      .eq('student_id', studentId);
-
-    if (gradeErr) throw new Error('[prevSessionCache] getSessionsWithData grades count: ' + gradeErr.message);
-
-    if (count && count > 0) result.push(session);
+  const { data: terms, error: termErr } = await sb.from('terms')
+    .select('id,session_id,name,results_published')
+    .in('session_id', sessions.map(session => session.id))
+    .eq('results_published', true);
+  if (termErr) throw new Error('[prevSessionCache] getSessionsWithData terms: ' + termErr.message);
+  const published = (terms || []).filter(term => termNumberFromName(term.name));
+  if (!published.length) return [];
+  const usedTerms = new Set();
+  for (let offset = 0; ; offset += 500) {
+    const result = await sb.from('grades').select('term_id')
+      .in('term_id', published.map(term => term.id)).eq('student_id', studentId)
+      .order('id').range(offset, offset + 499);
+    if (offset && result.status === 416) break;
+    if (result.error) throw new Error('[prevSessionCache] getSessionsWithData grades: ' + result.error.message);
+    const grades = result.data || [];
+    grades.forEach(grade => usedTerms.add(String(grade.term_id)));
+    if (grades.length < 500) break;
   }
-
-  return result;
+  const usedSessions = new Set(published.filter(term => usedTerms.has(String(term.id))).map(term => String(term.session_id)));
+  return sessions.filter(session => usedSessions.has(String(session.id)))
+    .map(session => ({ ...session, isClosed: session.is_closed }));
 }
 
 /**
@@ -125,12 +143,10 @@ export async function getSessionsWithData(studentId) {
  * @returns {Promise<Object>}
  */
 export async function fetchPrevSession(studentId, sessionId) {
-  const cacheKey = `${studentId}:${sessionId}`;
+  return _cachedRead(`report:${studentId}:${sessionId}`, () => _fetchPrevSession(studentId, sessionId));
+}
 
-  // Cache hit — return immediately
-  const cached = _cacheGet(cacheKey);
-  if (cached) return cached;
-
+async function _fetchPrevSession(studentId, sessionId) {
   const sb = await _sb();
 
   // ── 1. Fetch terms for this session ────────────────────────
@@ -142,7 +158,6 @@ export async function fetchPrevSession(studentId, sessionId) {
   if (termErr) throw new Error('[prevSessionCache] fetchPrevSession terms: ' + termErr.message);
   if (!terms || terms.length === 0) {
     const empty = { terms: [], publishedTerms: [], gradesByTerm: {}, attendanceByTerm: {}, fetchedAt: Date.now() };
-    _cacheSet(cacheKey, empty);
     return empty;
   }
 
@@ -164,7 +179,7 @@ export async function fetchPrevSession(studentId, sessionId) {
   // ── 2. Fetch grades ─────────────────────────────────────────
   const { data: grades, error: gradeErr } = await sb
     .from('grades')
-    .select('*')
+    .select('term_id,subject_id,midterm_score,ca_score,exam_score')
     .in('term_id', termIds)
     .eq('student_id', studentId);
 
@@ -173,7 +188,7 @@ export async function fetchPrevSession(studentId, sessionId) {
   // ── 3. Fetch attendance ─────────────────────────────────────
   const { data: attendance, error: attErr } = await sb
     .from('attendance_weekly')
-    .select('*')
+    .select('term_id,week_number,days_present')
     .in('term_id', termIds)
     .eq('student_id', studentId);
 
@@ -214,7 +229,6 @@ export async function fetchPrevSession(studentId, sessionId) {
     attendanceByTerm,
     fetchedAt: Date.now()
   };
-  _cacheSet(cacheKey, payload);
   return payload;
 }
 
@@ -224,5 +238,7 @@ export async function fetchPrevSession(studentId, sessionId) {
  * next user that logs in on the same browser session.
  */
 export function clearPrevSessionCache() {
+  _generation++;
   _cache.clear();
+  _pending.clear();
 }

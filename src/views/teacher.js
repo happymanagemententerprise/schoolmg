@@ -144,8 +144,8 @@ export function renderSubjectDashboard() {
   $('save-assignment-btn').onclick  = saveAssignment;
   $('st-assign-mentor-btn').onclick = () => openMentorModal();
   $('st-report-link').onclick = hasClass(currentUser)
-    ? () => { showView('view-class-report'); renderClassReport(); }
-    : () => { showView('view-subject-scores'); renderSubjectScores(); };
+    ? () => { showView('view-class-report'); renderView('view-class-report'); }
+    : () => { showView('view-subject-scores'); renderView('view-subject-scores'); };
 
   if (!customAssignments) {
     renderTeacherWeekSchedule();
@@ -1047,7 +1047,7 @@ export function renderClassReport() {
     downloadXlsxMulti(`class_report_${cl.name.replace(/\s+/g, '_')}_term${term}.xlsx`, sheets, { protected: true, password: `${documentBrand().initials}-REPORTS` });
   };
   $('cr-register-btn').onclick = () => openClassReportModal(cl.id);
-  $('cr-feedback-btn').onclick = () => { showView('view-class-feedback'); renderClassFeedback(); };
+  $('cr-feedback-btn').onclick = () => { showView('view-class-feedback'); renderView('view-class-feedback'); };
   draw();
 }
 
@@ -1809,12 +1809,24 @@ export function renderQuizList() {
 
   $all('[data-q-pub]').forEach(b => b.onclick = async () => {
     const quiz = (Data.lmsQuizzes() || []).find(x => String(x.id) === String(b.dataset.qPub)); if (!quiz) return;
+    const next = !quiz.isPublished;
+    const status = b.closest('tr')?.querySelector('.status');
+    if (status) {
+      status.textContent = next ? 'Published' : 'Draft';
+      status.className = `status ${next ? 'promoted' : 'review'}`;
+    }
+    b.textContent = next ? 'Unpublish' : 'Publish';
     b.disabled = true;
     try {
-      await Data.setQuizPublished(quiz.id, !quiz.isPublished);
+      await Data.setQuizPublished(quiz.id, next);
       renderQuizList();
     } catch (err) {
       toast(err?.message || 'Could not update this quiz.', 'error');
+      if (status) {
+        status.textContent = quiz.isPublished ? 'Published' : 'Draft';
+        status.className = `status ${quiz.isPublished ? 'promoted' : 'review'}`;
+      }
+      b.textContent = quiz.isPublished ? 'Unpublish' : 'Publish';
       b.disabled = false;
     }
   });

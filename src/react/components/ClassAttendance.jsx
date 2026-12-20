@@ -10,6 +10,32 @@ import { myClassRecord } from '../../auth.js';
 const ATT_DAYS      = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 const ATT_DAYS_FULL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const TERM_WEEKS = 16;
+const STUDENTS_PER_PAGE = 25;
+
+function useStudentPage(students, focusSid) {
+  const [requestedPage, setPage] = useState(() => {
+    const index = students.findIndex(student => String(student.id) === String(focusSid));
+    return index < 0 ? 0 : Math.floor(index / STUDENTS_PER_PAGE);
+  });
+  const pageCount = Math.max(1, Math.ceil(students.length / STUDENTS_PER_PAGE));
+  const page = Math.min(requestedPage, pageCount - 1);
+  const start = page * STUDENTS_PER_PAGE;
+  return { page, pageCount, start, setPage, visible: students.slice(start, start + STUDENTS_PER_PAGE) };
+}
+
+function StudentPages({ pagination, total }) {
+  const { page, pageCount, start, setPage } = pagination;
+  if (pageCount <= 1) return null;
+  return (
+    <nav className="student-pagination" aria-label="Attendance pages">
+      <span aria-live="polite">Showing {start + 1}–{Math.min(start + STUDENTS_PER_PAGE, total)} of {total}</span>
+      <div>
+        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+        <button type="button" disabled={page === pageCount - 1} onClick={() => setPage(page + 1)}>Next</button>
+      </div>
+    </nav>
+  );
+}
 
 export default function ClassAttendance({ focusSid = null }) {
   const currentUser = getCurrentUser();
@@ -19,6 +45,7 @@ export default function ClassAttendance({ focusSid = null }) {
   }
 
   const students = Data.studentsByClass(cl.id).filter(s => s.status !== 'archived');
+  const pagination = useStudentPage(students, focusSid);
   const term     = currentTerm();
   const schoolDates = Data.attendanceDates(term);
   const today = Data.todayDate();
@@ -250,7 +277,7 @@ export default function ClassAttendance({ focusSid = null }) {
               </tr>
             </thead>
             <tbody>
-              {students.map(s => {
+              {pagination.visible.map(s => {
                 const st     = draft[s.id]?.[week]?.[day] || '';
                 const pct    = Academic.attendancePct(s.id, term);
                 const pctNum = parseInt(pct, 10);
@@ -293,6 +320,7 @@ export default function ClassAttendance({ focusSid = null }) {
             </tbody>
           </table>
         </div>
+        <StudentPages pagination={pagination} total={students.length} />
       </div>
 
       {/* Weekly rollup — re-reads Data after each save via v prop */}
@@ -305,6 +333,7 @@ export default function ClassAttendance({ focusSid = null }) {
 }
 
 function WeeklySummary({ students, cl, term, focusSid, v: _v }) {
+  const pagination = useStudentPage(students, focusSid);
   return (
     <div className="panel mt16">
       <div className="panel-heading">
@@ -329,7 +358,7 @@ function WeeklySummary({ students, cl, term, focusSid, v: _v }) {
             </tr>
           </thead>
           <tbody>
-            {students.map(s => {
+            {pagination.visible.map(s => {
               const saved  = Data.studentAttendance(s.id, term);
               const total  = Object.values(saved).reduce((a, b) => a + b, 0);
               const pct    = Academic.attendancePct(s.id, term);
@@ -359,11 +388,13 @@ function WeeklySummary({ students, cl, term, focusSid, v: _v }) {
           </tbody>
         </table>
       </div>
+      <StudentPages pagination={pagination} total={students.length} />
     </div>
   );
 }
 
 function MonthlySummary({ students, cl, term, focusSid, v: _v }) {
+  const pagination = useStudentPage(students, focusSid);
   const months = students.map(s => Academic.monthlyAttendance(s.id, term));
   const blockCount = months.reduce((max, m) => Math.max(max, m.length), 0);
   if (!blockCount) return null;
@@ -392,7 +423,8 @@ function MonthlySummary({ students, cl, term, focusSid, v: _v }) {
             </tr>
           </thead>
           <tbody>
-            {students.map((s, si) => {
+            {pagination.visible.map((s, index) => {
+              const si = pagination.start + index;
               const pct    = Academic.attendancePct(s.id, term);
               const pctNum = parseInt(pct, 10) || 0;
               return (
@@ -420,6 +452,7 @@ function MonthlySummary({ students, cl, term, focusSid, v: _v }) {
           </tbody>
         </table>
       </div>
+      <StudentPages pagination={pagination} total={students.length} />
     </div>
   );
 }

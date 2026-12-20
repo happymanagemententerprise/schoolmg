@@ -433,8 +433,18 @@
         <article class="stat-card accent-blue"><div class="stat-top"><span class="stat-label">Parents</span></div><strong id="accounting-parents">—</strong></article>
       </section>
       <section class="panel mt16">
-        <div class="panel-heading"><div><p class="eyebrow">Subscription estimates</p><h2>Estimated remittance per term</h2></div></div>
-        <p class="role-muted">Based on active students, the school’s price per student and its discount. Active and past due subscriptions are included. Payments and outstanding balances are not recorded here.</p>
+        <div class="panel-heading"><div><p class="eyebrow">School payment summary</p><h2>Amount to pay</h2></div>
+          <select id="accounting-payable-school" class="select-inline" aria-label="School payment summary"></select></div>
+        <div class="accounting-payable" aria-live="polite">
+          <span id="accounting-payable-period">Selected billing period</span>
+          <strong id="accounting-payable-amount">—</strong>
+          <p id="accounting-payable-term" class="role-muted"></p>
+          <div id="accounting-payable-lines" class="mt8"></div>
+        </div>
+      </section>
+      <section class="panel mt16">
+        <div class="panel-heading"><div><p class="eyebrow">Subscription estimates</p><h2>Platform amount per term</h2></div></div>
+        <p class="role-muted">Includes the student plan price plus ₦1,000 per teacher and ₦1,000 per parent each term. The plan discount applies to the student charge. Active and past due subscriptions are included. Payments and outstanding balances are not recorded here.</p>
         <div id="accounting-currency-totals" class="mt16" aria-live="polite"></div>
       </section>
       <section class="panel table-panel mt16">
@@ -442,7 +452,7 @@
           <input id="accounting-search" type="search" class="select-inline" placeholder="Search schools" aria-label="Search school accounts"></div>
         <div id="accounting-feedback" class="form-feedback mt8" role="status" hidden></div>
         <div class="table-wrap mt16"><table>
-          <thead><tr><th>School</th><th>Students</th><th>Teachers</th><th>Parents</th><th>Plan</th><th>Price / student</th><th>Discount</th><th>Est. / term</th><th>Est. prepaid</th><th>Status</th></tr></thead>
+          <thead><tr><th>School</th><th>Students</th><th>Teachers</th><th>Parents</th><th>Plan</th><th>Discount</th><th>Amount / term</th><th>Subscription</th><th>Details &amp; actions</th></tr></thead>
           <tbody id="accounting-rows"></tbody>
         </table></div>
       </section>
@@ -680,6 +690,13 @@
               <tbody id="admin-student-table"></tbody>
             </table>
           </div>
+          <nav id="admin-student-pagination" class="student-pagination" aria-label="Student progress pages" hidden>
+            <span id="admin-student-page-label" aria-live="polite"></span>
+            <div>
+              <button type="button" id="admin-student-prev">Previous</button>
+              <button type="button" id="admin-student-next">Next</button>
+            </div>
+          </nav>
         </article>
         <article class="panel admin-operations-panel">
           <section class="admin-operations-section">

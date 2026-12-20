@@ -165,22 +165,44 @@ function renderAdminAttendanceChart(students, term) {
   renderRaphaelChart(root.querySelector('#admin-attendance-raphael'), { title: 'Attendance trend', points, type: 'line' });
 }
 
-export function renderAdminStudentTable(query = '') {
+const ADMIN_STUDENT_PAGE_SIZE = 25;
+let adminStudentPage = 0;
+let adminStudentQuery = '';
+
+export function renderAdminStudentTable(query = $('admin-student-search')?.value || '') {
   const term = currentTerm();
-  const q    = query.toLowerCase();
-  const list = Data.students().filter(s =>
+  const q = String(query).trim().toLowerCase();
+  if (q !== adminStudentQuery) {
+    adminStudentQuery = q;
+    adminStudentPage = 0;
+  }
+  const matches = Data.students().filter(s =>
     s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q))
+    .map(student => ({ student, average: Academic.termAverage(student.id, term) }))
     .sort((a, b) => {
-      const averageGap = Academic.termAverage(a.id, term) - Academic.termAverage(b.id, term);
+      const averageGap = a.average - b.average;
       if (averageGap) return averageGap;
-      return (parseInt(Academic.attendancePct(a.id, term), 10) || 0) -
-        (parseInt(Academic.attendancePct(b.id, term), 10) || 0);
+      return (parseInt(Academic.attendancePct(a.student.id, term), 10) || 0) -
+        (parseInt(Academic.attendancePct(b.student.id, term), 10) || 0) ||
+        a.student.name.localeCompare(b.student.name);
     });
+  const pages = Math.max(1, Math.ceil(matches.length / ADMIN_STUDENT_PAGE_SIZE));
+  adminStudentPage = Math.min(adminStudentPage, pages - 1);
+  const first = adminStudentPage * ADMIN_STUDENT_PAGE_SIZE;
+  const list = matches.slice(first, first + ADMIN_STUDENT_PAGE_SIZE);
+  const pager = $('admin-student-pagination');
+  if (pager) {
+    pager.hidden = pages <= 1;
+    $('admin-student-page-label').textContent = `Showing ${first + 1}–${first + list.length} of ${matches.length}`;
+    $('admin-student-prev').disabled = adminStudentPage === 0;
+    $('admin-student-next').disabled = adminStudentPage >= pages - 1;
+    $('admin-student-prev').onclick = () => { adminStudentPage--; renderAdminStudentTable(q); };
+    $('admin-student-next').onclick = () => { adminStudentPage++; renderAdminStudentTable(q); };
+  }
 
   $('admin-student-table').innerHTML = list.length
-    ? list.map(s => {
+    ? list.map(({ student: s, average: avg }) => {
         const cl     = Data.cls(s.classId);
-        const avg    = Academic.termAverage(s.id, term);
         const status = Academic.promotionStatus(s.id, term);
         const cPos   = classRank(s.id, term);
         const yPos   = yearRank(s.id, term);
@@ -194,7 +216,7 @@ export function renderAdminStudentTable(query = '') {
           <td><span class="status ${statusClass(status)}">${status}</span></td>
         </tr>`;
       }).join('')
-    : '<tr><td colspan="7" class="muted-cell">No students match.</td></tr>';
+    : '<tr><td colspan="6" class="muted-cell">No students match.</td></tr>';
 
   bindStudentRowMenus();
 }
@@ -207,7 +229,7 @@ export function studentAvatar(s, className = 'student-avatar') {
   const tag = s?.id ? 'button' : 'span';
   if (s?.photoUrl) {
     const pathAttr = s.photoPath ? ` data-photo-path="${esc(s.photoPath)}"` : '';
-    return `<${tag}${attrs} class="${className} has-photo"><img src="${esc(s.photoUrl)}"${pathAttr} alt=""></${tag}>`;
+    return `<${tag}${attrs} class="${className} has-photo"><img src="${esc(s.photoUrl)}"${pathAttr} loading="lazy" decoding="async" alt=""></${tag}>`;
   }
   return `<${tag}${attrs} class="${className} ${toneClass(s?.tone || 'blue')}">${s?.initials || ''}</${tag}>`;
 }
@@ -1153,7 +1175,9 @@ export function renderAdminClasses() {
     }));
     $all('[data-class-timetable]').forEach(btn => btn.addEventListener('click', () => {
       closeMenus();
-      import('../router.js').then(({ showView, renderView }) => {
+      import('../router.js').then(async ({ showView }) => {
+        try { await Data.ensureViewData('view-admin-timetable'); }
+        catch (error) { toast(error.message || 'Could not load the timetable.', 'error'); return; }
         showView('view-admin-timetable');
         renderAdminTimetable(btn.dataset.classTimetable);
       });
@@ -2596,7 +2620,9 @@ export async function runClosePool() {
 
 export async function runStartNewSession() {
   const currentUser = getCurrentUser();
-  const next = await Data.startNewSession({ userId: currentUser.id });
+  let next;
+  try { next = await Data.startNewSession({ userId: currentUser.id }); }
+  catch (error) { toast(error.message || 'Could not load the session data.', 'error'); return; }
   if (!next) { toast('Publish the final term results before starting the next session.', 'error'); return; }
   toast(`Started ${next.name}. Reloading…`);
   setTimeout(() => location.reload(), 600);
