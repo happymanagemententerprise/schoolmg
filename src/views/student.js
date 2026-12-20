@@ -19,13 +19,51 @@ import StudentResults from '../react/components/StudentResults.jsx';
 // Private photo URLs are short-lived; refresh just this image when it expires.
 document.addEventListener('error', async event => {
   const img = event.target;
-  if (!img || img.tagName !== 'IMG' || !img.dataset.photoPath) return;
-  try {
-    const resolved = await Data.resolvePrivateMedia([img.dataset.photoPath]);
-    const fresh = resolved[img.dataset.photoPath]?.url;
-    if (fresh) img.src = fresh;
-  } catch { /* Non-fatal: initials remain available as the fallback. */ }
+  if (!img || img.tagName !== 'IMG' || !img.closest('#std-avatar')) return;
+  const avatar = img.closest('#std-avatar');
+  if (img.dataset.photoPath && !img.dataset.photoRetried) {
+    img.dataset.photoRetried = 'true';
+    try {
+      const resolved = await Data.resolvePrivateMedia([img.dataset.photoPath]);
+      const fresh = resolved[img.dataset.photoPath]?.url;
+      if (fresh && fresh !== img.src) { img.src = fresh; return; }
+    } catch { /* Fall back to the student's initials below. */ }
+  }
+  avatar.className = `avatar ${img.dataset.photoTone || 'avatar-blue'}`;
+  avatar.textContent = img.dataset.photoInitials || '?';
 }, true);
+
+function renderStudentAvatar(student) {
+  const avatar = $('std-avatar');
+  const showInitials = () => {
+    avatar.textContent = student.initials;
+    avatar.className = `avatar ${toneClass(student.tone)}`;
+  };
+  const showPhoto = url => {
+    const pathAttr = student.photoPath ? ` data-photo-path="${esc(student.photoPath)}"` : '';
+    avatar.innerHTML = `<img src="${esc(url)}"${pathAttr} data-photo-initials="${esc(student.initials)}" data-photo-tone="${esc(toneClass(student.tone))}" alt="${esc(student.name)}">`;
+    avatar.className = 'avatar has-photo';
+  };
+
+  if (student.photoUrl) {
+    showPhoto(student.photoUrl);
+    return;
+  }
+
+  showInitials();
+  if (!student.photoPath) return;
+
+  // Retry on dashboard entry in case the initial signed-URL lookup ran before
+  // the auth session was ready. The student always sees initials meanwhile.
+  Data.resolvePrivateMedia([student.photoPath]).then(resolved => {
+    const fresh = resolved[student.photoPath]?.url;
+    if (fresh && avatar.isConnected && String(getCurrentUser()?.studentId) === String(student.id)) {
+      student.photoUrl = fresh;
+      student.photoExpiresAt = resolved[student.photoPath]?.expiresAt || null;
+      showPhoto(fresh);
+    }
+  }).catch(() => {});
+}
 
 // ── Student dashboard ─────────────────────────────────────────
 export function renderStudentDashboard() {
@@ -46,14 +84,7 @@ export function renderStudentDashboard() {
   $('std-welcome').textContent      = `Welcome back, ${s.name.split(' ')[0]}.`;
   $('std-name').textContent         = s.name;
   $('std-class').textContent        = `${cl?.name || '—'} · ${Data.session().name}${cl?.stream ? ' · ' + cl.stream : ''}`;
-  if (s.photoUrl) {
-    const pathAttr = s.photoPath ? ` data-photo-path="${esc(s.photoPath)}"` : '';
-    $('std-avatar').innerHTML = `<img src="${esc(s.photoUrl)}"${pathAttr} alt="${esc(s.name)}">`;
-    $('std-avatar').className = 'avatar has-photo';
-  } else {
-    $('std-avatar').textContent = s.initials;
-    $('std-avatar').className   = `avatar ${toneClass(s.tone)}`;
-  }
+  renderStudentAvatar(s);
   $('std-stat-avg').textContent     = Data.published(term) ? avg + '%' : '—';
   $('std-stat-avg-note').textContent = Data.published(term)
     ? `Grade ${gradeLabel(avg)} · ${[check.enPass, check.maPass, check.avgPass].filter(Boolean).length} of 3 met`

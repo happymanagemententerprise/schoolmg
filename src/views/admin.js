@@ -3,6 +3,7 @@
 // ============================================================
 
 import { Data, Academic, Progression, Timetable, Growth } from '../data/index.js';
+import { renderRaphaelChart } from '../charts/raphael.js';
 import { campusApi } from '../campus-api.js';
 import { getCurrentUser } from '../state.js';
 import {
@@ -148,7 +149,7 @@ function renderAdminAttendanceChart(students, term) {
     });
   });
 
-  const points = [...periods.entries()].sort((a, b) => a[0] - b[0]).map(([, period]) => ({
+  const points = [...periods.entries()].filter(([, period]) => period.possible > 0).sort((a, b) => a[0] - b[0]).map(([, period]) => ({
     label: `Weeks ${period.first}–${period.last}`,
     value: period.possible ? Math.round(period.present / period.possible * 100) : 0
   }));
@@ -158,23 +159,10 @@ function renderAdminAttendanceChart(students, term) {
     return;
   }
 
-  const xAt = index => points.length === 1 ? 350 : 54 + index * (612 / (points.length - 1));
-  const yAt = value => 158 - (Math.max(0, Math.min(100, value)) * 1.28);
-  const line = points.map((point, index) => `${index ? 'L' : 'M'} ${xAt(index)} ${yAt(point.value)}`).join(' ');
-  const fill = `${line} L ${xAt(points.length - 1)} 158 L ${xAt(0)} 158 Z`;
-  const grid = [0, 25, 50, 75, 100].map(value => {
-    const y = yAt(value);
-    return `<g class="admin-chart-gridline"><line x1="46" y1="${y}" x2="680" y2="${y}"/><text x="0" y="${y + 4}">${value}%</text></g>`;
-  }).join('');
-  const labels = points.map((point, index) => `<text class="admin-chart-period-label" x="${xAt(index)}" y="190" text-anchor="middle">${point.label}</text>`).join('');
-  const markers = points.map((point, index) => `<circle class="admin-chart-marker" cx="${xAt(index)}" cy="${yAt(point.value)}" r="4"><title>${point.label}: ${point.value}% attendance</title></circle>`).join('');
-
+  const change = points.at(-1).value - points[0].value;
   root.innerHTML = `<div class="admin-chart-legend"><span><i></i>Present or late</span><strong>${points.at(-1).value}% <small>latest period</small></strong></div>
-    <svg class="admin-attendance-svg" viewBox="0 0 700 208" role="img" aria-labelledby="admin-attendance-title admin-attendance-desc" preserveAspectRatio="none">
-      <title id="admin-attendance-title">Average attendance by four-week period</title><desc id="admin-attendance-desc">${points.map(point => `${point.label}: ${point.value}%`).join('; ')}</desc>
-      <defs><linearGradient id="admin-attendance-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#438b82" stop-opacity=".2"/><stop offset="100%" stop-color="#438b82" stop-opacity=".015"/></linearGradient></defs>
-      ${grid}<path class="admin-chart-area" d="${fill}"/><path class="admin-chart-line" d="${line}"/>${markers}${labels}
-    </svg>`;
+    <p class="chart-trend">${points.length > 1 ? `${change > 0 ? '+' : ''}${change} percentage points since the first period` : 'One period recorded'}</p><div id="admin-attendance-raphael"></div>`;
+  renderRaphaelChart(root.querySelector('#admin-attendance-raphael'), { title: 'Attendance trend', points, type: 'line' });
 }
 
 export function renderAdminStudentTable(query = '') {
@@ -412,6 +400,39 @@ export function renderUploadToggles() {
     Data.saveSession(s);
     renderUploadToggles();
     toast(`${labels[btn.dataset.upload]} upload ${s.uploadOpen[btn.dataset.upload] ? 'opened' : 'closed'}.`);
+  }));
+  renderLockedGradeUnlocks();
+}
+
+function renderLockedGradeUnlocks() {
+  const body = $('admin-locked-grades');
+  if (!body) return;
+  const fields = { midterm: 'Mid-term', test: 'Second-half CA', exam: 'Exam' };
+  const terms = Data.session()?.terms || [];
+  const rows = [];
+  for (const student of Data.students()) {
+    const scores = Data.studentScores(student.id);
+    for (const [subjectId, byTerm] of Object.entries(scores)) {
+      for (const [termNo, mark] of Object.entries(byTerm || {})) {
+        const term = terms.find(t => Number(t.term) === Number(termNo));
+        if (!term) continue;
+        for (const [field, label] of Object.entries(fields)) {
+          if (!mark?.locks?.[field]) continue;
+          const score = field === 'midterm' ? mark.midterm : field === 'test' ? mark.test : mark.exam;
+          rows.push(`<tr><td>${esc(student.name)}</td><td>${esc(Data.cls(student.classId)?.name || '—')}</td>
+            <td>${esc(Data.subject(subjectId)?.name || '—')}</td><td>${esc(term.name || `Term ${termNo}`)}</td>
+            <td>${label}</td><td>${score ?? '—'}</td><td><button type="button" class="btn-sm-save" data-admin-unlock-grade="${field}" data-student="${student.id}" data-subject="${subjectId}" data-term="${termNo}">Unlock</button></td></tr>`);
+        }
+      }
+    }
+  }
+  body.innerHTML = rows.length ? rows.join('') : '<tr><td colspan="7" class="muted-cell">No locked marks to review.</td></tr>';
+  $all('[data-admin-unlock-grade]').forEach(button => button.addEventListener('click', async () => {
+    button.disabled = true;
+    const ok = await Data.unlockGradeAssessment(button.dataset.student, button.dataset.subject,
+      Number(button.dataset.term), button.dataset.adminUnlockGrade);
+    if (ok) { toast('Assessment unlocked. The teacher can correct it while the upload window is open.'); renderLockedGradeUnlocks(); }
+    else { button.disabled = false; toast('Could not unlock this assessment.', 'error'); }
   }));
 }
 

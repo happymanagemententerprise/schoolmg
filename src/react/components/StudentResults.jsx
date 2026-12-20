@@ -15,6 +15,8 @@ import {
 } from '../../utils.js';
 import SessionSelector from './SessionSelector.jsx';
 import PreviousSessionPanel from './PreviousSessionPanel.jsx';
+import RaphaelChart from './RaphaelChart.jsx';
+import { assessmentPoints } from '../../charts/academic.js';
 import { termNameOf } from '../../views/shared.js';
 
 // ── Main component ───────────────────────────────────────────
@@ -26,6 +28,8 @@ export default function StudentResults() {
   const [selectedSessionId,   setSelectedSessionId]   = useState(null);
   const [selectedSessionName, setSelectedSessionName] = useState(null);
   const [activeTerm, setActiveTerm] = useState(currentTerm());
+  const [trendSubject, setTrendSubject] = useState('');
+  const [assessmentSubject, setAssessmentSubject] = useState('');
 
   const session = Data.session();
 
@@ -86,6 +90,18 @@ export default function StudentResults() {
   const t1ById   = Object.fromEntries(t1Scores.map(s => [s.subjectId, s.score]));
 
   const pm = passMark();
+  const subjectPoints = scores.filter(s => s.score !== null).map(s => ({ label: s.name, value: s.score }));
+  const assessmentSubjects = scores.filter(s => Data.studentScores(sid)[s.subjectId]?.[displayTerm]);
+  const assessmentId = assessmentSubjects.some(s => String(s.subjectId) === assessmentSubject)
+    ? assessmentSubject : String(assessmentSubjects[0]?.subjectId || '');
+  const assessmentTotal = assessmentId ? Academic.subjectScore(sid, assessmentId, displayTerm) : null;
+  const trendPoints = visibleTerms.filter(t => Data.published(t.term)).map(t => {
+    const termScores = Academic.termScores(sid, t.term);
+    const score = trendSubject
+      ? termScores.find(s => String(s.subjectId) === String(trendSubject))?.score ?? null
+      : termScores.some(s => s.score !== null) ? Academic.termAverage(sid, t.term) : null;
+    return { label: t.name || `Term ${t.term}`, value: score };
+  });
 
   return (
     <>
@@ -140,6 +156,24 @@ export default function StudentResults() {
             </select>
           </div>
 
+          <section className="chart-panel mt16" aria-label="Performance charts">
+            <div className="chart-grid">
+              <article><h3>Subject scores</h3><p className="role-muted">Published scores for the selected term</p>
+                <RaphaelChart title="Subject scores" points={subjectPoints} /></article>
+              <article><div className="panel-heading"><h3>Progress across terms</h3>
+                <select className="select-inline" aria-label="Progress subject" value={trendSubject} onChange={e => setTrendSubject(e.target.value)}>
+                  <option value="">Overall average</option>
+                  {scores.map(s => <option key={s.subjectId} value={s.subjectId}>{s.name}</option>)}
+                </select></div>
+                <RaphaelChart title="Term progress" points={trendPoints} type="line" /></article>
+              <article><div className="panel-heading"><h3>Assessment comparison</h3>
+                <select className="select-inline" aria-label="Assessment subject" value={assessmentId} onChange={e => setAssessmentSubject(e.target.value)}>
+                  {assessmentSubjects.length ? assessmentSubjects.map(s => <option key={s.subjectId} value={s.subjectId}>{s.name}</option>) : <option value="">No scores</option>}
+                </select></div>
+                <p className="role-muted">{assessmentTotal === null ? 'Total pending' : `Total ${assessmentTotal}% · Grade ${gradeLabel(assessmentTotal)}`}</p>
+                <RaphaelChart title="Assessment comparison" points={assessmentId ? assessmentPoints(sid, assessmentId, displayTerm) : []} /></article>
+            </div>
+          </section>
           <div className="table-wrap">
             <table>
               <thead>

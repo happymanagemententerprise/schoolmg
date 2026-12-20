@@ -106,7 +106,7 @@ export function restoreProductBranding() {
 }
 
 export function applySchoolBranding() {
-  const school = Data.activeSchool?.();
+  const school = Data.activeSchool?.() || Data.publicTenantBrand?.();
   const demo = !!Data.isDemoMode?.();
   document.body.classList.toggle('demo-document-brand', demo);
   if (demo || !school || getCurrentUser()?.platformOwner) {
@@ -207,6 +207,7 @@ export function navForUser(user) {
   ];
   if (user?.role === 'SaaS Owner') return [
     { page: 'view-owner-schools', label: 'Schools', icon: 'S' },
+    { page: 'view-owner-accounting', label: 'Accounting', icon: 'A' },
     { page: 'view-owner-onboarding', label: 'Onboard school', icon: '+' }
   ];
   if (user?.role === 'Security Guard') {
@@ -508,6 +509,13 @@ export function openPasswordRecovery(email = '') {
 }
 
 export function login(user) {
+  if (Data.tenantSlug?.() && !Data.tenantMatchesActiveSchool?.()) {
+    const message = 'This account does not have access to this school. Open your own school link or contact the school office.';
+    const status = $('login-status');
+    if (status) { status.hidden = false; status.className = 'login-status error'; status.textContent = message; }
+    Alpine.store('loginError', message);
+    return false;
+  }
   setCurrentUser(user);
   Data.startRealtime();
   const demoBanner = $('demo-mode-banner');
@@ -608,7 +616,7 @@ export function buildNav(user) {
 
 function navGroupsForUser(user, items) {
   const definitions = {
-    'SaaS Owner': [['Platform', ['view-owner-schools', 'view-owner-onboarding']]],
+    'SaaS Owner': [['Platform', ['view-owner-schools', 'view-owner-accounting', 'view-owner-onboarding']]],
     Administrator: [
       ['Today', ['view-admin-overview']],
       ['People', ['view-admin-people', 'view-campus', 'view-admin-recognition']],
@@ -780,7 +788,7 @@ export function resetTenantBranding() {
 }
 
 export function applyTenantBranding() {
-  const school = Data.activeSchool();
+  const school = Data.activeSchool() || Data.publicTenantBrand?.();
   if (!school) return;
   const root = document.documentElement;
 

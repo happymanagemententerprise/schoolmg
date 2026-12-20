@@ -9,6 +9,10 @@ project_id = "schoolmg"
 [functions.campus-api]
 verify_jwt = false
 
+# pg_cron authenticates push dispatch with PUSH_DISPATCH_SECRET in the handler.
+[functions.push-dispatch]
+verify_jwt = false
+
 [api]
 enabled = true
 # Port to use for the API URL.

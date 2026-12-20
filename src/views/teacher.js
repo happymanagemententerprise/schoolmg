@@ -3,6 +3,8 @@
 // ============================================================
 
 import { Data, Academic, Progression, Timetable } from '../data/index.js';
+import { renderRaphaelChart } from '../charts/raphael.js';
+import { assessmentPoints, teacherPerformance } from '../charts/academic.js';
 import { getCurrentUser } from '../state.js';
 import { campusApi } from '../campus-api.js';
 import {
@@ -63,6 +65,7 @@ export function renderSubjectDashboard() {
   const cl         = myClassRecord(currentUser);
   const mySubjects = [...new Map(pairs.map(p => [p.subjectId, p.subject])).values()];
   const myClasses  = [...new Map(pairs.map(p => [p.classId, p.cls])).values()];
+  renderTeacherPerformance(pairs, myClasses, sess.currentTerm, !customAssignments);
 
   const roleDesc = isHOD(currentUser)
     ? `HOD · ${myDepartments(currentUser).map(d => d.name).join(', ') || 'no department'} · ${pairs.length} subject/class`
@@ -154,6 +157,47 @@ export function renderSubjectDashboard() {
   }
 
   initWeeklyTopicsComposer();
+}
+
+function renderTeacherPerformance(pairs, classes, term, enabled) {
+  const panel = $('teacher-performance-panel');
+  if (!panel) return;
+  panel.hidden = !enabled;
+  if (!enabled) return;
+  const select = $('teacher-chart-class');
+  const previous = select.value;
+  select.innerHTML = '<option value="">All my classes</option>' + classes
+    .map(cl => `<option value="${esc(cl.id)}">${esc(cl.name)}</option>`).join('');
+  if (classes.some(cl => String(cl.id) === previous)) select.value = previous;
+  const draw = () => {
+    const { averages, passes, distribution } = teacherPerformance(pairs, select.value, term, passMark());
+    renderRaphaelChart($('teacher-average-chart'), { title: 'Average by subject', points: averages });
+    renderRaphaelChart($('teacher-pass-chart'), { title: 'Pass rate by subject', points: passes });
+    renderRaphaelChart($('teacher-distribution-chart'), { title: 'Score distribution', points: distribution, type: 'distribution', suffix: ' entries' });
+  };
+  select.onchange = draw;
+  draw();
+}
+
+function renderAssessmentComparison(rows, subjectId, term) {
+  const select = $('assessment-chart-student');
+  const root = $('assessment-chart');
+  const total = $('assessment-chart-total');
+  if (!select || !root || !total) return;
+  const previous = select.value;
+  select.innerHTML = rows.length ? rows.map(({ s, cid }) =>
+    `<option value="${esc(s.id)}">${esc(s.name)} · ${esc(Data.cls(cid)?.name || '')}</option>`).join('')
+    : '<option value="">No students</option>';
+  if (rows.some(({ s }) => String(s.id) === previous)) select.value = previous;
+  const draw = () => {
+    const sid = select.value;
+    const score = sid ? Academic.subjectScore(sid, subjectId, term) : null;
+    total.textContent = score === null ? 'Total and grade appear when all configured marks are available.'
+      : `Total ${score}% · Grade ${gradeLabel(score)}`;
+    renderRaphaelChart(root, { title: 'Assessment comparison', points: sid ? assessmentPoints(sid, subjectId, term) : [] });
+  };
+  select.onchange = draw;
+  draw();
 }
 
 // ── Weekly topics ─────────────────────────────────────────────
@@ -320,6 +364,14 @@ export function renderSubjectScores() {
   const scoresTable = $('st-scores-table');
   if (!scoresTable.dataset.listenerBound) {
     scoresTable.dataset.listenerBound = '1';
+    scoresTable.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-unlock-grade]');
+      if (!btn || !isAdmin(getCurrentUser())) return;
+      btn.disabled = true;
+      const ok = await Data.unlockGradeAssessment(btn.dataset.sid, btn.dataset.sub, Number(btn.dataset.term), btn.dataset.unlockGrade);
+      if (ok) { toast('Assessment unlocked for correction.'); draw(); }
+      else { btn.disabled = false; toast('Could not unlock this assessment.', 'error'); }
+    });
     scoresTable.addEventListener('change', async e => {
       const inp = e.target.closest('input.score-input');
       if (!inp) return;
@@ -379,8 +431,8 @@ export function renderSubjectScores() {
       let ok = false;
       try {
         ok = partsPayload
-          ? await Data.saveGrade(sid, sub, +t, midterm, ca, exam, partsPayload)
-          : await Data.saveGrade(sid, sub, +t, midterm, ca, exam);
+          ? await Data.saveGrade(sid, sub, +t, midterm, ca, exam, partsPayload, ['midterm'])
+          : await Data.saveGrade(sid, sub, +t, midterm, ca, exam, undefined, [type]);
       } catch { ok = false; }
       finally { inp.disabled = false; }
       if (ok) {
@@ -399,6 +451,7 @@ export function renderSubjectScores() {
   function draw() {
     const subjectId = subSel.value;
     if (!subjectId) {
+      renderAssessmentComparison([], '', +termSel.value);
       $('st-scores-table').innerHTML = '<tr><td colspan="7" class="muted-cell">No subjects are assigned to you.</td></tr>';
       $('st-scores-meta').textContent = '';
       clearScoreFeedback();
@@ -431,6 +484,13 @@ export function renderSubjectScores() {
     const examOpen = sess?.uploadOpen?.exam  ?? false;
 
     const rows = classIds.flatMap(cid => Data.studentsByClass(cid).map(s => ({ s, cid })));
+    renderAssessmentComparison(rows, subjectId, term);
+    const scoreCell = (s, field, value, open, type) => {
+      const locked = !!Data.studentScores(s.id)[subjectId]?.[term]?.locks?.[field];
+      if (locked) return `<span>${value ?? '—'} <small class="read-only-badge">Saved</small>${isAdmin(getCurrentUser()) ? ` <button type="button" class="btn-sm-save" data-unlock-grade="${field}" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}">Unlock</button>` : ''}</span>`;
+      if (!open) return value ?? '—';
+      return `<input class="score-input" type="number" min="0" max="${limits[field]}" value="${value ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="${type}">`;
+    };
     $('st-scores-meta').textContent =
       `${subject?.name} · ${classId ? Data.cls(classId)?.name : `${classIds.length} classes you teach`} · Term ${term}`;
 
@@ -447,20 +507,16 @@ export function renderSubjectScores() {
           const total = Academic.subjectScore(s.id, subjectId, term);
           const grade = total !== null ? gradeLabel(total) : '—';
           const pass  = total !== null && total >= passMark();
-          const midtermCell = midtermOpen
+          const midtermCell = (midtermParts.length && midtermOpen && !entry?.locks?.midterm)
             ? (midtermParts.length
               ? `<div class="score-parts">${midtermParts.map(part => `<label class="score-part">
                   <span>${esc(part.label)} <small>/ ${part.max}</small></span>
                   <input class="score-input" type="number" min="0" max="${part.max}" value="${entry?.parts?.[part.key] ?? ''}" placeholder="0" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm-part" data-part="${esc(part.key)}">
                 </label>`).join('')}<small class="score-parts-total">= ${midterm ?? 0} / ${limits.midterm}</small></div>`
               : `<input class="score-input" type="number" min="0" max="${limits.midterm}" value="${midterm ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="midterm">`)
-            : (midterm ?? '—');
-          const caCell = caOpen
-            ? `<input class="score-input" type="number" min="0" max="${limits.test}" value="${ca ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="test">`
-            : (ca ?? '—');
-          const examCell = examOpen
-            ? `<input class="score-input" type="number" min="0" max="${limits.exam}" value="${exam ?? ''}" placeholder="—" data-sid="${s.id}" data-sub="${subjectId}" data-term="${term}" data-type="exam">`
-            : (exam ?? '—');
+            : scoreCell(s, 'midterm', midterm, midtermOpen, 'midterm');
+          const caCell = scoreCell(s, 'test', ca, caOpen, 'test');
+          const examCell = scoreCell(s, 'exam', exam, examOpen, 'exam');
           return `<tr>
             <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
             <td>${esc(Data.cls(cid)?.name || '—')}</td>
@@ -696,6 +752,7 @@ export async function processScoreUpload(file) {
       let ca      = existing.test ?? 0;
       let exam    = existing.exam ?? 0;
       let parts;
+      const changedFields = new Set();
       sheet.compCols.forEach(({ comp, colIndex, field }, idx) => {
         if (colIndex < 0 || field !== 'midterm' && field !== 'test' && field !== 'exam') return;
         // A blank cell leaves the saved mark untouched. A supplied mid-term
@@ -704,12 +761,14 @@ export async function processScoreUpload(file) {
         const raw = compValues[idx]?.raw;
         if (raw == null || String(raw).trim() === '') return;
         const value = clamped[idx];
+        changedFields.add(field);
         if (field === 'midterm') { midterm = value; parts = null; }
         else if (field === 'test') ca = value;
         else exam = value;
       });
 
-      const ok = await Data.saveGrade(student.id, subjectId, term, midterm, ca, exam, parts);
+      if (!changedFields.size) { skipped++; continue; }
+      const ok = await Data.saveGrade(student.id, subjectId, term, midterm, ca, exam, parts, [...changedFields]);
       if (ok) saved++; else skipped++;
     }
   }

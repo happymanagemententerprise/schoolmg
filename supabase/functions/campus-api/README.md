@@ -10,6 +10,7 @@ From the repository root, after installing and linking the Supabase CLI:
 
 ```sh
 supabase functions deploy campus-api --project-ref erlhyrswcqpqpqzbgmgb
+supabase functions deploy push-dispatch --project-ref erlhyrswcqpqpqzbgmgb
 ```
 
 In Supabase Dashboard → Edge Functions → Secrets, set `FRONTEND_ORIGINS` to the exact Cloudflare
@@ -25,11 +26,12 @@ Set the Cloudflare Pages build variable `VITE_CAMPUS_API_URL` to
 ## Scheduler
 
 Run [`supabase/scheduler_setup.sql`](../../scheduler_setup.sql) in the Supabase SQL Editor after
-enabling `pg_cron`, `pg_net`, and Vault. Store `campus_scheduler_url` and
-`CAMPUS_SCHEDULER_SECRET` in Vault; the latter must match the Edge Function secret exactly. The SQL
-installs an idempotent once-per-minute Cron job that POSTs to
-`/functions/v1/campus-api/internal/scheduler/tick`. Keep the token in Supabase's server-side
-settings; do not put it in Pages.
+enabling `pg_cron`, `pg_net`, and Vault. Store `campus_scheduler_url`, `CAMPUS_SCHEDULER_SECRET`,
+and `PUSH_DISPATCH_SECRET` in Vault. Each secret must match the corresponding Edge Function secret.
+The SQL installs two idempotent once-per-minute jobs: the campus scheduler tick, and a push
+dispatcher that drains queued teacher alerts from `push_outbox`. Keep both tokens in server-side
+settings; do not put them in Pages or browser code. The dispatcher also needs the VAPID keys listed
+above.
 
 The function-level JWT gateway check is disabled in `supabase/config.toml` because this handler
 validates end-user JWTs itself and the scheduler uses its own secret. Every protected `/api/*`

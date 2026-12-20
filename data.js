@@ -32,6 +32,20 @@ const DEMO_SESSION_KEY = 'hma_local_demo_email';
 const _supabaseFrom = _sb.from.bind(_sb);
 const _supabaseRpc = _sb.rpc.bind(_sb);
 const ACTIVE_SCHOOL_KEY = 'hma_active_school_id';
+const TENANT_BASE_DOMAIN = String(import.meta.env.VITE_TENANT_BASE_DOMAIN || '').trim().toLowerCase().replace(/^\.|\.$/g, '');
+function hostnameSchoolSlug() {
+  const host = String(window.location.hostname || '').toLowerCase().split(':')[0];
+  if (TENANT_BASE_DOMAIN) {
+    const suffix = `.${TENANT_BASE_DOMAIN}`;
+    if (host.endsWith(suffix)) {
+      const label = host.slice(0, -suffix.length);
+      return label && !label.includes('.') ? label : null;
+    }
+  }
+  if (host.endsWith('.localhost')) return host.slice(0, -'.localhost'.length).split('.')[0] || null;
+  return null;
+}
+const _tenantSlug = hostnameSchoolSlug();
 // Baseline modules are on for every school; add-ons must be explicitly granted.
 // The campus gate and gate-first attendance are Premium entitlements, not baseline.
 const BASELINE_FEATURES = new Set([
@@ -452,7 +466,8 @@ function _hydrate(raw) {
       midterm: g.midterm_score == null ? null : Number(g.midterm_score),
       test: Number(g.ca_score) || 0,     // second-half CA, max 20 for the new three-part scheme
       exam: Number(g.exam_score) || 0,    // examination, max 60; legacy CA+exam rows stay identifiable
-      parts: g.midterm_parts && typeof g.midterm_parts === 'object' ? g.midterm_parts : null
+      parts: g.midterm_parts && typeof g.midterm_parts === 'object' ? g.midterm_parts : null,
+      locks: g.assessment_locks && typeof g.assessment_locks === 'object' ? g.assessment_locks : {}
     };
   }
 
@@ -920,8 +935,17 @@ async function loadFromSupabase() {
     additionalColors: Array.isArray(s.additional_colors) ? s.additional_colors : [],
     features: s.features || null
   }));
+  // Slugs are fetched separately so older entitlement views remain compatible.
+  if (_cache.schools.length) {
+    const slugResult = await _supabaseFrom('schools').select('id,slug').in('id', _cache.schools.map(s => s.id));
+    if (!slugResult.error) {
+      const slugs = new Map((slugResult.data || []).map(row => [String(row.id), row.slug]));
+      _cache.schools.forEach(school => { school.slug = slugs.get(String(school.id)) || null; });
+    }
+  }
   const savedSchoolId = localStorage.getItem(ACTIVE_SCHOOL_KEY);
-  _activeSchoolId = accessibleSchools.some(school => String(school.id) === String(savedSchoolId)) ? String(savedSchoolId) : String(accessibleSchools[0].id);
+  const tenantSchool = _tenantSlug ? _cache.schools.find(school => school.slug === _tenantSlug) : null;
+  _activeSchoolId = tenantSchool?.id || (accessibleSchools.some(school => String(school.id) === String(savedSchoolId)) ? String(savedSchoolId) : String(accessibleSchools[0].id));
   localStorage.setItem(ACTIVE_SCHOOL_KEY, _activeSchoolId);
 
   // A real Auth session must never inherit demo/fallback state from an earlier
@@ -1684,6 +1708,12 @@ const Data = {
     if (error) throw new Error(error.message || 'Could not load subscription plans.');
     return data || [];
   },
+  async platformAccounting() {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const { data, error } = await _supabaseRpc('platform_accounting_summary');
+    if (error) throw new Error(error.message || 'Could not load platform accounting.');
+    return data || [];
+  },
   async platformSchoolGroups() {
     if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
     const { data, error } = await _supabaseRpc('platform_school_groups');
@@ -1789,6 +1819,22 @@ const Data = {
     return json;
   },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
+  tenantSlug() { return _tenantSlug; },
+  tenantMatchesActiveSchool() { return !_tenantSlug || this.activeSchool()?.slug === _tenantSlug; },
+  async loadPublicTenantBrand() {
+    if (!_tenantSlug) return null;
+    const { data, error } = await _supabaseRpc('public_school_brand_by_slug', { p_slug: _tenantSlug });
+    if (error) throw error;
+    const brand = Array.isArray(data) ? data[0] : data;
+    if (brand) {
+      const school = { name: brand.name, logoUrl: brand.logo_url, primaryColor: brand.primary_color,
+        additionalColors: Array.isArray(brand.additional_colors) ? brand.additional_colors : [] };
+      _cache.publicTenantBrand = school;
+      return school;
+    }
+    return null;
+  },
+  publicTenantBrand() { return _cache.publicTenantBrand || null; },
   // Local demo only: show every module as a Premium preview. Live schools
   // still resolve features from the DB-backed entitlement view below.
   demoPlan() { return _demoMode ? { code: 'premium', name: 'Premium (demo preview)' } : null; },
@@ -2622,7 +2668,7 @@ const Data = {
   // in-memory cache and the Supabase grades table. `parts` optionally carries
   // the individual tests that make up the mid-term; pass null to clear them or
   // omit the argument to leave the existing breakdown untouched.
-  async saveGrade(studentId, subjectId, term, midterm, ca, exam, parts) {
+  async saveGrade(studentId, subjectId, term, midterm, ca, exam, parts, changedFields = []) {
     const sid  = String(studentId);
     const sub  = String(subjectId);
     const termId = _termIdFromNum(term);
@@ -2663,10 +2709,24 @@ const Data = {
       : Math.min(_maxFor('midterm'), Math.max(0, Number(midterm) || 0));
     const cleanCa      = Math.min(_maxFor('test'),    Math.max(0, Number(ca)      || 0));
     const cleanExam    = Math.min(_maxFor('exam'),     Math.max(0, Number(exam)   || 0));
+    const submitted = [...new Set(changedFields.map(field => field === 'midterm-part' ? 'midterm' : field))]
+      .filter(field => ['midterm', 'test', 'exam'].includes(field));
+    const locks = { ...(previous?.locks || {}) };
     _cache.scores[sid][sub][term] = {
-      midterm: cleanMidterm, test: cleanCa, exam: cleanExam, parts: cleanParts
+      midterm: submitted.includes('midterm') ? cleanMidterm : (previous?.midterm ?? null),
+      test: submitted.includes('test') ? cleanCa : (previous?.test ?? 0),
+      exam: submitted.includes('exam') ? cleanExam : (previous?.exam ?? 0),
+      parts: submitted.includes('midterm') ? cleanParts : (previous?.parts ?? null),
+      locks
     };
     try {
+      const scorePatch = {};
+      if (submitted.includes('midterm')) {
+        scorePatch.midterm_score = cleanMidterm;
+        scorePatch.midterm_parts = cleanParts;
+      }
+      if (submitted.includes('test')) scorePatch.ca_score = cleanCa;
+      if (submitted.includes('exam')) scorePatch.exam_score = cleanExam;
       const { error } = await _sb.from('grades').upsert({
         student_id: Number(sid),
         subject_id: Number(sub),
@@ -2675,12 +2735,11 @@ const Data = {
         // class id the teacher policy sees NULL and rejects every mark.
         class_id:   _student?.classId ? Number(_student.classId) : null,
         school_id:  Data.activeSchool?.()?.id || null,
-        midterm_score: cleanMidterm,
-        ca_score: cleanCa,
-        exam_score: cleanExam,
-        midterm_parts: cleanParts
+        ...scorePatch,
+        submitted_fields: submitted
       }, { onConflict: 'student_id,subject_id,term_id' });
       if (error) throw error;
+      for (const field of submitted) locks[field] = true;
       return true;
     } catch (err) {
       if (_cache.scores[sid]?.[sub]) {
@@ -2690,6 +2749,20 @@ const Data = {
       console.warn('[HMA] grade not saved:', err?.message || err);
       return false;
     }
+  },
+
+  async unlockGradeAssessment(studentId, subjectId, term, field) {
+    if (!['midterm', 'test', 'exam'].includes(field)) return false;
+    const termId = _termIdFromNum(term);
+    if (!termId) return false;
+    const { data, error } = await _sb.rpc('admin_unlock_grade_assessment', {
+      p_student_id: Number(studentId), p_subject_id: Number(subjectId),
+      p_term_id: Number(termId), p_field: field
+    });
+    if (error || data !== true) { console.warn('[HMA] grade unlock rejected:', error?.message || 'No matching grade record.'); return false; }
+    const entry = _cache.scores[String(studentId)]?.[String(subjectId)]?.[term];
+    if (entry) entry.locks = { ...(entry.locks || {}), [field]: false };
+    return true;
   },
 
   // ── Mentors ───────────────────────────────────────────────

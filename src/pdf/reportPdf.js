@@ -204,23 +204,23 @@ export async function downloadReportCardPdf(model) {
 
   // ── achievements ───────────────────────────────────────────
   if (achievements.length) {
-    ensureBlock(doc, 40 + achievements.length * 18, { brand, logo, sessionName, student, termName });
+    ensureBlock(doc, 40 + achievements.length * 24, { brand, logo, sessionName, student, termName });
     doc.text('ACHIEVEMENTS', doc.margin, doc.cursor, {
       size: 8.5, bold: true, color: PDF_COLORS.academy
     });
     doc.cursor += 16;
     const bullet = String.fromCharCode(149);
     achievements.forEach(item => {
-      ensureBlock(doc, 18, { brand, logo, sessionName, student, termName });
+      ensureBlock(doc, item.detail ? 24 : 14, { brand, logo, sessionName, student, termName });
       doc.text(`${bullet}  ${item.label}`, doc.margin + 2, doc.cursor, {
         size: 9, bold: true, color: PDF_COLORS.ink
       });
       if (item.detail) {
-        doc.text(item.detail, doc.margin + 16, doc.cursor, {
+        doc.text(item.detail, doc.margin + 16, doc.cursor + 10, {
           size: 7.5, color: PDF_COLORS.muted
         });
       }
-      doc.cursor += 17;
+      doc.cursor += item.detail ? 24 : 14;
     });
   }
 

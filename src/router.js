@@ -6,6 +6,7 @@ import { getCurrentUser } from './state.js';
 import { $, $q, $all, esc } from './utils.js';
 import { navForUser, logout, requiredFeatureForPage, hasCustomFeature } from './auth.js';
 import { Data } from './data/index.js';
+import { setChartsActiveWithin } from './charts/raphael.js';
 
 // Import all view render functions
 import {
@@ -35,6 +36,7 @@ import {
 import { renderCampus } from './views/campus.js';
 import { renderSessionHistory } from './views/sessionHistory.js';
 import { renderPlatformSchools, renderPlatformOnboarding } from './views/platform.js';
+import { renderPlatformAccounting } from './views/platform-accounting.js';
 import { renderAdminGrading } from './views/grading.js';
 import { renderAdminApprovals } from './views/approvals.js';
 import { renderAdminFeeSetup } from './views/fee-setup.js';
@@ -47,10 +49,11 @@ import { renderSchoolOwnerActivity } from './views/school-owner.js';
 export function showView(pageId) {
   const currentUser = getCurrentUser();
   if (!navForUser(currentUser).some(item => item.page === pageId)) return;
-  $all('.page-wrap').forEach(v => { v.hidden = true; });
+  $all('.page-wrap').forEach(v => { setChartsActiveWithin(v, false); v.hidden = true; });
   const view = $(pageId);
   if (view) {
     view.hidden = false;
+    setChartsActiveWithin(view, true);
     const nav = navForUser(currentUser);
     $('page-title').textContent = nav.find(n => n.page === pageId)?.label || 'Dashboard';
   }
@@ -105,6 +108,7 @@ export function renderView(pageId) {
   }
   ({
     'view-owner-schools':     renderPlatformSchools,
+    'view-owner-accounting':  renderPlatformAccounting,
     'view-owner-onboarding':  renderPlatformOnboarding,
     'view-school-owner-activity': renderSchoolOwnerActivity,
     'view-admin-overview':    renderAdminOverview,

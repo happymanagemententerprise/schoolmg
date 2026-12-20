@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Happy Campus connects school administrators, mentors, parents, and students.">
   <meta name="theme-color" content="#ede8dc">
-  <link rel="stylesheet" href="/src/styles.css">
   <link rel="icon" type="image/svg+xml" href="/icons/hma.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Happy Campus</title>
@@ -41,8 +40,14 @@
   <main id="landing-main" class="landing-board" tabindex="-1">
     <div class="landing-row landing-row-hero">
       <section class="landing-slip landing-hero" aria-labelledby="landing-statement">
-        <h1 id="landing-statement">One record.<br>Every role.</h1>
-        <p class="landing-lede">Happy Campus connects school administration, mentors, parents and students to the same school record &mdash; each role sees only what its work needs.</p>
+        <h1 id="landing-statement">One school.<br>In sync.</h1>
+        <p class="landing-lede">Happy Campus brings school administration, teaching, family access and campus safety into one role-based workspace.</p>
+        <ul class="landing-audience-list" aria-label="Areas of the school workspace">
+          <li>Administration</li>
+          <li>Teaching</li>
+          <li>Family access</li>
+          <li>Campus safety</li>
+        </ul>
         <div class="landing-actions">
           <button type="button" class="landing-cta" data-landing-signin>Sign in</button>
           <button type="button" class="landing-cta landing-cta-quiet" data-landing-demo>View demo</button>
@@ -65,6 +70,12 @@
       </aside>
     </div>
 
+    <details class="landing-section">
+      <summary>
+        <span class="landing-section-number" aria-hidden="true"></span>
+        <span class="landing-section-title">School office records</span>
+        <span class="landing-section-note">People, classes, grading and progression.</span>
+      </summary>
     <div class="landing-row">
       <section class="landing-slip landing-w7" aria-labelledby="landing-office-title">
         <h2 id="landing-office-title" class="landing-slip-title">The office keeps the record.</h2>
@@ -81,7 +92,14 @@
         <p>Fees and invoices, campus safety registers, recognition, and the school setup that ties the session, terms and classes together.</p>
       </aside>
     </div>
+    </details>
 
+    <details class="landing-section">
+      <summary>
+        <span class="landing-section-number" aria-hidden="true"></span>
+        <span class="landing-section-title">Report card example</span>
+        <span class="landing-section-note">See how term results are recorded and published.</span>
+      </summary>
     <div class="landing-row">
       <section class="landing-slip landing-w8" aria-labelledby="landing-report-title">
         <h2 id="landing-report-title" class="landing-slip-title">A report card, row for row.</h2>
@@ -115,7 +133,14 @@
         <p>The same saved mark feeds the class register, the student report, the parent portal and the term's progression checks.</p>
       </aside>
     </div>
+    </details>
 
+    <details class="landing-section">
+      <summary>
+        <span class="landing-section-number" aria-hidden="true"></span>
+        <span class="landing-section-title">Weekly timetable example</span>
+        <span class="landing-section-note">A generated week for Grade 7.</span>
+      </summary>
     <div class="landing-row">
       <section class="landing-slip landing-w10" aria-labelledby="landing-week-title">
         <h2 id="landing-week-title" class="landing-slip-title">The week, pinned.</h2>
@@ -140,7 +165,14 @@
         <p class="landing-scroll-hint">Scroll sideways to see the rest of the week.</p>
       </section>
     </div>
+    </details>
 
+    <details class="landing-section">
+      <summary>
+        <span class="landing-section-number" aria-hidden="true"></span>
+        <span class="landing-section-title">What families can see</span>
+        <span class="landing-section-note">Published results, attendance, timetables and fees.</span>
+      </summary>
     <div class="landing-row">
       <section class="landing-slip landing-w6 landing-offset5" aria-labelledby="landing-family-title">
         <h2 id="landing-family-title" class="landing-slip-title">Families see the published record.</h2>
@@ -154,7 +186,14 @@
         <p class="landing-note">A parent account is linked to its children by the school office.</p>
       </section>
     </div>
+    </details>
 
+    <details class="landing-section">
+      <summary>
+        <span class="landing-section-number" aria-hidden="true"></span>
+        <span class="landing-section-title">Sign in or open the demo</span>
+        <span class="landing-section-note">Use a school account or explore locally.</span>
+      </summary>
     <div class="landing-row landing-row-close">
       <section class="landing-slip landing-close" aria-labelledby="landing-close-title">
         <h2 id="landing-close-title" class="landing-slip-title">Start where you are.</h2>
@@ -166,6 +205,7 @@
         <p class="landing-note">Happy Campus by Happy Management. Local demo changes stay in this browser.</p>
       </section>
     </div>
+    </details>
   </main>
 </div>
 
@@ -378,6 +418,34 @@
         </div>
       </article>
       <article class="panel owner-school-editor" id="owner-school-editor" hidden></article>
+    </div>
+
+    <div class="page-wrap" id="view-owner-accounting" hidden>
+      <section class="welcome-row">
+        <div><p class="eyebrow">SaaS owner console</p><h1>Platform accounting</h1>
+          <p class="subcopy">Review school enrolment, staff and parent counts, and estimated subscription remittances.</p></div>
+        <button type="button" class="btn-primary" id="owner-accounting-refresh">Refresh accounting</button>
+      </section>
+      <section class="stat-grid owner-accounting-stats" aria-label="Accounting totals">
+        <article class="stat-card accent-coral"><div class="stat-top"><span class="stat-label">Schools</span></div><strong id="accounting-schools">—</strong></article>
+        <article class="stat-card accent-blue"><div class="stat-top"><span class="stat-label">Active students</span></div><strong id="accounting-students">—</strong></article>
+        <article class="stat-card accent-green"><div class="stat-top"><span class="stat-label">Teachers</span></div><strong id="accounting-teachers">—</strong></article>
+        <article class="stat-card accent-blue"><div class="stat-top"><span class="stat-label">Parents</span></div><strong id="accounting-parents">—</strong></article>
+      </section>
+      <section class="panel mt16">
+        <div class="panel-heading"><div><p class="eyebrow">Subscription estimates</p><h2>Estimated remittance per term</h2></div></div>
+        <p class="role-muted">Based on active students, the school’s price per student and its discount. Active and past due subscriptions are included. Payments and outstanding balances are not recorded here.</p>
+        <div id="accounting-currency-totals" class="mt16" aria-live="polite"></div>
+      </section>
+      <section class="panel table-panel mt16">
+        <div class="panel-heading"><div><p class="eyebrow">School accounts</p><h2>Remittance breakdown</h2></div>
+          <input id="accounting-search" type="search" class="select-inline" placeholder="Search schools" aria-label="Search school accounts"></div>
+        <div id="accounting-feedback" class="form-feedback mt8" role="status" hidden></div>
+        <div class="table-wrap mt16"><table>
+          <thead><tr><th>School</th><th>Students</th><th>Teachers</th><th>Parents</th><th>Plan</th><th>Price / student</th><th>Discount</th><th>Est. / term</th><th>Est. prepaid</th><th>Status</th></tr></thead>
+          <tbody id="accounting-rows"></tbody>
+        </table></div>
+      </section>
     </div>
 
     <div class="page-wrap" id="view-owner-onboarding" hidden>
@@ -623,6 +691,11 @@
             <div class="panel-heading"><div><p class="eyebrow">Action queue</p><h2>Score entry windows</h2></div></div>
             <p class="role-muted">Check which score periods are open before teachers submit this term’s marks.</p>
             <div class="upload-toggles" id="admin-upload-toggles"></div>
+            <details class="mt16">
+              <summary>Unlock a saved assessment for correction</summary>
+              <p class="role-muted">Unlock only the specific mark that needs correction. The teacher must submit it again while its entry window is open.</p>
+              <div class="table-wrap"><table><thead><tr><th>Student</th><th>Class</th><th>Subject</th><th>Term</th><th>Assessment</th><th>Score</th><th></th></tr></thead><tbody id="admin-locked-grades"></tbody></table></div>
+            </details>
           </section>
         </article>
       </section>
@@ -1192,6 +1265,16 @@
         </div>
       </section>
 
+      <section class="panel mt16 chart-panel" id="teacher-performance-panel" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">Class analytics</p><h2>Teaching performance</h2></div>
+          <select id="teacher-chart-class" class="select-inline" aria-label="Class for performance charts"></select></div>
+        <div class="chart-grid mt16">
+          <article><h3>Average by subject</h3><div id="teacher-average-chart"></div></article>
+          <article><h3>Pass rate by subject</h3><div id="teacher-pass-chart"></div></article>
+          <article><h3>Score distribution</h3><p class="role-muted">Number of scored entries in each range</p><div id="teacher-distribution-chart"></div></article>
+        </div>
+      </section>
+
       <section class="panel mt16 teacher-week-panel" id="st-week-panel">
         <div class="panel-heading">
           <div>
@@ -1297,6 +1380,12 @@
           <button class="outline-button" id="st-scores-upload-btn" style="width:auto;margin:0">&#8593; Upload scores</button>
           <input type="file" id="st-scores-file-input" accept=".csv,.xlsx,.xls" hidden>
         </div>
+      </section>
+      <section class="panel mt16 chart-panel">
+        <div class="panel-heading"><div><p class="eyebrow">Results and grading</p><h2>Assessment comparison</h2></div>
+          <select id="assessment-chart-student" class="select-inline" aria-label="Student for assessment comparison"></select></div>
+        <p id="assessment-chart-total" class="role-muted mt8"></p>
+        <div id="assessment-chart" class="mt16"></div>
       </section>
       <div class="panel mt16">
         <p class="role-muted" id="st-scores-meta">&mdash;</p>

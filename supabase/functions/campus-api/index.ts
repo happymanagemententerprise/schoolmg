@@ -1389,40 +1389,8 @@ async function dispatchUpcomingClassesForSchool(schoolDb) {
   const now = new Date();
   const date = dayKey(now);
 
-  // Send the requested pre-class phone alerts. The scheduler runs once a minute;
-  // matching the minute keeps each threshold precise, while dispatch keys make
-  // retries safe and ensure each period only sends once per threshold per day.
-  for (const threshold of [15, 10, 5]) {
-    const targetLocal = localParts(new Date(now.getTime() + threshold * 60 * 1000));
-    const { data: slots, error: slotError } = await schoolDb.from('time_slots').select('id,start_time').eq('day_of_week', targetLocal.weekday);
-    if (slotError) throw slotError;
-    const targetMinute = Number(targetLocal.hour) * 60 + Number(targetLocal.minute);
-    const dueSlots = (slots || []).filter(slot => {
-      const [h, m] = String(slot.start_time).split(':').map(Number);
-      return h * 60 + m === targetMinute;
-    });
-    if (!dueSlots.length) continue;
-    const { data: periods, error } = await schoolDb.from('timetables').select('id,teacher_id,subjects(name),classes(class_name)')
-      .eq('term_id', termId).in('time_slot_id', dueSlots.map(s => s.id));
-    if (error) throw error;
-    for (const period of periods || []) {
-      const { data: swap, error: swapError } = await schoolDb.from('timetable_swaps').select('covering_teacher_id').eq('timetable_id', period.id).eq('effective_date', date).eq('status', 'approved').order('decided_at', { ascending: false }).limit(1).maybeSingle();
-      if (swapError) throw swapError;
-      if (!swap?.covering_teacher_id && !period.teacher_id) continue;
-      const teacherId = Number(swap?.covering_teacher_id || period.teacher_id);
-      const dispatchKey = `preclass:${period.id}:${date}:${threshold}:${teacherId}`;
-      const { error: insertError } = await schoolDb.from('notification_dispatches').insert({ dispatch_key: dispatchKey, user_id: teacherId, notification_type: 'preclass_push' });
-      if (insertError?.code === '23505') continue;
-      if (insertError) throw insertError;
-      await deliverPush(teacherId, {
-        title: 'Class starting soon',
-        body: `${period.subjects?.name || 'Class'} · ${period.classes?.class_name || 'your class'} starts in ${threshold} minutes.`,
-        url: '/'
-      }, schoolDb);
-    }
-  }
-
-  // Keep the existing attendance reminder five minutes before a class ends.
+  // Pre-class 15/10/5 minute alerts are queued by preclass_push_scan() and sent
+  // by push-dispatch. This handler retains the five-minute class-end reminder.
   const targetLocal = localParts(new Date(now.getTime() + 5 * 60 * 1000));
   const { data: endSlots, error: endSlotError } = await schoolDb.from('time_slots').select('id,end_time').eq('day_of_week', targetLocal.weekday);
   if (endSlotError) throw endSlotError;

@@ -189,6 +189,12 @@ async function saveGrading() {
     .filter(c => c.label || c.max > 0);
   if (!comps.length) { toast('Add at least one component.', 'error'); return; }
 
+  const targets = comps.map(component => component.target);
+  if (new Set(targets).size !== targets.length) {
+    toast('Each assessment must store its score in a different field. Choose one destination each for Mid-term, Second-half CA, and Exam.', 'error');
+    return;
+  }
+
   const midterm = comps.find(c => c.target === 'midterm');
   if (midterm?.parts?.length) {
     const keys = midterm.parts.map(part => part.key);

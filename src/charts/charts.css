@@ -1,0 +1,15 @@
+.chart-panel { min-width: 0; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 20px; }
+.chart-grid > article { min-width: 0; padding: 14px; border: 1px solid var(--line, #e1e9e5); border-radius: 12px; }
+.chart-grid h3 { margin: 0 0 6px; color: var(--ink, #334740); font-size: 15px; }
+.raphael-stage { width: 100%; min-width: 0; overflow: hidden; }
+.raphael-stage svg { display: block; }
+.raphael-stage svg [title] { cursor: pointer; }
+.chart-detail, .chart-trend, .chart-empty { color: var(--muted, #65756f); font-size: 12px; margin: 6px 0; }
+.chart-detail { min-height: 1.4em; }
+.chart-values { color: var(--muted, #65756f); font-size: 12px; margin-top: 8px; }
+.chart-values summary { cursor: pointer; }
+.chart-values ul { padding-left: 18px; margin: 6px 0; }
+.chart-values button { color: inherit; font: inherit; text-align: left; background: none; border: 0; cursor: pointer; padding: 3px; }
+.chart-values button:focus-visible, .chart-values summary:focus-visible { outline: 2px solid #287b70; outline-offset: 2px; }
+#teacher-performance-panel[hidden] { display: none; }

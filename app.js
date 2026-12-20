@@ -2651,8 +2651,10 @@ async function processScoreUpload(file) {
     const nameVal = colName >= 0 ? String(row[colName] ?? '').toLowerCase().trim() : '';
     const caRaw   = row[colCA];
     const exRaw   = row[colExam];
+    const hasCa   = caRaw != null && String(caRaw).trim() !== '';
+    const hasExam = exRaw != null && String(exRaw).trim() !== '';
 
-    if (!caRaw && !exRaw) { skipped++; continue; } // blank row
+    if (!hasCa && !hasExam) { skipped++; continue; } // blank row
 
     const ca   = Math.min(40, Math.max(0, Number(String(caRaw  ?? '').replace(/[^0-9.]/g, '')) || 0));
     const exam = Math.min(60, Math.max(0, Number(String(exRaw ?? '').replace(/[^0-9.]/g, '')) || 0));
@@ -2665,7 +2667,8 @@ async function processScoreUpload(file) {
       continue;
     }
 
-    const ok = await Data.saveGrade(student.id, subjectId, term, ca, exam);
+    const ok = await Data.saveGrade(student.id, subjectId, term, null, ca, exam, undefined,
+      [...(hasCa ? ['test'] : []), ...(hasExam ? ['exam'] : [])]);
     if (ok) saved++; else skipped++;
   }
 

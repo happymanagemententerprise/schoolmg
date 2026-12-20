@@ -5,7 +5,7 @@
 import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 import './styles.css';
-import { initLogin, isInviteLink, login, openPasswordRecovery } from './auth.js';
+import { initLogin, isInviteLink, login, openPasswordRecovery, applyTenantBranding, applySchoolBranding } from './auth.js';
 import { wireGlobals } from './router.js';
 import { initModals } from './modals.js';
 import { watchPasswordVisibility } from './passwordVisibility.js';
@@ -68,6 +68,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (typeof window.loadFromSupabase === 'function') {
     try { await window.loadFromSupabase(); }
     catch (error) { console.warn('[HMA] initial data load failed:', error?.message || error); }
+  }
+  try {
+    await Data.loadPublicTenantBrand();
+    applyTenantBranding();
+    applySchoolBranding();
+  } catch (error) {
+    console.warn('[HMA] school subdomain branding could not be loaded:', error?.message || error);
   }
 
   // Re-enable login once data is ready.

@@ -167,7 +167,7 @@ The palette is deliberately small: a warm board, pale paper slips, graphite ink,
 
 The desktop sign-in is a two-column grid: a 720px maximum left column and a flexible right column, separated by a 32–72px gap inside 24–72px page padding. The left column holds the brand, statement, sign-in sheet and demo roles; the right column starts 104px lower and holds three aligned quote slips. Below 1100px the columns tighten and the quote column gives ground; below 860px the quotes are hidden and the left column becomes the whole page with 40px 24px padding. Vertical rhythm uses 8px label gaps, 12px control gaps, 24px field gaps, 40px quote gaps and 72px page padding at desktop.
 
-The product index uses a 1180px board inside 20–72px page padding and a 12-column grid with 16–32px gutters. Sheets take 6 to 10 columns and leave deliberate empty columns beside them, so the corridor drifts rather than stacking as a list: hero 7 + index 4 (offset 48px down), facts 7 + margin note 4, report 8 + note 3, timetable 10, parent view 6 at column 6, closing sheet 8 at column 2. Rows sit 28–52px apart. Below 900px every sheet becomes the full column and the drift becomes a single left-aligned corridor; the index statement grows to clamp(38px, 9vw, 56px).
+The product index uses a 1180px board inside 20–72px page padding and a 12-column grid with 16–32px gutters. Its compact opening pairs the 7-column statement and actions with a 5-column, two-column module index. Detailed office, report, timetable, family, and closing sheets follow as native disclosures so the real examples remain available without making visitors scroll through every example first. The disclosure summaries use a ruled paper surface and keyboard-visible focus. Below 900px the opening stacks into one column; the index remains a two-column list until the narrow phone layout.
 
 ## Elevation & Depth
 
@@ -212,6 +212,7 @@ Corners are square. Sheets use 1px borders and 26–30px internal padding. The o
 
 ### Product Index Sheets
 - **Corridor Sheet:** The same paper slip kit on the index board — 1px slip rule, one 9–11px pin at the upper-left, upward lift of 2px on hover. Width, not decoration, varies the rhythm.
+- **Compact index:** Keep the statement, sign-in/demo actions, demo disclosure, and workspace module list at the top. Detailed examples stay in native disclosure rows until requested.
 - **Masthead:** H mark, “Happy Campus”, “by Happy Management” and a quiet Sign in link on the open board; it is not a card.
 - **Module Index:** A ruled list of real module names with an uppercase DM Sans role label per line. No icons, no equal card grid, no counts.
 - **Fact List:** Ruled `dt`/`dd` rows, 11px uppercase term and 14px text. One sheet per audience; the margin note beside it stays unboxed on the board.
@@ -220,7 +221,7 @@ Corners are square. Sheets use 1px borders and 26–30px internal padding. The o
 
 ### Product Index Rules
 - **Proof is the record.** Show the real modules, roles, subjects, report columns and timetable structure; never invent a statistic, testimonial, school name or market claim.
-- **Sign in stays in the first viewport** on desktop and phone, and the sheet always says demo roles are browser-local.
+- **Sign in and demo stay in the opening view**, and the sheet always says demo roles are browser-local.
 - **The corridor is uneven by design.** Alternate sheet widths and leave board visible; do not equalise sheets into a feature grid.
 
 ### Quotation Figures
