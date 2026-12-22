@@ -4,6 +4,7 @@ test-results/
 playwright-report/
 verify-out.txt
 tmp-*.cjs
+tmp-*.mjs
 tmp-*.txt
 server/.env
 .env.*
@@ -12,5 +13,6 @@ server/.env
 # Locally installed agent skills (per-machine, not shared)
 .opencode/
 .agents/
+.impeccable/shots-polish/
 # Skills installed outside the project must stay out of Git
 /~/.codex/skills/frontend-design
