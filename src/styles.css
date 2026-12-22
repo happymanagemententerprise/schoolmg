@@ -643,6 +643,7 @@ input[data-pw-eye="1"] { padding-right: 42px; }
 .landing-index-list li { align-content: start; grid-template-columns: 1fr; gap: 3px; padding: 8px 0; }
 .landing-index-list em { max-width: none; text-align: left; font-size: 10px; }
 .landing-section { min-width: 0; counter-increment: landing-section; }
+.landing-section + .landing-section { margin-top: 16px; }
 .landing-board { counter-reset: landing-section; }
 .landing-section > summary {
   position: relative; display: grid; grid-template-columns: 2.5ch minmax(0, 1fr) minmax(220px, .8fr) 10px;
