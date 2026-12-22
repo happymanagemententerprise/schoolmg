@@ -658,7 +658,9 @@ export function syncPersonForm() {
   $all('#nu-role option').forEach(option => {
     const required = option.value === 'Security Guard' ? 'campus_gate'
       : option.value === 'Hostel Supervisor' ? 'hostel' : null;
-    option.disabled = !!required && !Data.hasFeature(required) && option.value !== role;
+    // Full Administrator accounts are granted only by the SaaS owner.
+    option.disabled = option.value === 'Administrator'
+      || (!!required && !Data.hasFeature(required) && option.value !== role);
   });
   $('nu-class-group').hidden    = !isStudentRole;
   $('nu-gender-group').hidden   = !isStudentRole;
@@ -799,10 +801,19 @@ export async function saveUserFromForm() {
     const saveButton = $('save-user-btn');
     saveButton.disabled = true;
     try {
+      // Only include admin_tier when assigning or clearing a tier; sending
+      // null for an ordinary staff edit is rejected by admin_update_user
+      // because clearing a null tier is reserved for the SaaS owner.
+      // Privilege fields are also omitted when editing your own account.
+      const hadAdminTier = !!Data.user(editingUserId)?.adminTier;
+      const isSelf = String(editingUserId) === String(currentUser?.id);
       await Data.updateUser(editingUserId, {
-        name, phone, role: storedRole, adminTier, isMentor,
+        name, phone, isMentor,
+        ...(isSelf ? {} : {
+          role: storedRole,
+          ...(adminTier || hadAdminTier ? { adminTier } : {})
+        }),
         ...(childIds !== undefined ? { childIds } : {}),
-        ...(adminTier || Data.user(editingUserId)?.adminTier ? { adminTier } : {}),
         ...(role === 'Custom staff' ? { customTitle, customFeatures } : {}),
         ...(pw ? { password: pw } : {})
       });
