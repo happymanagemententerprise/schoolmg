@@ -208,12 +208,12 @@ export function renderAdminStudentTable(query = $('admin-student-search')?.value
         const yPos   = yearRank(s.id, term);
         const posStr = cPos !== null ? `${ordinal(cPos)}<span class="muted-cell"> (${ordinal(yPos)})</span>` : '—';
         return `<tr>
-          <td><div class="student admin-student-cell">${studentAvatar(s)}<span>${esc(s.name)}</span>${studentRowMenu(s.id)}</div></td>
-          <td>${esc(cl?.name || '—')}</td>
-          <td><span class="score">${avg}%</span></td>
-          <td class="muted-cell">${Academic.attendancePct(s.id, term)}</td>
-          <td>${posStr}</td>
-          <td><span class="status ${statusClass(status)}">${status}</span></td>
+          <td data-label="Student"><div class="student admin-student-cell">${studentAvatar(s)}<span>${esc(s.name)}</span>${studentRowMenu(s.id)}</div></td>
+          <td data-label="Class">${esc(cl?.name || '—')}</td>
+          <td data-label="Term avg"><span class="score">${avg}%</span></td>
+          <td data-label="Attendance" class="muted-cell">${Academic.attendancePct(s.id, term)}</td>
+          <td data-label="Position">${posStr}</td>
+          <td data-label="Standing"><span class="status ${statusClass(status)}">${status}</span></td>
         </tr>`;
       }).join('')
     : '<tr><td colspan="6" class="muted-cell">No students match.</td></tr>';
@@ -995,13 +995,12 @@ function bindPersonEditButtons() {
 
 export async function renderPeopleTab(tab) {
   const wrap = $('people-table-wrap');
-  wrap.classList.toggle('people-staff-wrap', tab === 'staff');
+  wrap.classList.add('fit-table-wrap');
   const term = currentTerm();
 
   if (tab === 'staff') {
     const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role));
-    wrap.classList.add('people-staff-wrap');
-    wrap.innerHTML = `<table class="people-staff-table"><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects / access</th><th>ID</th><th>Actions</th></tr></thead><tbody>` +
+    wrap.innerHTML = `<table class="fit-table people-staff-table"><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects / access</th><th>ID</th><th>Actions</th></tr></thead><tbody>` +
       staff.map(u => {
         const subs = [...new Set(myTeacherSubjectsOf(u.id).map(ts => Data.subject(ts.subjectId)?.code).filter(Boolean))];
         const customAccess = Object.entries(u.customFeatures || {}).filter(([, level]) => ['view','manage',true].includes(level))
@@ -1030,7 +1029,7 @@ export async function renderPeopleTab(tab) {
       try { hostels = await Data.fetchHostels(); } catch (err) { console.warn('[HMA] hostel list unavailable:', err.message); }
     }
     const residenceHeader = hostelEnabled ? '<th>Residence</th>' : '';
-    wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Admission no</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Academic status</th>${residenceHeader}<th></th></tr></thead><tbody>` +
+    wrap.innerHTML = `<table class="fit-table people-students-table"><thead><tr><th>Name</th><th>Email</th><th>Class</th><th>Admission no</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Academic status</th>${residenceHeader}<th>Actions</th></tr></thead><tbody>` +
       (students.length ? students.map(s => {
         const profile = !s._profileMissing;
         const account = Data.users().find(u => String(u.id) === String(s._userId));
@@ -1039,16 +1038,16 @@ export async function renderPeopleTab(tab) {
         const mentor = profile ? Data.mentor(s.mentorId) : null;
         const rank   = profile ? classRank(s.id, term) : null;
         return `<tr>
-          <td><div class="student">${studentAvatar(s)}${esc(s.name)}${s.status === 'archived' ? ' <span class="status repeat">Archived</span>' : ''}</div></td>
-          <td class="muted-cell">${esc(account?.email || '—')}</td>
-          <td>${esc((profile && Data.cls(s.classId)?.name) || '—')}</td>
-          <td class="muted-cell">${esc(s.admissionNo || '—')}</td>
-          <td class="muted-cell">${esc(mentor?.name || 'No mentor')}</td>
-          <td><span class="score">${profile ? `${avg}%` : '—'}</span></td>
-          <td class="muted-cell">${rank !== null ? ordinal(rank) : '—'}</td>
-          <td>${profile ? `<span class="status ${statusClass(status)}">${status}</span>` : '<span class="status review">Student profile missing</span>'}</td>
-          ${hostelEnabled ? `<td>${profile ? `<div class="form-row tight"><select data-residence-status="${esc(s.id)}" aria-label="Residence status for ${esc(s.name)}"><option value="DAY_STUDENT" ${s.residenceStatus !== 'BOARDER' ? 'selected' : ''}>Day student</option><option value="BOARDER" ${s.residenceStatus === 'BOARDER' ? 'selected' : ''}>Boarder</option></select><select data-residence-hostel="${esc(s.id)}" aria-label="Hostel for ${esc(s.name)}"><option value="">Choose hostel</option>${hostels.map(h => `<option value="${h.id}" ${String(h.id) === String(s.hostelId) ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select><button type="button" class="btn-sm-save" data-save-residence="${esc(s.id)}">Save</button></div>` : '—'}</td>` : ''}
-          <td>${profile ? studentRowMenu(s.id) : ''}</td>
+          <td data-label="Name"><div class="student">${studentAvatar(s)}${esc(s.name)}${s.status === 'archived' ? ' <span class="status repeat">Archived</span>' : ''}</div></td>
+          <td data-label="Email" class="muted-cell">${esc(account?.email || '—')}</td>
+          <td data-label="Class">${esc((profile && Data.cls(s.classId)?.name) || '—')}</td>
+          <td data-label="Admission no" class="muted-cell">${esc(s.admissionNo || '—')}</td>
+          <td data-label="Mentor" class="muted-cell">${esc(mentor?.name || 'No mentor')}</td>
+          <td data-label="Avg"><span class="score">${profile ? `${avg}%` : '—'}</span></td>
+          <td data-label="Position" class="muted-cell">${rank !== null ? ordinal(rank) : '—'}</td>
+          <td data-label="Academic status">${profile ? `<span class="status ${statusClass(status)}">${status}</span>` : '<span class="status review">Student profile missing</span>'}</td>
+          ${hostelEnabled ? `<td data-label="Residence">${profile ? `<div class="form-row tight"><select data-residence-status="${esc(s.id)}" aria-label="Residence status for ${esc(s.name)}"><option value="DAY_STUDENT" ${s.residenceStatus !== 'BOARDER' ? 'selected' : ''}>Day student</option><option value="BOARDER" ${s.residenceStatus === 'BOARDER' ? 'selected' : ''}>Boarder</option></select><select data-residence-hostel="${esc(s.id)}" aria-label="Hostel for ${esc(s.name)}"><option value="">Choose hostel</option>${hostels.map(h => `<option value="${h.id}" ${String(h.id) === String(s.hostelId) ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select><button type="button" class="btn-sm-save" data-save-residence="${esc(s.id)}">Save</button></div>` : '—'}</td>` : ''}
+          <td data-label="Actions">${profile ? studentRowMenu(s.id) : ''}</td>
         </tr>`;
       }).join('') : `<tr><td colspan="${hostelEnabled ? 10 : 9}" class="muted-cell">No student accounts found.</td></tr>`) + '</tbody></table>';
     if (students.length) bindStudentRowMenus();
@@ -1067,13 +1066,13 @@ export async function renderPeopleTab(tab) {
     }
 
   } else {
-    wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Children</th><th></th></tr></thead><tbody>` +
+    wrap.innerHTML = `<table class="fit-table people-parents-table"><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Children</th><th>Actions</th></tr></thead><tbody>` +
       Data.users().filter(isParent).map(p => `<tr>
-        <td><div class="student"><span class="student-avatar ${toneClass(p.tone)}">${p.initials}</span>${esc(p.name)}</div></td>
-        <td class="muted-cell">${p.phone ? esc(p.phone) : '<span class="text-danger">No phone</span>'}</td>
-        <td class="muted-cell">${esc(p.email)}</td>
-        <td class="muted-cell">${esc((p.childIds || []).map(id => Data.student(id)?.name || id).join(', ') || '—')}</td>
-        <td>${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-edit-person="${p.id}">Edit</button>` : ''}</td>
+        <td data-label="Name"><div class="student"><span class="student-avatar ${toneClass(p.tone)}">${p.initials}</span>${esc(p.name)}</div></td>
+        <td data-label="Phone" class="muted-cell">${p.phone ? esc(p.phone) : '<span class="text-danger">No phone</span>'}</td>
+        <td data-label="Email" class="muted-cell">${esc(p.email)}</td>
+        <td data-label="Children" class="muted-cell">${esc((p.childIds || []).map(id => Data.student(id)?.name || id).join(', ') || '—')}</td>
+        <td data-label="Actions">${canManageUsers(getCurrentUser()) ? `<button class="btn-sm-save" data-edit-person="${p.id}">Edit</button>` : ''}</td>
       </tr>`).join('') + '</tbody></table>';
 
     bindPersonEditButtons();
@@ -1255,20 +1254,20 @@ export function openClassStudentsModal(classId) {
   const term     = currentTerm();
   $('class-students-title').textContent = `${cl?.name} — Students`;
   $('class-students-table-wrap').innerHTML = students.length
-    ? `<table><thead><tr><th>Student</th><th>Gender</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Status</th><th></th></tr></thead><tbody>` +
+    ? `<table class="fit-table class-students-table"><thead><tr><th>Student</th><th>Gender</th><th>Mentor</th><th>Avg</th><th>Position</th><th>Status</th><th>Actions</th></tr></thead><tbody>` +
       students.map(s => {
         const avg    = Academic.termAverage(s.id, term);
         const status = Academic.promotionStatus(s.id, term);
         const mentor = Data.mentor(s.mentorId);
         const rank   = classRank(s.id, term);
         return `<tr>
-          <td><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
-          <td class="muted-cell">${s.gender === 'F' ? 'Female' : 'Male'}</td>
-          <td class="muted-cell">${esc(mentor?.name || '—')}</td>
-          <td><span class="score">${avg}%</span></td>
-          <td class="muted-cell">${rank !== null ? ordinal(rank) : '—'}</td>
-          <td><span class="status ${statusClass(status)}">${status}</span></td>
-          <td><button class="btn-sm-save" data-student="${s.id}">View report</button></td>
+          <td data-label="Student"><div class="student"><button type="button" class="student-avatar ${toneClass(s.tone)}" data-student-report="${s.id}" aria-label="Open report for ${esc(s.name)}" title="Open report for ${esc(s.name)}">${s.initials}</button>${esc(s.name)}</div></td>
+          <td data-label="Gender" class="muted-cell">${s.gender === 'F' ? 'Female' : 'Male'}</td>
+          <td data-label="Mentor" class="muted-cell">${esc(mentor?.name || '—')}</td>
+          <td data-label="Avg"><span class="score">${avg}%</span></td>
+          <td data-label="Position" class="muted-cell">${rank !== null ? ordinal(rank) : '—'}</td>
+          <td data-label="Status"><span class="status ${statusClass(status)}">${status}</span></td>
+          <td data-label="Actions"><button class="btn-sm-save" data-student="${s.id}">View report</button></td>
         </tr>`;
       }).join('') + '</tbody></table>'
     : '<p class="muted-cell" style="padding:16px">No students in this class.</p>';

@@ -700,8 +700,8 @@
               <div class="search" x-data="{ query: '' }"><span>&#8981;</span><input id="admin-student-search" type="search" placeholder="Search student" aria-label="Search student" x-model="query" @input="renderAdminStudentTable(query)"></div>
             </div>
           </div>
-          <div class="table-wrap">
-            <table>
+          <div class="table-wrap fit-table-wrap">
+            <table class="fit-table student-progress-table">
               <thead><tr><th>Student</th><th>Class</th><th>Term avg</th><th>Attendance</th><th>Position</th><th>Standing</th></tr></thead>
               <tbody id="admin-student-table"></tbody>
             </table>
@@ -2415,7 +2415,7 @@
   <div class="modal modal-wide">
     <div class="modal-header"><h3 id="class-students-title">Class Students</h3><button type="button" class="close-modal" data-modal="class-students-modal">&times;</button></div>
     <div class="modal-body">
-      <div class="table-wrap" id="class-students-table-wrap"></div>
+      <div class="table-wrap fit-table-wrap" id="class-students-table-wrap"></div>
     </div>
     <div class="modal-footer">
       <button type="button" class="outline-button close-modal" data-modal="class-students-modal" style="width:auto;margin:0">Close</button>

@@ -3271,15 +3271,28 @@ a:hover,
   .fee-table-heading, .fee-choice-heading { align-items: flex-start; flex-direction: column; }
 }
 
-/* ── People: staff detail fits without side scrolling ────────── */
-#people-table-wrap.people-staff-wrap { overflow-x: hidden; }
-.people-staff-table {
+/* ── Fit-to-width tables: People directory & student lists ───── */
+.fit-table-wrap { overflow-x: hidden; }
+.fit-table {
   table-layout: fixed;
   width: 100%;
   min-width: 0 !important;
   white-space: normal;
   overflow: hidden;
 }
+.fit-table th, .fit-table td {
+  padding: 10px 9px 10px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.fit-table th:last-child, .fit-table td:last-child { padding-right: 0; }
+.fit-table .student { align-items: flex-start; flex-wrap: wrap; gap: 6px; }
+.fit-table .status.review { white-space: normal; }
+.fit-table .form-row.tight, .fit-table .people-staff-actions { flex-wrap: wrap; gap: 6px; }
+.fit-table .btn-sm-save { white-space: normal; text-align: center; }
+.fit-table select { max-width: 100%; }
+
+/* Staff columns */
 .people-staff-table th:nth-child(1) { width: 17%; }
 .people-staff-table th:nth-child(2) { width: 12%; }
 .people-staff-table th:nth-child(3) { width: 10%; }
@@ -3287,35 +3300,66 @@ a:hover,
 .people-staff-table th:nth-child(5) { width: 19%; }
 .people-staff-table th:nth-child(6) { width: 7%; }
 .people-staff-table th:nth-child(7) { width: 14%; }
-.people-staff-table th, .people-staff-table td {
-  padding: 10px 9px 10px 0;
-  vertical-align: top;
-  overflow-wrap: anywhere;
-}
-.people-staff-table th:last-child, .people-staff-table td:last-child { padding-right: 0; }
-.people-staff-table .student { align-items: flex-start; flex-wrap: wrap; gap: 6px; }
-.people-staff-table .people-staff-name { min-width: 0; overflow-wrap: anywhere; }
-.people-staff-table .status.review { white-space: normal; }
-.people-staff-table .people-staff-id { font-size: 11px; font-variant-numeric: tabular-nums; }
-.people-staff-actions { flex-wrap: wrap; gap: 6px; }
-.people-staff-actions .btn-sm-save { white-space: normal; text-align: center; }
-@media (max-width: 900px) {
-  #people-table-wrap.people-staff-wrap { overflow-x: visible; }
-  .people-staff-table, .people-staff-table tbody, .people-staff-table tr, .people-staff-table td {
+.people-staff-name { min-width: 0; overflow-wrap: anywhere; }
+.people-staff-id { font-size: 11px; font-variant-numeric: tabular-nums; }
+
+/* Student directory columns (9 columns, or 10 when residence is enabled) */
+.people-students-table th:nth-child(1) { width: 16%; }
+.people-students-table th:nth-child(2) { width: 17%; }
+.people-students-table th:nth-child(3) { width: 7%; }
+.people-students-table th:nth-child(4) { width: 10%; }
+.people-students-table th:nth-child(5) { width: 10%; }
+.people-students-table th:nth-child(6) { width: 6%; }
+.people-students-table th:nth-child(7) { width: 6%; }
+.people-students-table th:nth-child(8) { width: 12%; }
+.people-students-table th:nth-child(9) { width: 11%; }
+.people-students-table th:nth-child(10) { width: 5%; }
+.people-students-table [data-residence-status],
+.people-students-table [data-residence-hostel],
+.people-students-table [data-save-residence] { width: 100%; }
+
+/* Parent directory columns */
+.people-parents-table th:nth-child(1) { width: 26%; }
+.people-parents-table th:nth-child(2) { width: 14%; }
+.people-parents-table th:nth-child(3) { width: 26%; }
+.people-parents-table th:nth-child(4) { width: 29%; }
+.people-parents-table th:nth-child(5) { width: 5%; }
+
+/* Dashboard student progress columns */
+.student-progress-table th:nth-child(1) { width: 27%; }
+.student-progress-table th:nth-child(2) { width: 10%; }
+.student-progress-table th:nth-child(3) { width: 10%; }
+.student-progress-table th:nth-child(4) { width: 13%; }
+.student-progress-table th:nth-child(5) { width: 16%; }
+.student-progress-table th:nth-child(6) { width: 24%; }
+.student-progress-table .admin-student-cell { min-width: 0; }
+
+/* Class students modal columns */
+.class-students-table th:nth-child(1) { width: 26%; }
+.class-students-table th:nth-child(2) { width: 10%; }
+.class-students-table th:nth-child(3) { width: 18%; }
+.class-students-table th:nth-child(4) { width: 8%; }
+.class-students-table th:nth-child(5) { width: 10%; }
+.class-students-table th:nth-child(6) { width: 18%; }
+.class-students-table th:nth-child(7) { width: 10%; }
+
+@media (max-width: 1360px) {
+  .fit-table-wrap { overflow-x: visible; }
+  .fit-table, .fit-table tbody, .fit-table tr, .fit-table td {
     display: block;
     width: 100%;
     min-width: 0;
   }
-  .people-staff-table thead { display: none; }
-  .people-staff-table tr {
+  .fit-table thead { display: none; }
+  .fit-table tr {
     border: 1px solid var(--line);
     border-radius: 10px;
     padding: 12px 14px;
     margin-bottom: 10px;
     background: var(--white);
   }
-  .people-staff-table tr:last-child { margin-bottom: 0; }
-  .people-staff-table td {
+  .fit-table tr:last-child { margin-bottom: 0; }
+  .fit-table td {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -3324,9 +3368,9 @@ a:hover,
     border-bottom: 0;
     text-align: right;
   }
-  .people-staff-table td::before {
+  .fit-table td::before {
     content: attr(data-label);
-    flex: 0 0 96px;
+    flex: 0 0 116px;
     color: var(--muted);
     font-size: 10px;
     font-weight: 600;
@@ -3335,20 +3379,28 @@ a:hover,
     text-align: left;
     padding-top: 2px;
   }
-  .people-staff-table td:first-child {
+  .fit-table td:first-child {
     text-align: left;
     padding-bottom: 10px;
     border-bottom: 1px solid var(--line);
     margin-bottom: 4px;
   }
-  .people-staff-table td:first-child::before { display: none; }
-  .people-staff-table td:last-child { padding-bottom: 0; }
-  .people-staff-table .people-staff-actions { justify-content: flex-end; }
+  .fit-table td:first-child::before { display: none; }
+  .fit-table td:last-child { padding-bottom: 0; }
+  .fit-table .form-row.tight,
+  .fit-table .people-staff-actions,
+  .fit-table td:last-child > div { justify-content: flex-end; }
+  .people-students-table [data-residence-status],
+  .people-students-table [data-residence-hostel] { flex: 1 1 120px; width: auto; }
+  .people-students-table [data-save-residence] { flex: 0 0 auto; width: auto; }
 }
 @media (max-width: 480px) {
-  .people-staff-table td { flex-direction: column; gap: 4px; }
-  .people-staff-table td::before { flex-basis: auto; }
-  .people-staff-table td:last-child, .people-staff-table .people-staff-actions { justify-content: flex-start; }
+  .fit-table td { flex-direction: column; gap: 4px; }
+  .fit-table td::before { flex-basis: auto; }
+  .fit-table td:last-child,
+  .fit-table .form-row.tight,
+  .fit-table .people-staff-actions,
+  .fit-table td:last-child > div { justify-content: flex-start; }
 }
 
 /* ── School Owner: uploaded results and analytics ───────────── */
