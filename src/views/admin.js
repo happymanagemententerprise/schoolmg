@@ -995,11 +995,13 @@ function bindPersonEditButtons() {
 
 export async function renderPeopleTab(tab) {
   const wrap = $('people-table-wrap');
+  wrap.classList.toggle('people-staff-wrap', tab === 'staff');
   const term = currentTerm();
 
   if (tab === 'staff') {
-  const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role));
-    wrap.innerHTML = `<table><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects</th><th>ID</th><th></th></tr></thead><tbody>` +
+    const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role));
+    wrap.classList.add('people-staff-wrap');
+    wrap.innerHTML = `<table class="people-staff-table"><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects / access</th><th>ID</th><th>Actions</th></tr></thead><tbody>` +
       staff.map(u => {
         const subs = [...new Set(myTeacherSubjectsOf(u.id).map(ts => Data.subject(ts.subjectId)?.code).filter(Boolean))];
         const customAccess = Object.entries(u.customFeatures || {}).filter(([, level]) => ['view','manage',true].includes(level))
@@ -1008,13 +1010,13 @@ export async function renderPeopleTab(tab) {
         const detail = u.role === 'Custom staff' ? `Access: ${customAccess.join(', ') || 'No modules selected'}`
           : subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—');
         return `<tr>
-          <td><div class="student"><span class="student-avatar ${toneClass(u.tone)}">${u.initials}</span>${esc(u.name)}${u.isMentor ? ' <span class="level-tag level-both">Mentor</span>' : ''}</div></td>
-          <td><span class="status review">${esc(roleLabel)}</span></td>
-          <td class="muted-cell">${esc(u.phone || '—')}</td>
-          <td class="muted-cell">${esc(u.email)}</td>
-          <td class="muted-cell">${esc(detail)}${u.role !== 'Custom staff' && subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
-          <td class="muted-cell">${u.id}</td>
-          <td>${canManageUsers(getCurrentUser()) ? `<div class="form-row tight"><button class="btn-sm-save" data-edit-person="${u.id}">Edit</button><button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button></div>` : ''}</td>
+          <td data-label="Name"><div class="student"><span class="student-avatar ${toneClass(u.tone)}">${u.initials}</span><span class="people-staff-name">${esc(u.name)}${u.isMentor ? ' <span class="level-tag level-both">Mentor</span>' : ''}</span></div></td>
+          <td data-label="Role"><span class="status review">${esc(roleLabel)}</span></td>
+          <td data-label="Phone" class="muted-cell">${esc(u.phone || '—')}</td>
+          <td data-label="Email" class="muted-cell">${esc(u.email)}</td>
+          <td data-label="Subjects / access" class="muted-cell">${esc(detail)}${u.role !== 'Custom staff' && subs.length > 3 ? ` +${subs.length - 3}` : ''}</td>
+          <td data-label="ID" class="muted-cell people-staff-id">${u.id}</td>
+          <td data-label="Actions">${canManageUsers(getCurrentUser()) ? `<div class="form-row tight people-staff-actions"><button class="btn-sm-save" data-edit-person="${u.id}">Edit</button><button class="btn-sm-save" data-reset-pw="${u.id}">Reset password</button></div>` : '<span class="muted-cell">—</span>'}</td>
         </tr>`;
       }).join('') + '</tbody></table>';
     bindResetPasswordButtons();

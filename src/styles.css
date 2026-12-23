@@ -3270,3 +3270,120 @@ a:hover,
   .fee-item-form > .btn-primary { grid-column: auto; }
   .fee-table-heading, .fee-choice-heading { align-items: flex-start; flex-direction: column; }
 }
+
+/* ── People: staff detail fits without side scrolling ────────── */
+#people-table-wrap.people-staff-wrap { overflow-x: hidden; }
+.people-staff-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0 !important;
+  white-space: normal;
+  overflow: hidden;
+}
+.people-staff-table th:nth-child(1) { width: 17%; }
+.people-staff-table th:nth-child(2) { width: 12%; }
+.people-staff-table th:nth-child(3) { width: 10%; }
+.people-staff-table th:nth-child(4) { width: 21%; }
+.people-staff-table th:nth-child(5) { width: 19%; }
+.people-staff-table th:nth-child(6) { width: 7%; }
+.people-staff-table th:nth-child(7) { width: 14%; }
+.people-staff-table th, .people-staff-table td {
+  padding: 10px 9px 10px 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.people-staff-table th:last-child, .people-staff-table td:last-child { padding-right: 0; }
+.people-staff-table .student { align-items: flex-start; flex-wrap: wrap; gap: 6px; }
+.people-staff-table .people-staff-name { min-width: 0; overflow-wrap: anywhere; }
+.people-staff-table .status.review { white-space: normal; }
+.people-staff-table .people-staff-id { font-size: 11px; font-variant-numeric: tabular-nums; }
+.people-staff-actions { flex-wrap: wrap; gap: 6px; }
+.people-staff-actions .btn-sm-save { white-space: normal; text-align: center; }
+@media (max-width: 900px) {
+  #people-table-wrap.people-staff-wrap { overflow-x: visible; }
+  .people-staff-table, .people-staff-table tbody, .people-staff-table tr, .people-staff-table td {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .people-staff-table thead { display: none; }
+  .people-staff-table tr {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    background: var(--white);
+  }
+  .people-staff-table tr:last-child { margin-bottom: 0; }
+  .people-staff-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 0;
+    text-align: right;
+  }
+  .people-staff-table td::before {
+    content: attr(data-label);
+    flex: 0 0 96px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    text-align: left;
+    padding-top: 2px;
+  }
+  .people-staff-table td:first-child {
+    text-align: left;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 4px;
+  }
+  .people-staff-table td:first-child::before { display: none; }
+  .people-staff-table td:last-child { padding-bottom: 0; }
+  .people-staff-table .people-staff-actions { justify-content: flex-end; }
+}
+@media (max-width: 480px) {
+  .people-staff-table td { flex-direction: column; gap: 4px; }
+  .people-staff-table td::before { flex-basis: auto; }
+  .people-staff-table td:last-child, .people-staff-table .people-staff-actions { justify-content: flex-start; }
+}
+
+/* ── School Owner: uploaded results and analytics ───────────── */
+.school-owner-section { padding: clamp(18px, 3vw, 34px); }
+.school-owner-section .panel-heading { flex-wrap: wrap; gap: 10px; }
+.school-owner-results-note { margin: 0 0 14px; }
+.school-owner-results-toolbar {
+  display: flex; align-items: end; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 16px;
+  padding-bottom: 14px; border-bottom: 1px solid var(--line);
+}
+.school-owner-results-toolbar .form-group { min-width: min(220px, 100%); margin: 0; }
+.school-owner-term-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.school-owner-term-card { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); min-width: 0; }
+.school-owner-term-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.school-owner-term-head strong { font-size: 16px; }
+.school-owner-term-card p { margin: 8px 0 10px; }
+.school-owner-progress { height: 6px; border-radius: 99px; background: #e5e9e6; overflow: hidden; }
+.school-owner-progress > span { display: block; height: 100%; border-radius: 99px; background: var(--academy); }
+.school-owner-term-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.school-owner-subhead { margin: 20px 0 10px; font-size: 15px; }
+.school-owner-uploads-table { min-width: 0; white-space: normal; }
+.school-owner-uploads-table td, .school-owner-uploads-table th { vertical-align: top; }
+.school-owner-analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.school-owner-metric-card { padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); min-width: 0; }
+.school-owner-metric-value { display: block; font: 700 32px/1.1 'IBM Plex Sans', sans-serif; color: var(--academy); margin: 8px 0 6px; }
+.school-owner-metric-list { display: grid; gap: 7px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.school-owner-metric-list > span { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.school-owner-metric-list strong, .school-owner-component-list strong { color: var(--ink); }
+.school-owner-component-list { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 12px; font-size: 11px; color: var(--muted); }
+.school-owner-day-list { display: grid; gap: 7px; margin-top: 14px; }
+.school-owner-day-row { display: grid; grid-template-columns: 96px 1fr 44px; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); }
+.school-owner-day-row strong { text-align: right; color: var(--ink); }
+.school-owner-activity-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.school-owner-activity-stats article small { color: var(--muted); font-size: 11px; }
+@media (max-width: 900px) {
+  .school-owner-activity-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
