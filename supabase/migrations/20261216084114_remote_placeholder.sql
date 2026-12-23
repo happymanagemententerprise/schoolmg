@@ -1,0 +1,3 @@
+﻿-- Remote-only migration placeholder.
+-- This version exists in remote migration history but not in this repo.
+-- Do not apply schema changes; exists only to align local/remote migration history.

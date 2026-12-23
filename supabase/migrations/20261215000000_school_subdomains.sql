@@ -18,6 +18,7 @@ FROM prepared WHERE s.id = prepared.id;
 
 CREATE UNIQUE INDEX IF NOT EXISTS schools_slug_key ON public.schools (slug);
 ALTER TABLE public.schools ALTER COLUMN slug SET NOT NULL;
+ALTER TABLE public.schools DROP CONSTRAINT IF EXISTS schools_slug_format_check;
 ALTER TABLE public.schools ADD CONSTRAINT schools_slug_format_check
   CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$') NOT VALID;
 ALTER TABLE public.schools VALIDATE CONSTRAINT schools_slug_format_check;
