@@ -119,6 +119,23 @@ async function currentTermId(schoolDb) {
   if (error) throw error;
   return data?.id || null;
 }
+// Published periods scheduled for a student's class on the given school date.
+// Unmarked periods still count so the pickup summary reads "attended out of
+// scheduled", not "attended out of marked".
+async function scheduledClassesForStudentDay(schoolDb, classId: number, eventDate: Date): Promise<number> {
+  try {
+    const termId = await currentTermId(schoolDb);
+    if (!termId) return 0;
+    const { data: slots, error: slotError } = await schoolDb.from('time_slots').select('id').eq('day_of_week', localParts(eventDate).weekday);
+    if (slotError || !(slots || []).length) return 0;
+    const { data: periods, error } = await schoolDb.from('timetables').select('id')
+      .eq('term_id', termId).eq('class_id', classId).in('time_slot_id', slots.map((s: any) => s.id));
+    return error ? 0 : (periods || []).length;
+  } catch (err) {
+    console.warn('[campus-api] scheduled class count unavailable:', (err as Error)?.message || err);
+    return 0;
+  }
+}
 // Service-role writes bypass RLS, so attendance checks use the same definer
 // helper as the browser. It returns student IDs only, never gate-event details.
 async function gateCheckedInStudents(schoolId: string, date: string): Promise<Set<number>> {
@@ -187,6 +204,11 @@ async function authenticate(req, res, next) {
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
+// Principal, Vice Principal and School Owner tiers all have the underlying
+// 'admin' school-membership role. User, staff-password and branding changes
+// are reserved for full administrators with no admin_tier.
+const requireFullAdmin = (req, res, next) => (req.schoolUser?.role === 'admin' && !req.schoolUser?.admin_tier)
+  ? next() : res.status(403).json({ error: 'Only a full school administrator can perform this action.' });
 const requireModuleAccess = (feature: string | string[], access: 'view' | 'manage', ...roles: string[]) => (req: any, res: any, next: any) => {
   if (roles.includes(req.schoolUser?.role)) return next();
   const features = Array.isArray(feature) ? feature : [feature];
@@ -792,7 +814,7 @@ app.post('/api/hostels/:id/staff', ...auth, requireFeature('hostel'), requireRol
   res.status(204).end();
 }));
 
-app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/users/campus-staff', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim(), email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || ''), phone = String(req.body?.phone || '').trim() || null;
   const role = req.body?.role, initials = String(req.body?.initials || '').slice(0, 4);
@@ -830,7 +852,7 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   res.status(201).json(data);
 }));
 
-app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/users', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim(), email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || ''), role = req.body?.role;
   const allowedRoles = ['admin', 'teacher', 'student', 'parent', 'custom_staff'];
@@ -935,6 +957,9 @@ app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, re
 app.post('/api/users/:id/password', ...auth, requireRoles('admin', 'teacher'), asyncRoute(async (req, res) => {
   const userId = Number(req.params.id), password = String(req.body?.password || '');
   if (!Number.isInteger(userId) || password.length < 8) return res.status(400).json({ error: 'Use a password with at least eight characters.' });
+  if (req.schoolUser.role === 'admin' && req.schoolUser.admin_tier) {
+    return res.status(403).json({ error: 'Only a full school administrator can reset passwords.' });
+  }
   const { data: user, error } = await req.db.from('users').select('id,auth_user_id,role').eq('id', userId).maybeSingle();
   if (error) throw error;
   if (!user || !user.auth_user_id) return res.status(404).json({ error: 'Account is not linked to Supabase Auth.' });
@@ -1222,7 +1247,7 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   const { data: duplicate, error: duplicateError } = await req.db.from('gate_events').select('*').eq('idempotency_key', idempotencyKey).maybeSingle();
   if (duplicateError) throw duplicateError;
   if (duplicate) return res.status(200).json(await gateEventForClient(req, duplicate));
-  const { data: student, error: studentError } = await req.db.from('students').select('id,residence_status,status,users!students_user_id_fkey(name)').eq('id', studentId).maybeSingle();
+  const { data: student, error: studentError } = await req.db.from('students').select('id,class_id,residence_status,status,users!students_user_id_fkey(name)').eq('id', studentId).maybeSingle();
   if (studentError) throw studentError;
   if (!student || student.status === 'archived') return res.status(404).json({ error: 'Active student not found.' });
   if (student.residence_status !== 'DAY_STUDENT') return res.status(409).json({ error: 'Vehicle gate check-in is only for day students.' });
@@ -1254,11 +1279,13 @@ app.post('/api/gate/events', ...auth, requireFeature('campus_gate'), requireModu
   if (eventType === 'arrival') {
     message = `${prefix}${studentName} has arrived at school by ${time}.`;
   } else {
-    // Pickup SMS: name, leave time, and attended / (attended + missed) for that day.
+    // Pickup SMS: name, leave time, and attended / scheduled classes that day.
     const eventDate = new Date(event.event_at);
     const attendanceDate = dayKey(eventDate);
     const { data: marks } = await req.db.from('class_period_attendance').select('status').eq('student_id', studentId).eq('attendance_date', attendanceDate);
-    const totalClasses = (marks || []).length;
+    const scheduled = await scheduledClassesForStudentDay(req.db, Number(student.class_id), eventDate);
+    // Fall back to marked periods only if no timetable has been published yet.
+    const totalClasses = Math.max(scheduled, (marks || []).length);
     let attendanceLine = '';
     if (totalClasses > 0) {
       const attended = (marks || []).filter((m: any) => m.status === 'present' || m.status === 'late').length;
@@ -1692,7 +1719,7 @@ app.post('/api/platform/schools/:schoolId/logo', asyncRoute(async (req, res) => 
 // Accepts multipart form-data with a 'logo' file field (PNG, max 15MB).
 // Uploads to tenant-assets/schools/{school_id}/logo.png and stores the public
 // URL on schools.logo_url. Must be registered before app.listen().
-app.post('/api/school/upload-logo', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/school/upload-logo', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   let form;
   try {
     form = await req.formData();
@@ -1726,7 +1753,7 @@ app.post('/api/school/upload-logo', ...auth, requireRoles('admin'), asyncRoute(a
 // ── Students: upload a portrait ─────────────────────────────
 // POST /api/students/:id/photo
 // Multipart form-data with a 'photo' field (JPEG, PNG or WebP, max 5 MB).
-app.post('/api/students/:id/photo', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/students/:id/photo', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   const studentId = Number(req.params.id);
   if (!Number.isInteger(studentId)) return res.status(400).json({ error: 'Choose a student.' });
   const { data: student, error: studentError } = await req.db.from('students').select('id').eq('id', studentId).maybeSingle();

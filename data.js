@@ -3861,6 +3861,7 @@ const Data = {
   },
   async requestPrincipalApproval(actionType, payload = {}, requestedBy = null) {
     const { data, error } = await _sb.from('approval_requests').insert({
+      school_id: this.activeSchool()?.id ?? null,
       action_type: actionType, entity_type: 'term', payload,
       status: 'pending', requested_by: requestedBy
     }).select('id').single();
