@@ -2135,10 +2135,18 @@ const Data = {
   sessions() { return _cache.sessionsAll || []; },
   terms()    { return _cache.session?.terms || []; },
 
-  async schoolOwnerActivity() {
+  async schoolOwnerActivity(options = {}) {
     // grades has no timestamp column; score_uploads records when results were
     // actually submitted, so it is the source for result-update activity.
     // All reads use the signed-in owner's JWT so RLS keeps them school-scoped.
+    const requestedIds = Array.isArray(options.schoolIds) ? options.schoolIds.map(String).filter(Boolean) : [];
+    const accessible = (this.schools() || []).map(school => ({ id: String(school.id), name: school.name || 'School' }));
+    const scope = requestedIds.length
+      ? accessible.filter(school => requestedIds.includes(school.id))
+      : (accessible.length ? accessible : [{ id: String(_activeSchoolId || this.activeSchool()?.id || ''), name: this.activeSchool()?.name || 'School' }].filter(s => s.id));
+    const schoolIds = scope.map(school => school.id).filter(Boolean);
+    const singleSchoolId = schoolIds.length === 1 ? schoolIds[0] : null;
+
     const readPaged = async (query, pageSize = 500) => {
       const rows = [];
       for (let offset = 0; ; offset += pageSize) {
@@ -2150,13 +2158,19 @@ const Data = {
       }
       return { data: rows, error: null };
     };
+    const scoped = (table, select) => {
+      let query = _supabaseFrom(table).select(select);
+      if (singleSchoolId) query = query.eq('school_id', singleSchoolId);
+      else if (schoolIds.length) query = query.in('school_id', schoolIds);
+      return query;
+    };
     const [sessionResult, termResult, attendanceResult, eventResult, uploadResult, gradeResult] = await Promise.all([
-      _supabaseFrom('sessions').select('id,name,is_current').order('id'),
-      _supabaseFrom('terms').select('id,session_id,name,is_current,start_date,end_date,results_published,midterm_published,ca_published').order('start_date'),
-      readPaged(_supabaseFrom('attendance_daily').select('student_id,attendance_date,status,term_id').order('id')),
-      _supabaseFrom('events').select('id,title,date,type').order('date', { ascending: false }),
-      readPaged(_supabaseFrom('score_uploads').select('*').order('id')),
-      readPaged(_supabaseFrom('grades').select('student_id,subject_id,term_id,ca_score,exam_score,midterm_score').order('id'))
+      scoped('sessions', 'id,school_id,name,is_current').order('id'),
+      scoped('terms', 'id,school_id,session_id,name,is_current,start_date,end_date,results_published,midterm_published,ca_published').order('start_date'),
+      readPaged(scoped('attendance_daily', 'school_id,student_id,attendance_date,status,term_id').order('id')),
+      scoped('events', 'id,school_id,title,date,type').order('date', { ascending: false }),
+      readPaged(scoped('score_uploads', '*').order('id')),
+      readPaged(scoped('grades', 'school_id,student_id,subject_id,term_id,ca_score,exam_score,midterm_score').order('id'))
     ]);
     for (const result of [sessionResult, termResult, attendanceResult, eventResult, uploadResult, gradeResult]) {
       if (result.error) throw new Error(result.error.message || 'Could not load school activity.');
@@ -2168,18 +2182,23 @@ const Data = {
     const allUploads = uploadResult.data || [];
     const uploads = allUploads.filter(row => ['submitted', 'locked'].includes(row.status));
     const grades = gradeResult.data || [];
+    const schoolName = id => scope.find(school => school.id === String(id))?.name || this.activeSchool()?.name || 'School';
     return sessions.map(session => {
-      const termIds = new Set(terms.filter(term => String(term.session_id) === String(session.id)).map(term => String(term.id)));
+      const schoolId = String(session.school_id || singleSchoolId || '');
+      const termIds = new Set(terms
+        .filter(term => String(term.session_id) === String(session.id) && (!schoolId || String(term.school_id || '') === schoolId))
+        .map(term => String(term.id)));
       const sessionTerms = terms.filter(term => termIds.has(String(term.id)));
       const start = sessionTerms.map(term => term.start_date).filter(Boolean).sort()[0] || '';
       const end = sessionTerms.map(term => term.end_date).filter(Boolean).sort().at(-1) || '';
       const attendanceRows = attendance.filter(row => termIds.has(String(row.term_id)));
       const sessionUploads = allUploads.filter(row => termIds.has(String(row.term_id)));
       const uploadRows = uploads.filter(row => termIds.has(String(row.term_id)));
-      const eventRows = events.filter(row => (!start || row.date >= start) && (!end || row.date <= end));
+      const eventRows = events.filter(row => String(row.school_id || schoolId) === schoolId && (!start || row.date >= start) && (!end || row.date <= end));
       const scoreRows = grades.filter(row => termIds.has(String(row.term_id)));
       return {
-        id: String(session.id), name: session.name, isCurrent: !!session.is_current, start, end,
+        id: String(session.id), schoolId, schoolName: schoolName(schoolId),
+        name: session.name, isCurrent: !!session.is_current, start, end,
         terms: sessionTerms.map(term => ({
           id: String(term.id), name: term.name, isCurrent: !!term.is_current,
           start: term.start_date || '', end: term.end_date || '',

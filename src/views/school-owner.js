@@ -2,6 +2,7 @@ import { Academic, Data } from '../data/index.js';
 import { $, esc } from '../utils.js';
 
 let activitySessions = [];
+let selectedScope = 'active';
 
 function localIsoDate(date = new Date()) {
   const y = date.getFullYear();
@@ -145,11 +146,30 @@ function scopeData(session, period) {
   };
 }
 
+function sessionKey(session) {
+  return `${session?.schoolId || ''}:${session?.id || ''}`;
+}
+
 function currentSession() {
-  return activitySessions.find(item => item.id === $('school-owner-activity-session').value)
+  const value = $('school-owner-activity-session').value;
+  return activitySessions.find(item => sessionKey(item) === value)
     || activitySessions.find(item => item.isCurrent)
     || activitySessions[0]
     || null;
+}
+
+function currentSchools() {
+  return (Data.schools?.() || []).map(school => ({ id: String(school.id), name: school.name || 'School' }));
+}
+
+function schoolScopeIds() {
+  const schools = currentSchools();
+  if (!schools.length) return { ids: [], all: false, schools };
+  if (selectedScope === 'all') return { ids: schools.map(school => school.id), all: true, schools };
+  const picked = schools.find(school => school.id === String(selectedScope));
+  const fallback = picked || schools.find(school => school.id === String(Data.activeSchool?.()?.id || '')) || schools[0];
+  selectedScope = fallback.id;
+  return { ids: [fallback.id], all: false, schools };
 }
 
 function renderResultsPanel(session) {
@@ -318,13 +338,15 @@ function setDateForSession(session) {
 function renderView() {
   const period = $('school-owner-activity-period').value;
   const session = currentSession();
+  const scopeInfo = schoolScopeIds();
+  const schoolNote = scopeInfo.ids.length === 1 ? (scopeInfo.schools.find(s => s.id === scopeInfo.ids[0])?.name || 'Selected school') : `All ${scopeInfo.ids.length} schools`;
   if (period === 'session') {
     $('school-owner-activity-date-group').hidden = true;
     $('school-owner-activity-session-group').hidden = true;
     $('school-owner-activity-summary').innerHTML = `<div class="school-owner-session-list">${activitySessions.map(item => {
       const att = attendanceStats(item.attendance);
       const done = item.uploads.filter(isUploaded);
-      return `<article class="school-owner-session-card"><div><span class="eyebrow">${item.isCurrent ? 'Current session' : 'Academic session'}</span><h2>${esc(item.name)}</h2><p class="role-muted">${esc(item.start || 'Start date not set')} – ${esc(item.end || 'End date not set')}</p></div><div class="school-owner-session-counts"><span><strong>${att.total.toLocaleString()}</strong>attendance entries${att.rate != null ? ` · ${att.rate}%` : ''}</span><span><strong>${done.length.toLocaleString()}</strong>uploaded sheets</span><span><strong>${item.events.length.toLocaleString()}</strong>events</span></div></article>`;
+      return `<article class="school-owner-session-card"><div><span class="eyebrow">${esc(item.schoolName || 'School')} - ${item.isCurrent ? 'Current session' : 'Academic session'}</span><h2>${esc(item.name)}</h2><p class="role-muted">${esc(item.start || 'Start date not set')} - ${esc(item.end || 'End date not set')}</p></div><div class="school-owner-session-counts"><span><strong>${att.total.toLocaleString()}</strong>attendance entries${att.rate != null ? ` - ${att.rate}%` : ''}</span><span><strong>${done.length.toLocaleString()}</strong>uploaded sheets</span><span><strong>${item.events.length.toLocaleString()}</strong>events</span></div></article>`;
     }).join('') || '<p class="muted-cell">No school sessions found.</p>'}</div>`;
     $('school-owner-activity-timeline').innerHTML = '';
     renderResultsPanel(session);
@@ -353,14 +375,14 @@ function renderView() {
   const att = attendanceStats(scope.attendance);
   const scoreRows = scope.uploads.reduce((sum, upload) => sum + upload.rowCount, 0);
   const awaiting = scope.uploads.filter(upload => !uploadPublished(session, upload)).length;
-  $('school-owner-activity-summary').innerHTML = `<div class="school-owner-activity-stats">
-    <article><span>Attendance entries</span><strong>${att.total.toLocaleString()}</strong><small>${att.rate != null ? `${att.rate}% present or late` : 'No entries marked'}</small></article>
-    <article><span>Result uploads</span><strong>${scope.uploads.length.toLocaleString()}</strong><small>${scoreRows.toLocaleString()} score rows</small></article>
-    <article><span>Awaiting publish</span><strong>${awaiting.toLocaleString()}</strong><small>Visible to owner now</small></article>
-    <article><span>School events</span><strong>${scope.events.length.toLocaleString()}</strong><small>${session ? esc(session.name) : 'No session'}</small></article>
-  </div><p class="role-muted school-owner-current-session">${session ? `Activity from ${esc(session.name)} · ${esc(start)}${start === end ? '' : ` to ${esc(end)}`}` : 'No academic session is available.'}</p>`;
+  $('school-owner-activity-summary').innerHTML = '<div class="school-owner-activity-stats">' +
+    '<article><span>Attendance entries</span><strong>' + att.total.toLocaleString() + '</strong><small>' + (att.rate != null ? att.rate + '% present or late' : 'No entries marked') + '</small></article>' +
+    '<article><span>Result uploads</span><strong>' + scope.uploads.length.toLocaleString() + '</strong><small>' + scoreRows.toLocaleString() + ' score rows</small></article>' +
+    '<article><span>Awaiting publish</span><strong>' + awaiting.toLocaleString() + '</strong><small>Visible to owner now</small></article>' +
+    '<article><span>School events</span><strong>' + scope.events.length.toLocaleString() + '</strong><small>' + (session ? esc(session.schoolName || schoolNote) : 'No session') + '</small></article>' +
+  '</div><p class="role-muted school-owner-current-session">' + (session ? 'Activity from ' + esc(session.schoolName || schoolNote) + ' - ' + esc(session.name) + ' - ' + esc(start) + (start === end ? '' : ' to ' + esc(end)) : 'No academic session is available.') + '</p>';
   $('school-owner-activity-timeline').innerHTML = scope.rows.length
-    ? `<h2>Recorded activity</h2>${scope.rows.slice(0, 120).map(row => `<article class="school-owner-activity-row"><time>${esc(row.date)}</time><span class="status review">${esc(row.kind)}</span><strong>${esc(row.text)}</strong></article>`).join('')}${scope.rows.length > 120 ? `<p class="role-muted">Showing the latest 120 of ${scope.rows.length.toLocaleString()} recorded activities.</p>` : ''}`
+    ? '<h2>Recorded activity</h2>' + scope.rows.slice(0, 120).map(row => '<article class="school-owner-activity-row"><time>' + esc(row.date) + '</time><span class="status review">' + esc(row.kind) + '</span><strong>' + esc(row.text) + '</strong></article>').join('') + (scope.rows.length > 120 ? '<p class="role-muted">Showing the latest 120 of ' + scope.rows.length.toLocaleString() + ' recorded activities.</p>' : '')
     : '<p class="muted-cell school-owner-activity-empty">No activity was recorded for this period.</p>';
   renderResultsPanel(session);
   renderAnalyticsPanel(session, period, scope);
@@ -373,13 +395,26 @@ export async function renderSchoolOwnerActivity() {
     feedback.textContent = '';
     $('school-owner-activity-summary').innerHTML = '<p class="prev-session-loading">Loading school activity…</p>';
     try {
-      activitySessions = await Data.schoolOwnerActivity();
-      activitySessions.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+      const scope = schoolScopeIds();
+      const schoolSelect = $('school-owner-activity-school');
+      if (schoolSelect) {
+        const activeId = String(Data.activeSchool?.()?.id || '');
+        const options = scope.schools.map(s => '<option value="' + esc(s.id) + '">' + esc(s.name) + (s.id === activeId ? ' - Current school' : '') + '</option>').join('');
+        schoolSelect.innerHTML = scope.schools.length > 1
+          ? '<option value="all">All schools (' + scope.schools.length + ')</option>' + options
+          : options;
+        schoolSelect.value = selectedScope === 'all' && scope.schools.length > 1 ? 'all' : scope.ids[0] || '';
+        schoolSelect.closest('.form-group')?.toggleAttribute('hidden', scope.schools.length <= 1);
+      }
+      const ids = selectedScope === 'all' && scope.schools.length > 1 ? scope.schools.map(s => s.id) : scope.ids;
+      activitySessions = await Data.schoolOwnerActivity({ schoolIds: ids });
+      activitySessions.sort((a, b) => String(a.schoolName || '').localeCompare(String(b.schoolName || '')) || String(b.start || '').localeCompare(String(a.start || '')));
       const select = $('school-owner-activity-session');
       const previous = select.value;
-      select.innerHTML = activitySessions.map(item => `<option value="${esc(item.id)}">${esc(item.name)}${item.isCurrent ? ' · Current' : ''}</option>`).join('');
-      if (activitySessions.some(item => item.id === previous)) select.value = previous;
-      else select.value = activitySessions.find(item => item.isCurrent)?.id || activitySessions.at(-1)?.id || '';
+      const multi = new Set(activitySessions.map(item => item.schoolId)).size > 1;
+      select.innerHTML = activitySessions.map(item => '<option value="' + esc(sessionKey(item)) + '">' + (multi ? esc(item.schoolName || 'School') + ' - ' : '') + esc(item.name) + (item.isCurrent ? ' - Current' : '') + '</option>').join('');
+      if (activitySessions.some(item => sessionKey(item) === previous)) select.value = previous;
+      else select.value = sessionKey(activitySessions.find(item => item.isCurrent) || activitySessions[0] || {});
       setDateForSession(currentSession());
       renderView();
     } catch (error) {
@@ -399,6 +434,10 @@ export async function renderSchoolOwnerActivity() {
     });
     $('school-owner-results-term').addEventListener('change', renderView);
     $('school-owner-activity-refresh').addEventListener('click', reload);
+    $('school-owner-activity-school')?.addEventListener('change', async (e) => {
+      selectedScope = e.target.value || 'active';
+      await reload();
+    });
   }
   await reload();
 }
