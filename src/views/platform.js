@@ -518,10 +518,28 @@ function wireOnboarding() {
       schoolName: String(fields.get('schoolName') || '').trim(),
       adminName: String(fields.get('adminName') || '').trim(),
       adminEmail: String(fields.get('adminEmail') || '').trim().toLowerCase(),
+      schoolOwnerName: String(fields.get('schoolOwnerName') || '').trim(),
+      schoolOwnerEmail: String(fields.get('schoolOwnerEmail') || '').trim().toLowerCase(),
+      groupOwnerName: String(fields.get('groupOwnerName') || '').trim(),
+      groupOwnerEmail: String(fields.get('groupOwnerEmail') || '').trim().toLowerCase(),
       planCode: String(fields.get('planCode') || ''),
       primaryColor: selectedSwatchColor(),
       groupNames: [...new Set([...selectedGroups, ...newGroups])]
     };
+    const ownerPairs = [
+      ['School Owner', values.schoolOwnerName, values.schoolOwnerEmail],
+      ['School Group Owner', values.groupOwnerName, values.groupOwnerEmail]
+    ];
+    const incompleteOwner = ownerPairs.find(([, name, email]) => !!name !== !!email);
+    if (incompleteOwner) {
+      showFormMessage(feedback, `Enter both the full name and email for the ${incompleteOwner[0]} account, or leave both blank.`, 'error');
+      return;
+    }
+    const inviteAccounts = [
+      { name: values.adminName, email: values.adminEmail, label: 'School administrator' },
+      ...(values.schoolOwnerEmail ? [{ name: values.schoolOwnerName, email: values.schoolOwnerEmail, label: 'School Owner' }] : []),
+      ...(values.groupOwnerEmail ? [{ name: values.groupOwnerName, email: values.groupOwnerEmail, label: 'School Group Owner' }] : [])
+    ];
     const chosenPlan = availablePlans.find(plan => plan.code === values.planCode);
     const addonFeatures = isStandardPlan(chosenPlan)
       ? [...form.querySelectorAll('input[name="addonFeature"]:checked')].map(input => input.value).slice(0, MAX_ADDONS)
@@ -567,35 +585,40 @@ function wireOnboarding() {
         <span>Tier: ${esc(selectedPlan?.name || values.planCode)} · ${money(created.plan_price ?? selectedPlan?.price_per_student_per_term, selectedPlan?.currency)} per student / term</span>
         ${values.groupNames.length ? `<span>Groups: ${esc(values.groupNames.join(', '))}</span>` : ''}
         <span>Academic year, terms, classes, subjects, grading and configuration created.</span>
-        <span>First school account: ${esc(values.adminName)} · ${esc(values.adminEmail)} · School administrator</span>
+        ${inviteAccounts.map(account =>
+          `<span>${esc(account.label)}: ${esc(account.name)} · ${esc(account.email)}</span>`
+        ).join('')}
         ${addonMessage}
         ${logoMessage}
-        <span id="owner-invite-status" class="owner-invite-next">Sending invitation email…</span>
+        <span id="owner-invite-status" class="owner-invite-next">Sending invitation emails…</span>
         ${refreshMessage}
         <small>School ID: ${esc(created.school_id)}</small>`;
       success.hidden = false;
 
-      // Auto-send the invite email without requiring a manual Supabase step.
-      try {
-        const inviteResult = await Data.inviteSchoolAdmin({
-          email: values.adminEmail,
-          name:  values.adminName,
-          redirectTo: window.location.origin
-        });
-        const inviteMsg = inviteResult.status === 'already_linked'
-          ? `${esc(values.adminEmail)} already has an active account — they can sign in now.`
-          : inviteResult.status === 'linked_existing'
-          ? `An existing account was linked to ${esc(values.adminEmail)}.`
-          : `✓ Invitation email sent to <strong>${esc(values.adminEmail)}</strong>. They will receive a link to set their password.`;
-        $('owner-invite-status').innerHTML = inviteMsg;
-        $('owner-invite-status').className = 'owner-invite-next success-note';
-      } catch (inviteErr) {
-        $('owner-invite-status').innerHTML =
-          `School created, but the invite could not be sent: ${esc(inviteErr.message)}. ` +
-          `Go to Supabase → Authentication → Users and invite <strong>${esc(values.adminEmail)}</strong> manually.`;
-        $('owner-invite-status').className = 'owner-invite-next warn-note';
+      // Auto-send sign-in invitations for every account created in onboarding.
+      const inviteLines = [];
+      for (const account of inviteAccounts) {
+        try {
+          const inviteResult = await Data.inviteSchoolAdmin({
+            email: account.email,
+            name:  account.name,
+            redirectTo: window.location.origin
+          });
+          inviteLines.push(inviteResult.status === 'already_linked'
+            ? `${esc(account.email)} (${esc(account.label)}) already has an active account — they can sign in now.`
+            : inviteResult.status === 'linked_existing'
+            ? `An existing account was linked to ${esc(account.email)} (${esc(account.label)}).`
+            : `✓ Invitation email sent to <strong>${esc(account.email)}</strong> (${esc(account.label)}).`);
+        } catch (inviteErr) {
+          inviteLines.push(`Invite for ${esc(account.email)} (${esc(account.label)}) could not be sent: ${esc(inviteErr.message)}. Invite them from Supabase → Authentication → Users.`);
+        }
       }
-      success.hidden = false;
+      const failedInvites = inviteLines.filter(line => line.startsWith('Invite for'));
+      const inviteStatus = $('owner-invite-status');
+      if (inviteStatus) {
+        inviteStatus.innerHTML = inviteLines.join('<br>');
+        inviteStatus.className = `owner-invite-next ${failedInvites.length ? 'warn-note' : 'success-note'}`;
+      }
       form.reset();
       clearLogoSelection();
       const selectedRadio = [...form.querySelectorAll('input[name="planCode"]')].find(input => input.value === values.planCode);
@@ -606,7 +629,7 @@ function wireOnboarding() {
       showFormMessage(feedback, error.message || 'Could not finish school setup. Check the school, administrator, and tier details.', 'error');
     } finally {
       submit.disabled = !availablePlans.length;
-      submit.textContent = 'Create school and first account';
+      submit.textContent = 'Create school and accounts';
     }
   };
 }

@@ -69,7 +69,14 @@ The intended tenant URL pattern is `schoolname.campus.com`. Set `VITE_TENANT_BAS
 
 ## Accounts and school roles
 
-Happy Campus is designed around school-scoped accounts and dashboards for students, parents, teachers, and school administrators. School leadership roles such as principal, vice principal, and owner are part of the product requirements. Owner access is intended for viewing school activity summaries across daily, weekly, monthly, and session periods.
+Happy Campus is designed around school-scoped accounts and dashboards for students, parents, teachers, and school administrators. School leadership tiers include Principal, Vice Principal, School Owner, and School Group Owner.
+
+**School Owner** and **School Group Owner** are two distinct read-only roles, both set up during SaaS-owner school onboarding rather than from the school administrator's *Add person* form:
+
+- **School Owner** sees one school's activity (attendance, uploaded results before publication, publish status, and events) across daily, weekly, monthly, and session periods.
+- **School Group Owner** sees the same read-only overview across every school in the organization, with a school selector and an "All schools" total.
+
+Onboarding also creates the full school administrator who manages day-to-day operations. Sign-in invitations are sent for each account created. Only full school administrators can assign Principal or Vice Principal tiers in *Add person*; owner tiers are reserved for onboarding and enforced by the database and Campus API.
 
 Student and parent account linking, staff role management, school-specific branding, attendance, and term reporting are part of the product's ongoing work. Available screens and actions depend on the current deployment and configured school data.
 

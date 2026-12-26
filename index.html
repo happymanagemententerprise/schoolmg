@@ -477,15 +477,15 @@
 
     <div class="page-wrap" id="view-owner-onboarding" hidden>
       <section class="welcome-row">
-        <div><h1>Onboard a school</h1><p class="subcopy">Create a school with its groups, administrator, subscription and academic setup together.</p></div>
+        <div><h1>Onboard a school</h1><p class="subcopy">Create a school with its groups, accounts, subscription and academic setup together.</p></div>
         <button type="button" class="btn-sm-save" data-nav="view-owner-schools">Back to schools</button>
       </section>
       <section class="panel owner-onboarding-panel">
         <div class="panel-heading">
           <div><h2>New school setup</h2></div>
-          <span class="owner-step-count">School, logo, administrator and plan</span>
+          <span class="owner-step-count">School, accounts, logo and plan</span>
         </div>
-        <p class="subcopy">The administrator is created as the school’s first account. Setup also attaches the selected groups and tier, and creates the current session, terms, classes, subjects, grading and configuration.</p>
+        <p class="subcopy">Setup creates the school administrator, School Owner and School Group Owner accounts, attaches the selected groups and tier, and creates the current session, terms, classes, subjects, grading and configuration.</p>
         <form id="owner-onboarding-form" class="owner-onboarding-form">
           <section class="owner-onboarding-section" aria-labelledby="owner-school-details-heading">
             <div class="owner-section-heading"><div><h3 id="owner-school-details-heading">School details</h3><p>Set the school’s organization and display name.</p></div></div>
@@ -523,7 +523,23 @@
               <label class="form-group"><span>Administrator full name</span><input name="adminName" required maxlength="120" autocomplete="name" placeholder="First and last name"></label>
               <label class="form-group"><span>Administrator email</span><input name="adminEmail" type="email" required maxlength="254" autocomplete="email" placeholder="admin@school.edu"></label>
             </div>
-            <p class="owner-admin-note">The account profile is created now. Its Supabase sign-in invitation is a separate step after setup.</p>
+            <p class="owner-admin-note">Created as a full administrator who manages the school day to day. A sign-in invitation is sent after setup.</p>
+          </section>
+          <section class="owner-onboarding-section" aria-labelledby="owner-school-owner-heading">
+            <div class="owner-section-heading"><div><h3 id="owner-school-owner-heading">School Owner account</h3><p>Read-only activity for this school, including uploaded results before publication.</p></div><span class="owner-role-badge">School Owner · Read only</span></div>
+            <div class="owner-form-grid">
+              <label class="form-group"><span>School Owner full name</span><input name="schoolOwnerName" maxlength="120" autocomplete="name" placeholder="First and last name"></label>
+              <label class="form-group"><span>School Owner email</span><input name="schoolOwnerEmail" type="email" maxlength="254" autocomplete="email" placeholder="owner@school.edu"></label>
+            </div>
+            <p class="owner-admin-note">Optional. Limited to this school. Owner accounts are created here and cannot be added from the school administrator's People page.</p>
+          </section>
+          <section class="owner-onboarding-section" aria-labelledby="owner-group-owner-heading">
+            <div class="owner-section-heading"><div><h3 id="owner-group-owner-heading">School Group Owner account</h3><p>Read-only group overview across every school in the organization named above.</p></div><span class="owner-role-badge">School Group Owner · Read only</span></div>
+            <div class="owner-form-grid">
+              <label class="form-group"><span>Group Owner full name</span><input name="groupOwnerName" maxlength="120" autocomplete="name" placeholder="First and last name"></label>
+              <label class="form-group"><span>Group Owner email</span><input name="groupOwnerEmail" type="email" maxlength="254" autocomplete="email" placeholder="group-owner@organization.edu"></label>
+            </div>
+            <p class="owner-admin-note">Optional. Covers all schools in this organization. A different role from School Owner, and set only during onboarding.</p>
           </section>
           <section class="owner-onboarding-section" aria-labelledby="owner-branding-heading">
             <div class="owner-section-heading"><div><h3 id="owner-branding-heading">School colour</h3><p>Pick the school's primary brand colour. It drives the app's buttons, sidebar, and active states for this school.</p></div></div>
@@ -617,7 +633,7 @@
           </section>
           <div id="owner-onboarding-feedback" class="form-feedback mt8" role="status" aria-live="polite" hidden></div>
           <div id="owner-onboarding-success" class="owner-onboarding-success" hidden></div>
-          <div class="owner-onboarding-actions"><button type="submit" class="btn-primary" id="owner-create-school" disabled>Create school and first account</button></div>
+          <div class="owner-onboarding-actions"><button type="submit" class="btn-primary" id="owner-create-school" disabled>Create school and accounts</button></div>
         </form>
       </section>
     </div>
@@ -2073,7 +2089,7 @@
       </div>
       <div class="form-group"><label for="nu-role">Role</label>
         <select id="nu-role">
-          <option value="Administrator">Administrator</option><option value="Principal">Principal</option><option value="Vice Principal">Vice Principal</option><option value="School Owner">School Owner</option><option value="Class Teacher">Class Teacher</option><option value="Subject Teacher">Subject Teacher</option>
+          <option value="Administrator">Administrator</option><option value="Principal">Principal</option><option value="Vice Principal">Vice Principal</option><option value="Class Teacher">Class Teacher</option><option value="Subject Teacher">Subject Teacher</option>
           <option value="HOD">HOD</option><option value="Security Guard">Security Guard</option><option value="Hostel Supervisor">Hostel Supervisor</option><option value="Custom staff">Custom staff</option><option value="Student">Student</option><option value="Parent">Parent</option>
         </select>
       </div>

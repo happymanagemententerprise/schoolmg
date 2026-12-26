@@ -34,6 +34,7 @@ export function isHOD(user)     { return user?.role === 'HOD'; }
 export function displayRoleName(user) {
   if (!user) return '';
   if (user.adminTier === 'school_owner') return 'School Owner';
+  if (user.adminTier === 'school_group_owner') return 'School Group Owner';
   if (user.adminTier === 'principal') return 'Principal';
   if (user.adminTier === 'vice_principal') return 'Vice Principal';
   if (user.role === 'Custom staff') return user.customTitle?.trim() || 'Custom staff';
@@ -202,8 +203,12 @@ export function buildTeacherCapabilities(user) {
 }
 
 export function navForUser(user) {
-  if (user?.role === 'Administrator' && user.adminTier === 'school_owner') return [
-    { page: 'view-school-owner-activity', label: 'School activity', icon: 'A' }
+  if (user?.role === 'Administrator' && ['school_owner', 'school_group_owner'].includes(user.adminTier)) return [
+    {
+      page: 'view-school-owner-activity',
+      label: user.adminTier === 'school_group_owner' ? 'Group activity' : 'School activity',
+      icon: 'A'
+    }
   ];
   if (user?.role === 'SaaS Owner') return [
     { page: 'view-owner-schools', label: 'Schools', icon: 'S' },

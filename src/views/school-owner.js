@@ -1,5 +1,6 @@
 import { Academic, Data } from '../data/index.js';
 import { $, esc } from '../utils.js';
+import { getCurrentUser } from '../state.js';
 
 let activitySessions = [];
 let selectedScope = 'active';
@@ -390,6 +391,12 @@ function renderView() {
 
 export async function renderSchoolOwnerActivity() {
   const feedback = $('school-owner-activity-feedback');
+  const isGroupOwner = getCurrentUser()?.adminTier === 'school_group_owner';
+  const heading = document.querySelector('#view-school-owner-activity .welcome-row .eyebrow');
+  const title = document.querySelector('#view-school-owner-activity .welcome-row h1');
+  if (heading) heading.textContent = isGroupOwner ? 'School Group Owner · Read only' : 'School Owner · Read only';
+  if (title) title.textContent = isGroupOwner ? 'Group activity' : 'School activity';
+  if (isGroupOwner && selectedScope === 'active') selectedScope = 'all';
   const reload = async () => {
     feedback.hidden = true;
     feedback.textContent = '';

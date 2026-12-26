@@ -721,7 +721,7 @@ export async function saveUserFromForm() {
   const name = [firstName, middleName, lastName].filter(Boolean).join(' ');
   let email = $('nu-email').value.trim().toLowerCase();
   const role  = $('nu-role').value;
-  const adminTier = role === 'Principal' ? 'principal' : role === 'Vice Principal' ? 'vice_principal' : role === 'School Owner' ? 'school_owner' : null;
+  const adminTier = role === 'Principal' ? 'principal' : role === 'Vice Principal' ? 'vice_principal' : null;
   const storedRole = adminTier ? 'Administrator' : role;
   const pw    = $('nu-password').value.trim();
   const phone = $('nu-phone').value.trim();
@@ -946,6 +946,10 @@ function refreshDepartmentSelect() {
 function openEditPersonModal(userId) {
   const p = Data.user(userId);
   if (!p) return;
+  if (['school_owner', 'school_group_owner'].includes(p.adminTier)) {
+    toast(`${displayRoleName(p)} accounts are created during SaaS onboarding and cannot be changed here.`, 'error');
+    return;
+  }
   set_editingUserId(p.id);
   $('nu-modal-title').textContent = 'Edit person';
   $('nu-feedback').textContent = '';
@@ -957,8 +961,7 @@ function openEditPersonModal(userId) {
   $('nu-phone').value = p.phone || '';
   $('nu-password').value = '';
   $('nu-role').value = p.adminTier === 'principal' ? 'Principal'
-    : p.adminTier === 'vice_principal' ? 'Vice Principal'
-    : p.adminTier === 'school_owner' ? 'School Owner' : p.role;
+    : p.adminTier === 'vice_principal' ? 'Vice Principal' : p.role;
   $('nu-custom-title').value = p.customTitle || '';
   $('nu-mentor-flag').checked = !!p.isMentor;
   $('nu-class-lead').value = '';

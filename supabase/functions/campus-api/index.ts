@@ -199,14 +199,14 @@ async function authenticate(req, res, next) {
   req.schoolId = access.schoolId;
   req.db = createSchoolDb(req.schoolId);
   const operationalRole = ['security_guard', 'hostel_staff', 'custom_staff'].includes(user.role) ? user.role : null;
-  req.schoolUser = { ...user, role: user.admin_tier === 'school_owner' ? 'school_owner' : operationalRole || roleMap[access.role] || access.role };
+  req.schoolUser = { ...user, role: ['school_owner', 'school_group_owner'].includes(user.admin_tier) ? 'school_owner' : operationalRole || roleMap[access.role] || access.role };
   next();
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
-// Principal, Vice Principal and School Owner tiers all have the underlying
-// 'admin' school-membership role. User, staff-password and branding changes
-// are reserved for full administrators with no admin_tier.
+// Principal, Vice Principal, School Owner and School Group Owner tiers all
+// have the underlying 'admin' school-membership role. User, staff-password
+// and branding changes are reserved for full administrators with no admin_tier.
 const requireFullAdmin = (req, res, next) => (req.schoolUser?.role === 'admin' && !req.schoolUser?.admin_tier)
   ? next() : res.status(403).json({ error: 'Only a full school administrator can perform this action.' });
 const requireModuleAccess = (feature: string | string[], access: 'view' | 'manage', ...roles: string[]) => (req: any, res: any, next: any) => {
@@ -860,11 +860,11 @@ app.post('/api/users', ...auth, requireFullAdmin, asyncRoute(async (req, res) =>
     return res.status(400).json({ error: 'Enter a name, valid email, password of at least eight characters and a supported role.' });
   }
   const adminTier = req.body?.admin_tier || null;
-  if (adminTier && !['principal','vice_principal','school_owner'].includes(adminTier)) {
+  if (adminTier && !['principal','vice_principal'].includes(adminTier)) {
     return res.status(400).json({ error: 'Choose a supported administrator tier.' });
   }
   if (role === 'admin' && !adminTier) {
-    return res.status(403).json({ error: 'Choose Principal, Vice Principal, or School Owner for this administrator account.' });
+    return res.status(403).json({ error: 'Choose Principal or Vice Principal for this administrator account.' });
   }
   if (adminTier && (req.schoolUser?.role !== 'admin' || req.schoolUser?.admin_tier)) {
     return res.status(403).json({ error: 'A school administrator is required to assign this role.' });
@@ -1577,10 +1577,11 @@ app.post('/internal/scheduler/tick', asyncRoute(async (req, res) => {
   res.status(204).end();
 }));
 
-// ── Platform: invite school admin ────────────────────────────
+// ── Platform: invite an onboarding account ───────────────────
 // Called by the SaaS-owner onboarding page immediately after a school is
-// created. Sends a Supabase Auth magic-link invite to the admin email, then
-// links the resulting Auth user to the existing public.users profile.
+// created, once per onboarded account (school administrator, School Owner,
+// School Group Owner). Sends a Supabase Auth magic-link invite to the email,
+// then links the resulting Auth user to the existing public.users profile.
 app.post('/api/platform/invite-admin', asyncRoute(async (req, res) => {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Sign in required.' });

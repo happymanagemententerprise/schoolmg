@@ -428,7 +428,7 @@ function _hydrate(raw, destination = _cache) {
     mentorBio:    u.mentor_bio || 'Experienced educator and mentor.',
     studentId:    studentByUser.get(String(u.id)) || null,
     childIds:     childMap[String(u.id)] || [],
-    adminTier:    u.admin_tier || null,     // principal | vice_principal (null = full rights)
+    adminTier:    u.admin_tier || null,     // principal | vice_principal | school_owner | school_group_owner (null = full rights)
     customTitle:  u.custom_title || null,
     customFeatures: u.custom_features || {}
   }));
@@ -1149,7 +1149,7 @@ async function loadFromSupabase() {
     String(user.email || '').toLowerCase() === String(session.user.email || '').toLowerCase()
   );
   let dashboard = _dashboardSources[profile?.role] || [];
-  if (profile?.role === 'admin' && profile.admin_tier === 'school_owner') {
+  if (profile?.role === 'admin' && ['school_owner', 'school_group_owner'].includes(profile.admin_tier)) {
     dashboard = _viewSources['view-school-owner-activity'];
   }
   const initial = await _fetchSources(dashboard, raw, loaded);
@@ -1981,6 +1981,16 @@ const Data = {
       p_primary_color: input.primaryColor || null,
       p_group_names: input.groupNames || []
     };
+    // Owner tiers are provisioned only by SaaS-owner onboarding, never by the
+    // school administrator's Add person form.
+    for (const [key, value] of [
+      ['p_school_owner_name', input.schoolOwnerName],
+      ['p_school_owner_email', input.schoolOwnerEmail],
+      ['p_group_owner_name', input.groupOwnerName],
+      ['p_group_owner_email', input.groupOwnerEmail]
+    ]) {
+      if (value !== undefined && value !== null && value !== '') payload[key] = value;
+    }
     // The owner UI no longer exposes billing terms; omit them so the database
     // defaults (1 term, 0% discount) are used. Explicit values are still sent
     // when provided by other callers.
