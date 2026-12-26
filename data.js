@@ -2050,6 +2050,22 @@ const Data = {
     if (!res.ok) throw new Error(json.error || 'Could not send the invitation.');
     return json;
   },
+  async exportPlatformSchool(schoolId) {
+    if (!this.isPlatformOwner()) throw new Error('SaaS-owner access is required.');
+    const base = String(import.meta.env.VITE_CAMPUS_API_URL || 'https://erlhyrswcqpqpqzbgmgb.supabase.co/functions/v1/campus-api').replace(/\/$/, '');
+    const token = await this.getAccessToken();
+    const res = await fetch(`${base}/api/platform/schools/${encodeURIComponent(schoolId)}/export`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error(json.error || 'Could not export school data.');
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = /filename="([^"]+)"/i.exec(disposition);
+    return { blob, filename: match ? match[1] : `happy-campus-export-${schoolId}.zip` };
+  },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
   tenantSlug() { return _tenantSlug; },
   tenantMatchesActiveSchool() { return !_tenantSlug || this.activeSchool()?.slug === _tenantSlug; },

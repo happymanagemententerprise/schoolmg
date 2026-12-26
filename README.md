@@ -80,6 +80,17 @@ Onboarding also creates the full school administrator who manages day-to-day ope
 
 Student and parent account linking, staff role management, school-specific branding, attendance, and term reporting are part of the product's ongoing work. Available screens and actions depend on the current deployment and configured school data.
 
+## Exporting a school's data (offboarding)
+
+When a school stops using Happy Campus, a SaaS owner exports its data from **Schools → Export data** before suspending or closing the school (suspended/closed schools can still be exported). The Campus API builds a single ZIP containing:
+
+- `data/<table>.csv` — every school-scoped table (students, users, classes, subjects, attendance, results, fees, gate/hostel/LMS records, and configuration), filtered to that school, UTF-8 with quoted fields.
+- `related/` — the school's record, its organization and organization memberships, and its school group labels (no other school's records).
+- `files/tenant-assets/` and `files/tenant-private/` — the school's logo, student photos, and gate thumbprints from Storage.
+- `manifest.json` — export timestamp, row counts per table, file list, and scope notes.
+
+Platform-internal tables (SaaS-owner memberships, invitations, and the audit log) are excluded. Each completed export writes a `platform_school_data_export` event to `public.security_audit_log`. Exports are limited to 45 MB / 1,000 files / 200,000 rows; larger schools should be exported directly with `psql` and the Storage API. The ZIP contains personal data — transfer it securely and retain or delete it according to your contract and data-protection obligations.
+
 ## Attendance
 
 - **Daily attendance** is recorded by class staff in the Attendance screens and is used in school activity and attendance reporting.

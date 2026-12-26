@@ -1,4 +1,5 @@
 import { createApp, jsonBody } from './express-compat.ts';
+import { csvFromRows, zipStore, type ZipPart } from './export-zip.ts';
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2.46.2';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
@@ -1713,6 +1714,180 @@ app.post('/api/platform/schools/:schoolId/logo', asyncRoute(async (req, res) => 
   if (updateError) throw updateError;
 
   res.json({ ok: true, logo_url: logoUrl });
+}));
+
+// ── Platform: export one school's data ─────────────────────
+// GET /api/platform/schools/:schoolId/export
+// SaaS-owner only. Streams a ZIP of CSVs (every school-scoped table plus the
+// school's organization and group labels) and the school's storage files.
+// Works for active, suspended and closed schools so offboarding can be done
+// after service stops. Each completed export is written to security_audit_log.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const EXPORT_PAGE_SIZE = 500;
+const EXPORT_MAX_BYTES = 45 * 1024 * 1024;
+const EXPORT_MAX_ROWS = 200_000;
+const EXPORT_MAX_FILES = 1000;
+
+async function collectStoragePaths(bucket: string, prefix: string, paths: string[] = [], depth = 0): Promise<string[]> {
+  if (depth > 6) throw new Error(`Storage folder nesting too deep in ${bucket}/${prefix}.`);
+  let offset = 0;
+  while (true) {
+    const { data, error } = await db.storage.from(bucket).list(prefix, { limit: 100, offset });
+    if (error) throw new Error(`Could not list ${bucket}/${prefix}: ${error.message}`);
+    const entries = data || [];
+    for (const entry of entries) {
+      const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.id === null) await collectStoragePaths(bucket, fullPath, paths, depth + 1);
+      else paths.push(fullPath);
+    }
+    if (entries.length < 100) break;
+    offset += 100;
+  }
+  return paths;
+}
+
+app.get('/api/platform/schools/:schoolId/export', asyncRoute(async (req, res) => {
+  const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!token) return res.status(401).json({ error: 'Sign in required.' });
+  const { data: authData, error: authError } = await db.auth.getUser(token);
+  if (authError || !authData?.user) return res.status(401).json({ error: 'Invalid session.' });
+  const { data: membership, error: membershipError } = await rawFrom('platform_memberships')
+    .select('platform_role, is_active')
+    .eq('auth_user_id', authData.user.id)
+    .eq('platform_role', 'saas_owner')
+    .eq('is_active', true)
+    .maybeSingle();
+  if (membershipError) return res.status(500).json({ error: `Owner access check failed: ${membershipError.message}` });
+  if (!membership) return res.status(403).json({ error: 'SaaS-owner access required.' });
+
+  const schoolId = String(req.params.schoolId || '');
+  if (!UUID_RE.test(schoolId)) return res.status(400).json({ error: 'Invalid school ID.' });
+  const { data: school, error: schoolError } = await rawFrom('schools')
+    .select('id, name, status, slug, organization_id')
+    .eq('id', schoolId).maybeSingle();
+  if (schoolError) throw schoolError;
+  if (!school) return res.status(404).json({ error: 'School not found.' });
+
+  const parts: ZipPart[] = [];
+  let payloadBytes = 0;
+  const addPart = (name: string, data: Uint8Array) => {
+    payloadBytes += data.length;
+    if (payloadBytes > EXPORT_MAX_BYTES || parts.length >= EXPORT_MAX_FILES) {
+      throw new Error(`Export is too large (limit ${Math.round(EXPORT_MAX_BYTES / 1024 / 1024)} MB or ${EXPORT_MAX_FILES} files). Use direct database and Storage export for this school.`);
+    }
+    parts.push({ name, data });
+  };
+
+  const manifest: any = {
+    format: 'happy-campus-school-export-v1',
+    exported_at: new Date().toISOString(),
+    school: { id: school.id, name: school.name, status: school.status, slug: school.slug },
+    requested_by_auth_id: authData.user.id,
+    tables: {} as Record<string, number>,
+    files: [] as { bucket: string; path: string; bytes: number }[],
+    notes: [
+      'CSV files are UTF-8 with quoted fields. Empty tables contain only a byte-order mark.',
+      'Platform-internal tables (SaaS-owner memberships, invites and the audit log) are excluded.',
+      'related/organization_memberships.csv includes every member of the school’s organization; it contains no other school’s records.'
+    ]
+  };
+  let totalRows = 0;
+
+  const { data: discoveredTables, error: tablesError } = await db.rpc('platform_school_export_tables');
+  if (tablesError) throw new Error(`Could not list export tables: ${tablesError.message}`);
+  const schoolTables = (discoveredTables || []).map((row: any) => typeof row === 'string' ? row : row?.table_name).filter(Boolean);
+
+  for (const tableName of schoolTables) {
+    const rows: any[] = [];
+    let from = 0;
+    while (true) {
+      const { data, error } = await rawFrom(tableName).select('*')
+        .eq('school_id', schoolId)
+        .range(from, from + EXPORT_PAGE_SIZE - 1);
+      if (error) throw new Error(`Could not export ${tableName}: ${error.message}`);
+      const page = data || [];
+      rows.push(...page);
+      totalRows += page.length;
+      if (totalRows > EXPORT_MAX_ROWS) throw new Error(`Export exceeds the ${EXPORT_MAX_ROWS.toLocaleString()}-row limit.`);
+      if (page.length < EXPORT_PAGE_SIZE) break;
+      from += EXPORT_PAGE_SIZE;
+    }
+    manifest.tables[`data/${tableName}.csv`] = rows.length;
+    addPart(`data/${tableName}.csv`, csvFromRows(rows));
+  }
+
+  // Related tables without a school_id column.
+  const related: { path: string; table: string; column: string; value: any }[] = [
+    { path: 'related/school.csv', table: 'schools', column: 'id', value: school.id }
+  ];
+  if (school.organization_id) {
+    related.push(
+      { path: 'related/organization.csv', table: 'organizations', column: 'id', value: school.organization_id },
+      { path: 'related/organization_memberships.csv', table: 'organization_memberships', column: 'organization_id', value: school.organization_id }
+    );
+  }
+  for (const item of related) {
+    const { data, error } = await rawFrom(item.table).select('*').eq(item.column, item.value);
+    if (error) throw new Error(`Could not export ${item.table}: ${error.message}`);
+    const rows = data || [];
+    totalRows += rows.length;
+    manifest.tables[item.path] = rows.length;
+    addPart(item.path, csvFromRows(rows));
+  }
+
+  const { data: groupRows, error: groupError } = await rawFrom('school_group_memberships')
+    .select('group_id').eq('school_id', schoolId);
+  if (groupError) throw groupError;
+  const groupIds = [...new Set((groupRows || []).map((row: any) => row.group_id))];
+  if (groupIds.length) {
+    const { data, error } = await rawFrom('school_groups').select('*').in('id', groupIds);
+    if (error) throw new Error(`Could not export school_groups: ${error.message}`);
+    const rows = data || [];
+    totalRows += rows.length;
+    manifest.tables['related/school_groups.csv'] = rows.length;
+    addPart('related/school_groups.csv', csvFromRows(rows));
+  }
+
+  for (const bucket of ['tenant-assets', 'tenant-private']) {
+    const prefix = `schools/${schoolId}`;
+    const paths = await collectStoragePaths(bucket, prefix);
+    for (const path of paths) {
+      const { data: blob, error: downloadError } = await db.storage.from(bucket).download(path);
+      if (downloadError) throw new Error(`Could not download ${bucket}/${path}: ${downloadError.message}`);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const relative = path.slice(`${prefix}/`.length);
+      addPart(`files/${bucket}/${relative}`, bytes);
+      manifest.files.push({ bucket, path: relative, bytes: bytes.length });
+    }
+  }
+
+  addPart('manifest.json', new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
+  const zip = zipStore(parts);
+  const exportDetail = {
+    school_name: school.name,
+    tables: Object.keys(manifest.tables).length,
+    rows: totalRows,
+    files: manifest.files.length,
+    bytes: zip.length,
+    exported_at: manifest.exported_at
+  };
+  const { error: auditError } = await db.rpc('platform_log_school_export', {
+    p_school_id: school.id,
+    p_actor_auth_id: authData.user.id,
+    p_detail: exportDetail
+  });
+  if (auditError) throw new Error(`Export completed but could not be logged: ${auditError.message}`);
+
+  const slug = String(school.slug || school.name).toLowerCase().replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '').slice(0, 60) || 'school';
+  const filename = `happy-campus-export-${slug}-${dayKey(new Date())}.zip`;
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+  res.setHeader('Content-Length', String(zip.length));
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
+  res.writeBytes(zip);
+  res.end();
 }));
 
 // ── School: upload logo ────────────────────────────────────

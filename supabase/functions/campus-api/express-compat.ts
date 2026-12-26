@@ -66,6 +66,7 @@ async function dispatch(request: Request, middleware: Handler[], routes: { metho
     setHeader(name: string, value: string) { if (name.toLowerCase() !== 'connection') headers.set(name, value); },
     flushHeaders() { createResponse(); },
     write(chunk: string) { if (!responseCreated) createResponse(); controller?.enqueue(encoder.encode(chunk)); return true; },
+    writeBytes(chunk: Uint8Array) { if (!responseCreated) createResponse(); controller?.enqueue(chunk); return true; },
     on(event: string, listener: () => void) { if (event === 'close') closeListeners.push(listener); },
     json(value: unknown) { headers.set('Content-Type', 'application/json; charset=utf-8'); if (status !== 204) controller?.enqueue(encoder.encode(JSON.stringify(value))); createResponse(); controller?.close(); return res; },
     sendStatus(code: number) { status = code; createResponse(null); controller?.close(); return res; },

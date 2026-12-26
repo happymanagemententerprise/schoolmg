@@ -2784,6 +2784,7 @@ button:disabled { cursor: not-allowed; opacity: .58; }
 .owner-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 18px; }
 .owner-schools-panel { margin-top: 16px; }
 .owner-school-status { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; text-transform: capitalize; }
+.owner-schools-panel .panel-heading .subcopy { font-size: 12px; margin-top: 4px; }
 .owner-school-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .owner-onboarding-panel { max-width: 920px; margin: 0 auto; padding: 26px; }
 .owner-onboarding-panel > .subcopy { margin: 8px 0 22px; }

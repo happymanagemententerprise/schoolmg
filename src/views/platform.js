@@ -1,5 +1,5 @@
 import { Data } from '../data/index.js';
-import { $, esc, showFormMessage } from '../utils.js';
+import { $, esc, showFormMessage, toast } from '../utils.js';
 
 const money = (value, currency = 'NGN') => value == null ? '—' : new Intl.NumberFormat('en-NG', {
   style: 'currency', currency: /^[A-Z]{3}$/.test(currency) ? currency : 'NGN', maximumFractionDigits: 0
@@ -53,6 +53,7 @@ function renderSchoolDirectory() {
     <td><div class="owner-school-actions">
       <button type="button" class="btn-sm-save" data-edit-tier="${esc(school.id)}">Edit tier</button>
       <button type="button" class="btn-sm-save" data-manage-school="${esc(school.id)}">Manage</button>
+      <button type="button" class="btn-sm-save" data-export-school="${esc(school.id)}">Export data</button>
     </div></td>
   </tr>`).join('');
 }
@@ -70,7 +71,31 @@ function wireSchoolEditor() {
     }
     const manageButton = event.target.closest('[data-manage-school]');
     if (manageButton) await openSchoolEditor(manageButton.dataset.manageSchool);
+    const exportButton = event.target.closest('[data-export-school]');
+    if (exportButton) await exportSchoolData(exportButton);
   });
+}
+
+async function exportSchoolData(button) {
+  const buttons = [...$('owner-schools-table').querySelectorAll('[data-export-school]')];
+  const label = button.textContent;
+  buttons.forEach(item => { item.disabled = true; });
+  button.textContent = 'Preparing export…';
+  try {
+    const { blob, filename } = await Data.exportPlatformSchool(button.dataset.exportSchool);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    toast(`Exported school data as ${filename}.`);
+  } catch (error) {
+    toast(error.message || 'Could not export school data.', 'error');
+  } finally {
+    buttons.forEach(item => { item.disabled = false; });
+    button.textContent = label;
+  }
 }
 
 async function openSchoolEditor(schoolId) {
