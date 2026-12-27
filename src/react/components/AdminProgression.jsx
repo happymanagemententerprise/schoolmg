@@ -47,7 +47,7 @@ export default function AdminProgression() {
     askSensitive(
       'Commit promotion decisions',
       `${rows.length} active student(s). ${counts.promoted || 0} promoted to the next class, ` +
-      `${counts.pooled || 0} moved into the Grade 10 Pool, ${counts.graduated || 0} graduate, ` +
+      `${counts.pooled || 0} moved into the Grade 10 placement pool, ${counts.graduated || 0} graduate, ` +
       `${counts.repeat || 0} repeat. Class assignments and promotion records are updated now — this is the end-of-session action.`,
       async () => {
         const poolId = Progression.poolClass()?.id || null;
@@ -168,7 +168,7 @@ function ProgressionDecisions({ refresh, askSensitive, v: _v }) {
     ? `${rows.length} students · ${counts.promoted || 0} promote · ${counts.pooled || 0} to pool · ${counts.graduated || 0} graduate · ${counts.repeat || 0} repeat`
     : 'No active students';
   const note = rows.length
-    ? 'Preview only. Commit writes the promotion records and moves pooled students into the Grade 10 Pool.'
+    ? 'Preview only. Commit writes the promotion records and moves pooled students into the Grade 10 placement pool (a holding container, not a teaching class) until they are placed in Science, Arts, or Commercial.'
     : 'Nothing to evaluate yet — add students and enter scores first.';
 
   return (
@@ -268,7 +268,7 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
     const n = entrants.length;
     if (!n) return;
     askSensitive(
-      'Close the Grade 10 Pool',
+      'Close the Grade 10 placement pool',
       `${n} unplaced entrant(s) will be marked inactive in the roll. This cannot be undone.`,
       async () => {
         const count = await Progression.closePool(currentUser.id);
@@ -300,13 +300,13 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
   return (
     <article className="panel">
       <div className="panel-heading">
-        <div><p className="eyebrow">Grade 9 checkpoint</p><h2>Grade 10 Pool</h2></div>
+        <div><p className="eyebrow">Grade 9 checkpoint</p><h2>Grade 10 placement pool</h2></div>
         <button className="outline-button" disabled={!entrants.length} onClick={handleClosePool}>
           Close pool
         </button>
       </div>
       <p className="role-muted">
-        Grade 9 exits to the pool unconditionally at the end of Term 2. Unplaced entrants stay here until streamed; closing the pool marks any that remain as inactive.
+        This is a holding container, not a teaching class. Grade 9 students move here after the checkpoint, then are placed into Grade 10 Science, Arts, or Commercial. Unplaced entrants stay here until streamed; closing the pool marks any that remain as inactive.
       </p>
       <div className="table-wrap mt16">
         <table>
@@ -361,7 +361,7 @@ function ProgressionPool({ refresh, askSensitive, openPlacement, v: _v }) {
             }) : (
               <tr>
                 <td colSpan={4} className="muted-cell">
-                  {poolClass ? 'No entrants in the pool right now.' : 'No Grade 10 Pool class configured yet.'}
+                  {poolClass ? 'No entrants in the pool right now.' : 'No Grade 10 placement pool configured yet.'}
                 </td>
               </tr>
             )}
@@ -838,7 +838,7 @@ function PlacementModal({ open, studentId, classId: presetClassId, stream, onClo
         </div>
         <div className="modal-body">
           <p className="eyebrow">Picks the senior subject list of the chosen track.</p>
-          <p><strong>{s?.name}</strong> · {cl?.name || 'Grade 10 Pool'}</p>
+          <p><strong>{s?.name}</strong> · {cl?.name || 'Grade 10 placement pool'}</p>
           <div className="form-group mt8">
             <label>Target class</label>
             <select value={classId} onChange={e => setClassId(e.target.value)}>

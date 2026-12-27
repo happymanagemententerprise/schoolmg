@@ -1144,21 +1144,22 @@ export function renderAdminClasses() {
       const teacher  = Data.user(cl.classTeacherId);
       const count    = Data.studentsByClass(cl.id).length;
       const subjects = Academic.classSubjects(cl.id).length;
+      const isPool = cl.selectionMode === 'pool';
       return `<tr>
-        <td><strong>${esc(cl.name)}</strong></td>
+        <td><strong>${esc(cl.name)}</strong>${isPool ? ' <span class="status review">Placement pool</span>' : ''}</td>
         <td class="muted-cell">${cl.year ? `Year ${cl.year}` : '—'} ${levelTag(cl.level)}</td>
-        <td>${streamTag(cl.stream) || '<span class="muted-cell">—</span>'}</td>
-        <td>${teacher ? esc(teacher.name) : '<span class="muted-cell">Unassigned</span>'}</td>
-        <td class="muted-cell">${subjects} subjects</td>
-        <td>${count} student${count !== 1 ? 's' : ''}</td>
+        <td>${isPool ? '<span class="muted-cell">Container (no stream)</span>' : (streamTag(cl.stream) || '<span class="muted-cell">—</span>')}</td>
+        <td>${isPool ? '<span class="muted-cell">Not a teaching class</span>' : (teacher ? esc(teacher.name) : '<span class="muted-cell">Unassigned</span>')}</td>
+        <td class="muted-cell">${isPool ? '—' : `${subjects} subjects`}</td>
+        <td>${count} student${count !== 1 ? 's' : ''}${isPool ? ' <span class="muted-cell">(awaiting placement)</span>' : ''}</td>
         <td>
           <div class="row-menu-wrap">
             <button class="row-menu" data-menu-toggle aria-label="Class actions">•••</button>
             <div class="row-menu-list" hidden>
               <button data-class-students="${cl.id}">View students</button>
-              <button data-class-report="${cl.id}">Full class report</button>
+              ${isPool ? '' : `<button data-class-report="${cl.id}">Full class report</button>
               <button data-class-timetable="${cl.id}">Class timetable</button>
-              <button data-class-teacher="${cl.id}">Assign class teacher</button>
+              <button data-class-teacher="${cl.id}">Assign class teacher</button>`}
             </div>
           </div>
         </td>
@@ -1281,13 +1282,19 @@ export function openClassStudentsModal(classId) {
 
 export function openClassTeacherModal(classId) {
   const cl = Data.cls(classId);
-  $('ct-modal-title').textContent = `${cl?.name} - class teacher`;
+  const isPool = cl?.selectionMode === 'pool';
+  $('ct-modal-title').textContent = isPool ? `${cl?.name} is a placement pool` : `${cl?.name} - class teacher`;
   $('ct-modal-class').innerHTML = cl
     ? `<option value="${cl.id}">${esc(cl.name)}</option>` : '<option value="">- None -</option>';
   $('ct-modal-class').value = String(classId ?? '');
-  $('ct-modal-teacher').innerHTML = '<option value="">- None -</option>' +
-    Data.teachers().map(t => `<option value="${t.id}" ${t.id === cl?.classTeacherId ? 'selected' : ''}>${esc(t.name)} (${t.role})</option>`).join('');
-  $('ct-modal-feedback').textContent = '';
+  $('ct-modal-teacher').innerHTML = isPool
+    ? '<option value="">Not applicable</option>'
+    : '<option value="">- None -</option>' +
+      Data.teachers().map(t => `<option value="${t.id}" ${t.id === cl?.classTeacherId ? 'selected' : ''}>${esc(t.name)} (${t.role})</option>`).join('');
+  $('ct-modal-feedback').textContent = isPool ? 'This is a holding container for newly promoted Grade 10 students awaiting Science, Arts or Commercial placement. It is not a teaching class.' : '';
+  $('ct-modal-feedback').className = isPool ? 'form-feedback warn mt8' : 'form-feedback mt8';
+  const saveBtn = $('save-class-teacher-btn');
+  if (saveBtn) saveBtn.disabled = !!isPool;
   openModal('class-teacher-modal');
   $('save-class-teacher-btn').onclick = () => {
     const teacherId = $('ct-modal-teacher').value;
@@ -2486,7 +2493,7 @@ export function renderProgressionDecisions() {
     ? `${rows.length} students · ${counts.promoted || 0} promote · ${counts.pooled || 0} to pool · ${counts.graduated || 0} graduate · ${counts.repeat || 0} repeat`
     : 'No active students';
   $('pr-note').textContent = rows.length
-    ? 'Preview only. Commit writes the promotion records and moves pooled students into the Grade 10 Pool.'
+    ? 'Preview only. Commit writes the promotion records and moves pooled students into the Grade 10 placement pool (a holding container, not a teaching class) until they are placed in Science, Arts, or Commercial.'
     : 'Nothing to evaluate yet — add students and enter scores first.';
   $('pr-decisions-table').innerHTML = rows.map(r => {
     const d = r.decision, ch = d.check || {};
@@ -2589,7 +2596,7 @@ export function renderProgressionPool() {
       <td>${esc(s.admissionNo || '—')}</td>
       <td><button class="outline-button" data-place="${s.id}">Place in track</button></td>
     </tr>`).join('')
-    : `<tr><td colspan="3" class="muted-cell">${Progression.poolClass() ? 'No entrants in the pool right now.' : 'No Grade 10 Pool class configured yet.'}</td></tr>`;
+    : `<tr><td colspan="3" class="muted-cell">${Progression.poolClass() ? 'No entrants in the pool right now.' : 'No Grade 10 placement pool configured yet.'}</td></tr>`;
   $all('#pr-pool-table [data-place]').forEach(btn => btn.addEventListener('click', () => openPlacementModal(btn.dataset.place)));
   const closeBtn = $('pr-close-pool-btn');
   closeBtn.disabled = !entrants.length;
@@ -2600,7 +2607,7 @@ export function openPlacementModal(studentId) {
   set_placementId(String(studentId));
   let targets = Data.classes().filter(c => c.level === 'SS' && c.year === 10 && c.stream && c.selectionMode !== 'pool');
   if (!targets.length) targets = Data.classes().filter(c => c.level === 'SS' && c.stream && c.selectionMode !== 'pool');
-  $('pl-student').textContent = `${s.name} · ${Data.cls(s.classId)?.name || 'Grade 10 Pool'}`;
+  $('pl-student').textContent = `${s.name} · ${Data.cls(s.classId)?.name || 'Grade 10 placement pool'}`;
   $('pl-eyebrow').textContent = `Picks the senior subject list of the chosen track.`;
   $('pl-class').innerHTML = targets.length
     ? targets.map(c => `<option value="${c.id}">${esc(c.name)} · ${esc(c.stream)}</option>`).join('')
