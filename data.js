@@ -4023,6 +4023,68 @@ const Data = {
     if (error) throw new Error(error.message || 'Could not start payment.');
     return data;
   },
+  // ── Fee ledger & manual receipts ────────────────────────────
+  async recordManualFeePayment({ studentId, amount, gateway, reference, feeId = null, paidAt = null, note = '' }) {
+    const school = this.activeSchool();
+    if (!school) throw new Error('Select an active school first.');
+    const { data, error } = await _sb.rpc('record_manual_fee_payment', {
+      p_school_id: school.id,
+      p_student_id: Number(studentId),
+      p_amount: Number(amount),
+      p_gateway: gateway,
+      p_reference: String(reference || '').trim(),
+      p_fee_id: feeId ? Number(feeId) : null,
+      p_paid_at: paidAt || null,
+      p_note: note || null
+    });
+    if (error) {
+      if (/duplicate key|already exists/i.test(error.message)) {
+        throw new Error('That receipt number already exists. Use a unique number.');
+      }
+      throw new Error(error.message);
+    }
+    return data;
+  },
+  async feeLedger() {
+    const school = this.activeSchool();
+    if (!school) throw new Error('Select an active school first.');
+    const [feesRes, plansRes, paymentsRes] = await Promise.all([
+      _sb.from('student_fees')
+        .select('id,student_id,fee_structure_id,term_id,amount_due,amount_paid,status,created_at')
+        .eq('school_id', school.id).order('created_at'),
+      _sb.from('fee_structures')
+        .select('id,label,level,amount')
+        .eq('school_id', school.id).order('label'),
+      _sb.from('payment_transactions')
+        .select('id,student_id,amount,gateway,reference,status,created_at,metadata')
+        .eq('school_id', school.id).order('created_at', { ascending: false })
+    ]);
+    for (const res of [feesRes, plansRes, paymentsRes]) {
+      if (res.error) throw new Error(res.error.message);
+    }
+    const planById = new Map((plansRes.data || []).map(p => [String(p.id), p]));
+    const fees = (feesRes.data || []).map(f => {
+      const due = Number(f.amount_due) || 0, paid = Number(f.amount_paid) || 0;
+      return {
+        id: String(f.id), studentId: String(f.student_id),
+        feeStructureId: String(f.fee_structure_id),
+        termId: f.term_id ? String(f.term_id) : null,
+        label: planById.get(String(f.fee_structure_id))?.label || 'Fee',
+        amountDue: due, amountPaid: paid,
+        outstanding: Math.max(0, due - paid),
+        status: f.status, createdAt: f.created_at
+      };
+    });
+    const payments = (paymentsRes.data || []).map(p => ({
+      id: String(p.id), studentId: p.student_id ? String(p.student_id) : null,
+      amount: Number(p.amount) || 0, gateway: p.gateway,
+      reference: p.reference, status: p.status, createdAt: p.created_at,
+      feeId: p.metadata?.fee_id ? String(p.metadata.fee_id) : null,
+      receivedBy: p.metadata?.received_by ? String(p.metadata.received_by) : null,
+      note: p.metadata?.note || ''
+    }));
+    return { fees, payments, feeStructures: plansRes.data || [] };
+  },
   // ── Mobile push device tokens ────────────────────────────────
   async deviceTokens(userId) {
     const { data, error } = await _sb.from('user_device_tokens')

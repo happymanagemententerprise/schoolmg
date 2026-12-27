@@ -91,6 +91,15 @@ When a school stops using Happy Campus, a SaaS owner exports its data from **Sch
 
 Platform-internal tables (SaaS-owner memberships, invitations, and the audit log) are excluded. Each completed export writes a `platform_school_data_export` event to `public.security_audit_log`. Exports are limited to 45 MB / 1,000 files / 200,000 rows; larger schools should be exported directly with `psql` and the Storage API. The ZIP contains personal data — transfer it securely and retain or delete it according to your contract and data-protection obligations.
 
+## Fees and receipts
+
+**Fees & billing** (administrators and custom staff with fee access) has two tabs:
+
+- **Setup & billing** — create reusable fee items (tuition, ICT, boarding, one-off or per term) and bulk-bill a class for a term. Existing `student_fees` rows are skipped on repeated runs.
+- **Ledger & receipts** — filter billed fees by class, term, status, or student; see billed, collected, outstanding, and students with a balance; record cash, bank transfer, or POS payments with a receipt number, date, and note; and print a payment receipt or a full fee statement for a student.
+
+Manual receipts go through `public.record_manual_fee_payment()` (`supabase/migrations/20261227120000_fee_ledger_receipts.sql`), which atomically inserts a `payment_transactions` row, reconciles the chosen `student_fees` row (or the oldest outstanding fee), and writes a `manual_fee_payment` event to `security_audit_log`. It enforces active school access, administrator or fee-manage permission, read-only owner tiers, same-school student/fee ownership, and unique receipt numbers. Paystack payments and parent fee views continue to use the existing checkout and webhook flow.
+
 ## Attendance
 
 - **Daily attendance** is recorded by class staff in the Attendance screens and is used in school activity and attendance reporting.

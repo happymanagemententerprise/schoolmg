@@ -2001,11 +2001,16 @@
       </div>
     </div>
 
-    <!-- Admin: Fee setup -->
+    <!-- Admin: Fee setup & ledger -->
     <div class="page-wrap" id="view-admin-fees" data-role="Administrator" hidden>
       <section class="welcome-row">
-        <div><p class="eyebrow">Billing</p><h1>Fees &amp; billing</h1><p class="subcopy">Set up fee items once, then apply them to a class and term with a clear per-student estimate.</p></div>
+        <div><p class="eyebrow">Billing</p><h1>Fees &amp; billing</h1><p class="subcopy">Set up fee items, bill classes, record payments and print receipts from one school ledger.</p></div>
       </section>
+      <div class="fee-tabs" role="tablist" aria-label="Billing sections">
+        <button type="button" class="fee-tab" id="fee-tab-setup" data-fee-tab="setup" role="tab" aria-selected="true">Setup &amp; billing</button>
+        <button type="button" class="fee-tab" id="fee-tab-ledger" data-fee-tab="ledger" role="tab" aria-selected="false">Ledger &amp; receipts</button>
+      </div>
+      <div id="admin-fees-setup" class="fee-tab-panel">
       <div class="fee-overview" aria-label="Fee setup summary">
         <article class="fee-stat-card"><span>Fee items</span><strong id="fs-stat-count">0</strong><small>Configured for this school</small></article>
         <article class="fee-stat-card"><span>Ready to bill</span><strong id="fs-stat-active">0</strong><small>Active fee items</small></article>
@@ -2045,6 +2050,76 @@
           <button class="btn-primary fee-bill-button" id="bill-run-btn" type="button" disabled>Bill selected fees</button>
           <div class="form-feedback mt8" id="bill-feedback" role="status" aria-live="polite" hidden></div>
         </section>
+      </div>
+      </div><!-- /admin-fees-setup -->
+
+      <div id="admin-fees-ledger" class="fee-tab-panel" hidden>
+        <div class="fee-overview" aria-label="Fee ledger summary">
+          <article class="fee-stat-card"><span>Total billed</span><strong id="fl-stat-billed">₦0</strong><small>Across all fee records</small></article>
+          <article class="fee-stat-card"><span>Collected</span><strong id="fl-stat-collected">₦0</strong><small>Successful payments</small></article>
+          <article class="fee-stat-card"><span>Outstanding</span><strong id="fl-stat-outstanding">₦0</strong><small>Balance still to pay</small></article>
+          <article class="fee-stat-card"><span>Students with balance</span><strong id="fl-stat-debtors">0</strong><small>Unpaid or part-paid</small></article>
+        </div>
+        <div class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">Ledger</p><h2>Student fee balances</h2></div><button type="button" class="outline-button fl-refresh" id="fl-refresh-btn">Refresh</button></div>
+          <p class="fee-panel-copy">Every billed fee item with its paid amount and balance. Choose “Record payment” to post a cash, bank transfer or POS receipt.</p>
+          <div class="fl-filters">
+            <label class="form-group"><span>Class</span><select id="fl-class"><option value="">All classes</option></select></label>
+            <label class="form-group"><span>Term</span><select id="fl-term"><option value="">All terms</option></select></label>
+            <label class="form-group"><span>Status</span><select id="fl-status">
+              <option value="">All statuses</option>
+              <option value="outstanding">Outstanding</option>
+              <option value="unpaid">Unpaid</option>
+              <option value="part_paid">Part paid</option>
+              <option value="paid">Paid</option>
+              <option value="overpaid">Overpaid</option>
+            </select></label>
+            <label class="form-group"><span>Student</span><input id="fl-search" type="search" placeholder="Name or admission no."></label>
+          </div>
+          <div class="fit-table-wrap">
+            <table class="fit-table fl-table">
+              <thead><tr><th>Student</th><th>Class</th><th>Fee item</th><th>Term</th><th>Due</th><th>Paid</th><th>Balance</th><th>Status</th><th></th></tr></thead>
+              <tbody id="fl-rows"></tbody>
+            </table>
+          </div>
+          <p class="fee-panel-copy fl-count" id="fl-count"></p>
+        </div>
+
+        <div class="fee-setup-layout fl-layout mt16">
+          <section class="panel">
+            <div class="panel-heading"><div><p class="eyebrow">Receipts</p><h2>Payment history</h2></div></div>
+            <p class="fee-panel-copy">Online and manually recorded payments. Open any receipt or print a full fee statement for the student.</p>
+            <div class="fit-table-wrap">
+              <table class="fit-table fl-table">
+                <thead><tr><th>Receipt no.</th><th>Date</th><th>Student</th><th>Method</th><th>Amount</th><th>Status</th><th></th></tr></thead>
+                <tbody id="fl-payments"></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel fee-billing-panel fl-pay-panel" id="fl-pay-panel">
+            <div class="panel-heading"><div><p class="eyebrow">Record payment</p><h2>New receipt</h2></div><span class="fee-section-mark">₦</span></div>
+            <p class="fee-panel-copy">Post an in-person payment. The receipt is saved immediately and applied to the chosen fee (or the oldest outstanding fee).</p>
+            <div class="fl-pay-form" id="fl-pay-form">
+              <label class="form-group"><span>Student</span><select id="fl-pay-student" required></select></label>
+              <label class="form-group"><span>Apply to fee</span><select id="fl-pay-fee"></select></label>
+              <div class="fl-pay-two">
+                <label class="form-group"><span>Amount (₦)</span><input id="fl-pay-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required></label>
+                <label class="form-group"><span>Method</span><select id="fl-pay-method">
+                  <option value="cash">Cash</option>
+                  <option value="bank_transfer">Bank transfer</option>
+                  <option value="pos">POS</option>
+                </select></label>
+              </div>
+              <div class="fl-pay-two">
+                <label class="form-group"><span>Receipt no.</span><input id="fl-pay-reference" type="text" maxlength="60" placeholder="Auto-generated"></label>
+                <label class="form-group"><span>Date paid</span><input id="fl-pay-date" type="date"></label>
+              </div>
+              <label class="form-group"><span>Note (optional)</span><input id="fl-pay-note" type="text" maxlength="160" placeholder="e.g. Received at bursary"></label>
+              <div class="form-feedback mt8" id="fl-pay-feedback" role="status" aria-live="polite" hidden></div>
+              <button class="btn-primary fee-bill-button" id="fl-pay-save" type="button">Save payment &amp; issue receipt</button>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
 
@@ -2505,6 +2580,20 @@
     <div class="modal-footer">
       <button class="outline-button" data-modal="change-stream-modal" style="width:auto;margin:0">Cancel</button>
       <button class="btn-primary" id="cs-modal-save-btn" style="width:auto;margin:0">Move student</button>
+    </div>
+  </div>
+</div>
+
+<!-- Fee receipt / statement print modal -->
+<div class="modal-overlay" hidden id="receipt-modal" aria-hidden="true"
+     x-data x-show="$store.modals['receipt-modal']">
+  <div class="modal receipt-modal">
+    <div class="modal-header"><h2 id="receipt-modal-title">Payment receipt</h2><button type="button" class="close-modal" data-modal="receipt-modal">&times;</button></div>
+    <div class="modal-body" id="receipt-print-area"></div>
+    <div class="modal-footer receipt-modal-actions">
+      <button type="button" class="outline-button" data-modal="receipt-modal" style="width:auto;margin:0">Close</button>
+      <button type="button" class="outline-button" id="receipt-statement-btn" style="width:auto;margin:0">Print statement</button>
+      <button type="button" class="btn-primary" id="receipt-print-btn" style="width:auto;margin:0">Print receipt</button>
     </div>
   </div>
 </div>

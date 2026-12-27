@@ -73,7 +73,7 @@ async function loadChild() {
     hist.innerHTML = pays.map(p => `<tr>
       <td>${esc(p.date)}</td>
       <td>${fmt(p.amount)}</td>
-      <td>${esc(p.gateway)}</td>
+      <td>${esc(methodLabel(p.gateway))}</td>
       <td><small class="muted-cell">${esc(p.reference)}</small></td>
       <td>${payBadge(p.status)}</td>
     </tr>`).join('');
@@ -91,6 +91,10 @@ function feeBadge(s) {
 function payBadge(s) {
   const cls = { successful: 'ok', failed: 'review', pending: 'warn' }[s] || 'review';
   return `<span class="status ${cls}">${esc(s || '—')}</span>`;
+}
+function methodLabel(m) {
+  return ({ cash: 'Cash', bank_transfer: 'Bank transfer', pos: 'POS',
+    paystack: 'Paystack', flutterwave: 'Flutterwave', interswitch: 'Interswitch' }[m] || m || '—');
 }
 
 async function pay(feeId, studentId = _pfChild) {

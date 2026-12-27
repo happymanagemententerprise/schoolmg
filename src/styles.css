@@ -1814,7 +1814,8 @@ body.demo-document-brand .report-card-footer-tenant { display: none; }
   /* The HMA emblem is demo-only and belongs on report prints alone.
      Fixed so the browser repeats it on each sheet, and muted so it stays
      legible as a watermark rather than competing with the marks underneath. */
-  body.demo-document-brand.printing-report::after {
+  body.demo-document-brand.printing-report::after,
+  body.demo-document-brand.printing-receipt::after {
     content: '';
     position: fixed;
     top: 50%; left: 50%;
@@ -1831,7 +1832,8 @@ body.demo-document-brand .report-card-footer-tenant { display: none; }
      passports alike. The element is injected by applyTenantBranding(). */
   body:not(.demo-document-brand).printing-report #tenant-watermark,
   body:not(.demo-document-brand).printing #tenant-watermark,
-  body:not(.demo-document-brand).printing-prev-session #tenant-watermark {
+  body:not(.demo-document-brand).printing-prev-session #tenant-watermark,
+  body:not(.demo-document-brand).printing-receipt #tenant-watermark {
     display: block !important;
     visibility: visible !important;
     opacity: .12;
@@ -3178,7 +3180,7 @@ a:hover,
 }
 
 /* ── Fee setup workspace ─────────────────────────────────── */
-.fee-overview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
+.fee-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 16px; }
 .fee-stat-card { display: grid; gap: 4px; min-width: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
 .fee-stat-card > span { color: var(--muted); font-size: 11px; font-weight: 650; }
 .fee-stat-card > strong { color: var(--ink); font: 700 26px/1.1 'IBM Plex Sans', sans-serif; }
@@ -3270,6 +3272,66 @@ a:hover,
   .fee-frequency-control { grid-column: auto; }
   .fee-item-form > .btn-primary { grid-column: auto; }
   .fee-table-heading, .fee-choice-heading { align-items: flex-start; flex-direction: column; }
+}
+
+/* ── Fee ledger & printable receipts ──────────────────────── */
+.fee-tabs { display: flex; gap: 4px; margin: 0 0 16px; border-bottom: 1px solid var(--line); }
+.fee-tab { padding: 10px 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted); font: 650 12px 'DM Sans', sans-serif; cursor: pointer; }
+.fee-tab[aria-selected="true"] { color: var(--academy); border-bottom-color: var(--academy); }
+.fl-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.fl-filters .form-group, .fl-pay-form .form-group { display: grid; gap: 6px; min-width: 0; color: var(--ink); font-size: 11px; font-weight: 650; }
+.fl-filters select, .fl-filters input, .fl-pay-form select, .fl-pay-form input {
+  width: 100%; min-width: 0; min-height: 38px; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; color: var(--ink); padding: 8px 10px; font: 500 12px 'DM Sans', sans-serif;
+}
+.fl-filters select:focus, .fl-filters input:focus, .fl-pay-form select:focus, .fl-pay-form input:focus {
+  outline: 2px solid color-mix(in srgb, var(--teal) 26%, transparent); border-color: var(--teal);
+}
+.fl-table { min-width: 0; }
+.fl-table th, .fl-table td { padding: 10px 11px; }
+.fl-count { margin: 10px 0 0; }
+.fl-refresh { width: auto; margin: 0; }
+.fl-pay-form { display: grid; gap: 12px; }
+.fl-pay-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fl-actions { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.receipt-modal { max-width: 720px; }
+.receipt-sheet { padding: 22px 24px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); font: 400 12px/1.5 'DM Sans', sans-serif; }
+.receipt-letterhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 14px; border-bottom: 2px solid var(--academy); }
+.receipt-letterhead h3 { margin: 0; color: var(--ink); font: 700 18px/1.2 'IBM Plex Sans', sans-serif; }
+.receipt-letterhead p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+.receipt-title { margin: 18px 0 4px; color: var(--academy); font: 700 15px/1.2 'IBM Plex Sans', sans-serif; }
+.receipt-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 12px 0 16px; }
+.receipt-meta div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding: 5px 0; }
+.receipt-meta span { color: var(--muted); }
+.receipt-meta strong { text-align: right; }
+.receipt-table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; }
+.receipt-table th, .receipt-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; font-size: 11px; }
+.receipt-table th { color: var(--muted); font-weight: 650; }
+.receipt-table td:last-child, .receipt-table th:last-child { text-align: right; white-space: nowrap; }
+.receipt-total { display: flex; justify-content: flex-end; gap: 18px; margin: 10px 0 18px; font-size: 13px; }
+.receipt-total strong { color: var(--academy); }
+.receipt-foot { display: flex; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 10px; }
+.receipt-modal-actions .btn-primary, .receipt-modal-actions .outline-button { margin: 0; width: auto; }
+
+@media (max-width: 1050px) {
+  .fl-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .fl-layout { grid-template-columns: 1fr; }
+  .fl-pay-panel { position: static; }
+}
+@media (max-width: 480px) {
+  .fl-filters, .fl-pay-two, .receipt-meta { grid-template-columns: 1fr; }
+}
+
+@media print {
+  body.printing-receipt > *:not(#receipt-modal):not(#tenant-watermark) { display: none !important; }
+  body.printing-receipt #receipt-modal { display: block !important; position: static !important; background: none !important; padding: 0 !important; }
+  body.printing-receipt .modal { display: block !important; max-width: none !important; width: auto !important; margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important; }
+  body.printing-receipt .modal-header,
+  body.printing-receipt .modal-footer,
+  body.printing-receipt .close-modal { display: none !important; }
+  body.printing-receipt .receipt-sheet { border: 0 !important; padding: 0 !important; }
 }
 
 /* ── Fit-to-width tables: People directory & student lists ───── */
