@@ -2066,6 +2066,19 @@ const Data = {
     const match = /filename="([^"]+)"/i.exec(disposition);
     return { blob, filename: match ? match[1] : `happy-campus-export-${schoolId}.zip` };
   },
+  async auditLogFeed({ actorUserId = null, action = null, schoolId = null, from = null, to = null } = {}) {
+    const { data, error } = await _supabaseRpc('audit_log_feed', {
+      p_actor_user_id: actorUserId ? Number(actorUserId) : null,
+      p_action: action || null,
+      p_school_id: schoolId || null,
+      p_from: from || null,
+      p_to: to || null,
+      p_limit: 500,
+      p_offset: 0
+    });
+    if (error) throw new Error(error.message || 'Could not load audit events.');
+    return data || [];
+  },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
   tenantSlug() { return _tenantSlug; },
   tenantMatchesActiveSchool() { return !_tenantSlug || this.activeSchool()?.slug === _tenantSlug; },
@@ -2857,7 +2870,7 @@ const Data = {
   juniorClasses() { return _cache.classes.filter(c => c.level === 'JSS'); },
   seniorClasses() { return _cache.classes.filter(c => c.level === 'SS'); },
 
-  async addClass({ name, level, stream, year, classTeacherId }) {
+  async addClass({ name, level, stream, year, classTeacherId }, { strict = false } = {}) {
     const record = { id: uid('CL'), name, level: level || null, stream: stream || null,
                      year: year ?? null, classTeacherId: classTeacherId || null };
     // Add locally first so the caller can redraw without waiting on the
@@ -2876,6 +2889,11 @@ const Data = {
       }
       DB.set('classes', _cache.classes);
     } catch (err) {
+      if (strict) {
+        _cache.classes = _cache.classes.filter(item => item !== record);
+        DB.set('classes', _cache.classes);
+        throw err;
+      }
       console.warn('[HMA] class not saved remotely:', err?.message || err);
     }
     return record;
@@ -2955,7 +2973,7 @@ const Data = {
       s.type === 'core' || !s.group || s.group === 'General');
   },
 
-  async addSubject({ name, code, type = 'additional', color = 'blue', level = 'BOTH', group = 'General' }) {
+  async addSubject({ name, code, type = 'additional', color = 'blue', level = 'BOTH', group = 'General' }, { strict = false } = {}) {
     let record = { id: uid('SUB'), name, code, type, color, level, group };
     try {
       const { data, error } = await _sb.from('subjects')
@@ -2964,6 +2982,7 @@ const Data = {
       if (error) throw error;
       record.id = String(data.id);
     } catch (err) {
+      if (strict) throw err;
       console.warn('[HMA] subject not saved remotely:', err?.message || err);
     }
     _cache.subjects.push(record);

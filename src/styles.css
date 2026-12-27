@@ -3469,6 +3469,41 @@ a:hover,
 /* ── School Owner: uploaded results and analytics ───────────── */
 .school-owner-section { padding: clamp(18px, 3vw, 34px); }
 .school-owner-section .panel-heading { flex-wrap: wrap; gap: 10px; }
+
+/* Admin operations: onboarding, data health, reports, and audit history. */
+#school-csv-import,
+#admin-operational-reports,
+#admin-health-checks,
+#view-audit-log .panel { border: 1px solid var(--line, #dce6e2); }
+
+#school-csv-import .panel-heading,
+#admin-operational-reports .panel-heading,
+#admin-health-checks .panel-heading { margin-bottom: 14px; }
+
+#school-csv-file { min-height: 42px; padding: 8px 10px; border: 1px solid var(--line, #dce6e2); border-radius: 9px; background: var(--surface, #fff); color: var(--ink, #182a27); }
+#school-csv-preview .table-wrap,
+#view-audit-log .table-wrap { border: 1px solid var(--line, #dce6e2); border-radius: 10px; }
+#school-csv-preview table,
+#view-audit-log table { width: 100%; }
+#school-csv-preview th,
+#view-audit-log th { white-space: nowrap; }
+#school-csv-preview td:last-child { min-width: 190px; }
+#school-csv-preview .status { white-space: normal; }
+
+.health-check-list { display: grid; gap: 8px; margin-top: 14px; }
+.health-check-row { display: grid; grid-template-columns: minmax(190px, 1fr) auto minmax(180px, 1.2fr); align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid var(--line, #dce6e2); border-radius: 9px; background: var(--surface, #fff); }
+.health-check-row small { color: var(--muted, #63736e); font-size: 11px; }
+#audit-log-filters { align-items: flex-end; }
+#audit-log-filters .form-group { min-width: 150px; }
+#audit-log-rows code { font-size: 11px; overflow-wrap: anywhere; }
+#admin-report-status:empty { display: none; }
+
+@media (max-width: 680px) {
+  .health-check-row { grid-template-columns: 1fr auto; gap: 6px 10px; }
+  .health-check-row small { grid-column: 1 / -1; }
+  #school-csv-preview table,
+  #view-audit-log table { min-width: 720px; }
+}
 .school-owner-results-note { margin: 0 0 14px; }
 .school-owner-results-toolbar {
   display: flex; align-items: end; justify-content: space-between;

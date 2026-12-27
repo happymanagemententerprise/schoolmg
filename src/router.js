@@ -44,6 +44,7 @@ import { renderParentFees } from './views/fees.js';
 import { renderParentLearning } from './views/parent-learning.js';
 import { renderTeacherDevices } from './views/push-devices.js';
 import { renderSchoolOwnerActivity } from './views/school-owner.js';
+import { renderAuditLog } from './views/audit-log.js';
 
 // ── View helpers ─────────────────────────────────────────────
 export function showView(pageId) {
@@ -141,6 +142,7 @@ export async function renderView(pageId) {
     'view-owner-schools':     renderPlatformSchools,
     'view-owner-accounting':  renderPlatformAccounting,
     'view-owner-onboarding':  renderPlatformOnboarding,
+    'view-audit-log':        renderAuditLog,
     'view-school-owner-activity': renderSchoolOwnerActivity,
     'view-admin-overview':    renderAdminOverview,
     'view-campus':            renderCampus,

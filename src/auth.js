@@ -147,7 +147,8 @@ export const STATIC_NAV = {
     { page: 'view-admin-recognition', label: 'Recognition', icon: '★' },
     { page: 'view-admin-grading',    label: 'Grading',    icon: 'G' },
     { page: 'view-admin-fees',       label: 'Fees',       icon: '₦' },
-    { page: 'view-admin-setup',      label: 'Setup',      icon: '◎' }
+    { page: 'view-admin-setup',      label: 'Setup',      icon: '◎' },
+    { page: 'view-audit-log',        label: 'Audit log',  icon: '◷' }
   ],
   'Student': [
     { page: 'view-student-dashboard',   label: 'Dashboard',      icon: 'D' },
@@ -213,7 +214,8 @@ export function navForUser(user) {
   if (user?.role === 'SaaS Owner') return [
     { page: 'view-owner-schools', label: 'Schools', icon: 'S' },
     { page: 'view-owner-accounting', label: 'Accounting', icon: 'A' },
-    { page: 'view-owner-onboarding', label: 'Onboard school', icon: '+' }
+    { page: 'view-owner-onboarding', label: 'Onboard school', icon: '+' },
+    { page: 'view-audit-log', label: 'Audit log', icon: '◷' }
   ];
   if (user?.role === 'Security Guard') {
     if (!Data?.hasFeature?.('campus_gate')) return [];
@@ -257,6 +259,13 @@ export function navForUser(user) {
     return nav;
   }
   const base = STATIC_NAV[user.role] || [];
+  if (user?.role === 'Administrator' && user.adminTier === 'principal') {
+    return [...base.filter(item => item.page !== 'view-audit-log'),
+      { page: 'view-admin-approvals', label: 'Approvals', icon: '✓' }];
+  }
+  if (user?.role === 'Administrator' && user.adminTier === 'vice_principal') {
+    return base.filter(item => item.page !== 'view-audit-log');
+  }
   // The local demo Administrator sees the full Premium nav, including
   // Approvals, even though the bundled profile has no principal tier.
   if (user?.role === 'Administrator' && (user.adminTier === 'principal' || Data.isDemoMode?.())) {
@@ -621,13 +630,13 @@ export function buildNav(user) {
 
 function navGroupsForUser(user, items) {
   const definitions = {
-    'SaaS Owner': [['Platform', ['view-owner-schools', 'view-owner-accounting', 'view-owner-onboarding']]],
+    'SaaS Owner': [['Platform', ['view-owner-schools', 'view-owner-accounting', 'view-owner-onboarding', 'view-audit-log']]],
     Administrator: [
       ['Today', ['view-admin-overview']],
       ['People', ['view-admin-people', 'view-campus', 'view-admin-recognition']],
       ['Academics', ['view-admin-classes', 'view-admin-subjects', 'view-admin-progression', 'view-admin-grading', 'view-admin-fees']],
       ['Planning', ['view-admin-timetable', 'view-admin-analytics', 'view-admin-leaderboard']],
-      ['Settings', ['view-admin-setup', 'view-admin-approvals']]
+      ['Settings', ['view-admin-setup', 'view-admin-approvals', 'view-audit-log']]
     ],
     Teacher: [
       ['Today', ['view-subject-dashboard']],

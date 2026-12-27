@@ -23,6 +23,8 @@ import { openDrawer, closeMenus } from '../router.js';
 import { compressImage, compressToDataUrl } from '../image.js';
 import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand, schoolBrandName, displayRoleName } from '../auth.js';
 import { openStudentReport } from './reports.js';
+import { bindSchoolCsvImport } from './csv-import.js';
+import { bindOperationalReports, renderHealthChecks } from './admin-tools.js';
 import { downloadTimetablePdf } from '../pdf/timetablePdf.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -127,6 +129,8 @@ export function renderAdminOverview() {
   renderEventsList('admin-events-list', 4);
   renderAdminStudentTable();
   renderUploadToggles();
+  renderHealthChecks();
+  bindOperationalReports();
   // renderAdminStudentTable is called via Alpine @input on #admin-student-search
   // Expose it on window so the Alpine expression can reference it
   window.renderAdminStudentTable = renderAdminStudentTable;
@@ -489,6 +493,10 @@ export function renderAdminPeople() {
   // works even before this function has been called the first time.
   // This re-assignment is a harmless no-op on subsequent calls.
   window.renderPeopleTab = renderPeopleTab;
+  const importPanel = $('school-csv-import');
+  const canImport = canManageUsers(getCurrentUser());
+  if (importPanel) importPanel.hidden = !canImport;
+  if (canImport) bindSchoolCsvImport();
   bindPeopleTabs();
   renderPeopleTab('staff');
 

@@ -20,6 +20,6 @@ export default defineConfig({
   },
   server: {
     port: 8000, open: true,
-    proxy: { '/api': { target: 'http://localhost:8788', changeOrigin: true } }
+    proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: true } }
   }
 });
