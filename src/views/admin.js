@@ -1010,7 +1010,8 @@ export async function renderPeopleTab(tab) {
   const term = currentTerm();
 
   if (tab === 'staff') {
-    const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role));
+    const staff = Data.users().filter(u => isTeacher(u) || ['Security Guard', 'Hostel Supervisor', 'Custom staff'].includes(u.role)
+      || ['principal', 'vice_principal'].includes(u.adminTier));
     wrap.innerHTML = `<table class="fit-table people-staff-table"><thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Email</th><th>Subjects / access</th><th>ID</th><th>Actions</th></tr></thead><tbody>` +
       staff.map(u => {
         const subs = [...new Set(myTeacherSubjectsOf(u.id).map(ts => Data.subject(ts.subjectId)?.code).filter(Boolean))];
@@ -1018,7 +1019,8 @@ export async function renderPeopleTab(tab) {
           .map(([key, level]) => `${CUSTOM_ACCESS_MODULES.find(module => module.key === key)?.title || key} · ${level === 'manage' || level === true ? 'Manage' : 'View'}`);
         const roleLabel = displayRoleName(u);
         const detail = u.role === 'Custom staff' ? `Access: ${customAccess.join(', ') || 'No modules selected'}`
-          : subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations' : '—');
+          : subs.slice(0, 3).join(', ') || (['Security Guard','Hostel Supervisor'].includes(u.role) ? 'Campus operations'
+            : ['principal', 'vice_principal'].includes(u.adminTier) ? 'School leadership' : '—');
         return `<tr>
           <td data-label="Name"><div class="student"><span class="student-avatar ${toneClass(u.tone)}">${u.initials}</span><span class="people-staff-name">${esc(u.name)}${u.isMentor ? ' <span class="level-tag level-both">Mentor</span>' : ''}</span></div></td>
           <td data-label="Role"><span class="status review">${esc(roleLabel)}</span></td>
