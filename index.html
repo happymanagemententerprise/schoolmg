@@ -798,16 +798,18 @@
         <button class="btn-primary" id="add-user-btn">+ Add person</button>
       </section>
       <section class="panel mt16" id="school-csv-import">
-        <div class="panel-heading"><div><p class="eyebrow">Onboarding</p><h2>Import school records</h2><p class="subcopy">Preview and validate CSV rows before creating accounts or records.</p></div>
+        <div class="panel-heading"><div><p class="eyebrow">Onboarding</p><h2>Import school records</h2><p class="subcopy">Dry-run a CSV to create new records or update existing ones before committing any changes.</p></div>
           <button type="button" class="text-button" id="school-csv-template">Download CSV template</button></div>
         <div class="form-row tight mt16">
           <label class="form-group"><span>Record type</span><select id="school-csv-kind" class="select-inline"><option value="students">Students</option><option value="parents">Parents / guardians</option><option value="teachers">Teachers</option><option value="classes">Classes</option><option value="subjects">Subjects</option></select></label>
           <label class="form-group"><span>CSV file</span><input id="school-csv-file" type="file" accept=".csv,text/csv"></label>
-          <button type="button" class="btn-primary" id="school-csv-import-button" disabled>Import valid rows</button>
+          <button type="button" class="outline-button" id="school-csv-validate" disabled>Dry run / validate</button>
+          <button type="button" class="btn-primary" id="school-csv-import-button" disabled>Import rows</button>
           <button type="button" class="outline-button" id="school-csv-credentials" hidden>Download temporary credentials</button>
         </div>
         <p id="school-csv-help" class="role-muted mt8"></p>
         <p id="school-csv-status" class="form-feedback mt8" role="status" aria-live="polite" hidden></p>
+        <div id="school-csv-summary" class="csv-import-summary mt8" hidden></div>
         <div id="school-csv-preview" class="mt8"></div>
       </section>
       <div class="tab-bar" id="people-tabs">

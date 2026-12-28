@@ -3312,6 +3312,10 @@ a:hover,
 .receipt-total strong { color: var(--academy); }
 .receipt-foot { display: flex; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px dashed var(--line); color: var(--muted); font-size: 10px; }
 .receipt-modal-actions .btn-primary, .receipt-modal-actions .outline-button { margin: 0; width: auto; }
+.csv-import-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #f7faf9; }
+.csv-import-summary small { color: var(--muted); font-size: 11px; }
+.csv-import-preview { max-width: 100%; overflow-x: auto; }
+.csv-import-preview table { width: 100%; font-size: 11px; }
 .fl-void-btn { color: #a84538; }
 .receipt-void-note { margin: 10px 0; padding: 10px 12px; border: 1px solid #d9a79f; border-radius: 8px; background: #fdf1ef; color: #8e3529; font-size: 11px; font-weight: 600; }
 

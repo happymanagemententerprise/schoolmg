@@ -2079,6 +2079,82 @@ const Data = {
     if (error) throw new Error(error.message || 'Could not load audit events.');
     return data || [];
   },
+  async updateCsvImportRow({ kind, matchId, payload }) {
+    const school = this.activeSchool();
+    if (!school) throw new Error('Select an active school first.');
+    const { data, error } = await _sb.rpc('admin_csv_update_row', {
+      p_school_id: school.id,
+      p_kind: kind,
+      p_match_id: Number(matchId),
+      p_payload: payload
+    });
+    if (error) throw new Error(error.message);
+    // Keep the in-memory cache aligned so the People / Classes / Subjects
+    // tables show the updated row immediately without a full page reload.
+    const id = String(matchId);
+    if (kind === 'students') {
+      const st = _cache.students.find(item => String(item.id) === id);
+      if (st) {
+        const targetClass = String(payload.class || '').trim().toLowerCase();
+        const klass = targetClass ? this.classes().find(c => String(c.name || '').trim().toLowerCase() === targetClass) : null;
+        if (payload.name) st.name = String(payload.name).trim();
+        if (payload.gender) st.gender = String(payload.gender).trim().toUpperCase();
+        if (payload.admissionno) st.admissionNo = String(payload.admissionno).trim();
+        if (payload.phone !== undefined && st._userId) {
+          const u = _cache.users.find(item => String(item.id) === String(st._userId));
+          if (u) u.phone = String(payload.phone || '').trim() || null;
+        }
+        if (payload.name && st._userId) {
+          const u = _cache.users.find(item => String(item.id) === String(st._userId));
+          if (u) u.name = st.name;
+        }
+        if (klass) { st.classId = String(klass.id); st.className = klass.name; }
+        DB.set('students', _cache.students);
+        DB.set('users', _cache.users);
+      }
+    } else if (kind === 'parents' || kind === 'teachers') {
+      const u = _cache.users.find(item => String(item.id) === id);
+      if (u) {
+        if (payload.name) u.name = String(payload.name).trim();
+        if (payload.phone !== undefined) u.phone = String(payload.phone || '').trim() || null;
+        if (kind === 'teachers' && payload.staffrole) u.role = String(payload.staffrole).trim();
+        if (kind === 'parents' && Array.isArray(payload.childIds)) u.childIds = payload.childIds.map(String);
+        DB.set('users', _cache.users);
+      }
+    } else if (kind === 'classes') {
+      const c = _cache.classes.find(item => String(item.id) === id);
+      if (c) {
+        if (payload.level) c.level = String(payload.level).trim().toUpperCase();
+        if (payload.stream !== undefined) c.stream = String(payload.stream || '').trim() || null;
+        if (payload.year !== undefined) c.year = payload.year === '' ? null : Number(payload.year);
+        DB.set('classes', _cache.classes);
+      }
+    } else if (kind === 'subjects') {
+      const s = _cache.subjects.find(item => String(item.id) === id);
+      if (s) {
+        if (payload.name) s.name = String(payload.name).trim();
+        if (payload.code) s.code = String(payload.code).trim().toUpperCase();
+        if (payload.level) s.level = String(payload.level).trim().toUpperCase();
+        if (payload.group) s.group = String(payload.group).trim();
+        if (payload.type) s.type = String(payload.type).trim().toLowerCase() === 'core' ? 'core' : 'additional';
+        DB.set('subjects', _cache.subjects);
+      }
+    }
+    return data;
+  },
+  async recordCsvImportBatch({ kind, created = 0, updated = 0, failed = 0, filename = '' }) {
+    const school = this.activeSchool();
+    if (!school) throw new Error('Select an active school first.');
+    const { error } = await _sb.rpc('record_csv_import_batch', {
+      p_school_id: school.id,
+      p_kind: kind,
+      p_created: Number(created),
+      p_updated: Number(updated),
+      p_failed: Number(failed),
+      p_filename: filename || null
+    });
+    if (error) throw new Error(error.message);
+  },
   activeSchool() { return _cache.schools.find(school => String(school.id) === String(_activeSchoolId)) || null; },
   tenantSlug() { return _tenantSlug; },
   tenantMatchesActiveSchool() { return !_tenantSlug || this.activeSchool()?.slug === _tenantSlug; },

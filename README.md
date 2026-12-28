@@ -100,6 +100,10 @@ Platform-internal tables (SaaS-owner memberships, invitations, and the audit log
 
 Manual receipts go through `public.record_manual_fee_payment()` (`supabase/migrations/20261227120000_fee_ledger_receipts.sql`, updated by `20261228100000_fee_ledger_hardening.sql`), which atomically inserts a `payment_transactions` row, reconciles the chosen `student_fees` row (or the oldest outstanding fee), stores the applied fee id, and writes a `manual_fee_payment` event to `security_audit_log`. `public.void_manual_fee_payment()` reverses manual receipts only (online gateway payments require a gateway refund), marks the payment `failed` with void metadata, and logs `manual_fee_payment_void`. Both enforce active school access, administrator or fee-manage permission, read-only owner tiers, same-school student/fee ownership, and unique receipt numbers. Paystack payments and parent fee views continue to use the existing checkout and webhook flow.
 
+## CSV import (upsert)
+
+**People → Import school records** validates a CSV in two steps: choose a file, then run **Dry run / validate**. The dry run previews every row as **Create** or **Update**, shows counts and corrections needed, and makes no changes. Students match existing records by admission number (or email), parents and teachers by email, classes by class name, and subjects by code or name. Existing rows are updated through `public.admin_csv_update_row()` (`supabase/migrations/20261228103000_csv_import_upsert.sql`); new accounts still use the Campus API user-creation endpoint and produce a downloadable temporary-credentials CSV. Every committed import writes one `csv_import_batch` event (created / updated / failed counts and filename) to `security_audit_log` via `public.record_csv_import_batch()`. Both RPCs require active school access and full administrator or people-management permission, and block read-only owner tiers.
+
 ## Attendance
 
 - **Daily attendance** is recorded by class staff in the Attendance screens and is used in school activity and attendance reporting.
