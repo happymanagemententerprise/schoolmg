@@ -641,23 +641,27 @@
     <div class="page-wrap" id="view-audit-log" hidden>
       <section class="welcome-row">
         <div><p class="eyebrow">Operations</p><h1>Audit log</h1>
-          <p class="subcopy">Review recorded account changes, result actions, exports, and other sensitive operations.</p></div>
-        <button type="button" class="btn-primary" id="audit-log-refresh">Refresh log</button>
+          <p class="subcopy">Review recorded account changes, result publishing, fee and class changes, exports, and other sensitive operations.</p></div>
+        <div class="audit-log-actions"><button type="button" class="outline-button" id="audit-log-export">Export CSV</button>
+          <button type="button" class="btn-primary" id="audit-log-refresh">Refresh log</button></div>
       </section>
       <section class="panel mt16">
         <form id="audit-log-filters" class="form-row tight audit-log-filters">
-          <label class="form-group"><span>Actor user ID</span><input name="actor" type="number" min="1" placeholder="Any actor"></label>
-          <label class="form-group"><span>Action</span><input name="action" type="search" placeholder="Search action"></label>
+          <label class="form-group"><span>Actor</span><select name="actor" class="select-inline"><option value="">Any actor</option></select></label>
+          <label class="form-group"><span>Action</span><select name="action" class="select-inline"><option value="">Any action</option></select></label>
+          <label class="form-group"><span>Search details</span><input name="query" type="search" placeholder="Name, action, ID, detail"></label>
           <label class="form-group"><span>School ID</span><input name="school" type="text" placeholder="Any school"></label>
           <label class="form-group"><span>From</span><input name="from" type="date"></label>
           <label class="form-group"><span>To</span><input name="to" type="date"></label>
           <button type="submit" class="btn-primary">Apply filters</button>
+          <button type="button" class="outline-button" id="audit-log-reset">Reset</button>
         </form>
         <p id="audit-log-status" class="form-feedback mt8" role="status" aria-live="polite"></p>
         <div class="table-wrap mt16"><table>
-          <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>School</th><th>Recorded fields</th></tr></thead>
+          <thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Target</th><th>School</th><th>Details</th></tr></thead>
           <tbody id="audit-log-rows"></tbody>
         </table></div>
+        <div class="audit-log-footer mt16"><button type="button" class="outline-button" id="audit-log-more" hidden>Load more events</button></div>
       </section>
     </div>
 
@@ -773,21 +777,44 @@
         </article>
       </section>
       <section class="panel mt16" id="admin-health-checks" aria-live="polite"></section>
+    </div>
+
+    <!-- Admin: Operational reports -->
+    <div class="page-wrap" id="view-admin-reports" data-role="Administrator" hidden>
+      <section class="welcome-row">
+        <div><p class="eyebrow">Operations</p><h1>Operational reports</h1>
+          <p class="subcopy">Preview, print, or export reports built from saved school records.</p></div>
+      </section>
       <section class="panel mt16" id="admin-operational-reports">
-        <div class="panel-heading"><div><p class="eyebrow">Operational reports</p><h2>Download school records</h2><p class="subcopy">Build reports from saved school records for the selected class and term.</p></div></div>
+        <div class="panel-heading"><div><p class="eyebrow">Report builder</p><h2>Choose a report</h2>
+          <p class="subcopy">Term reports use the selected term; dated reports can be narrowed with a date range.</p></div></div>
         <div class="form-row tight mt16">
           <label class="form-group"><span>Report</span><select id="admin-report-kind" class="select-inline">
             <option value="broadsheet">Class broadsheet</option><option value="attendance-register">Attendance register</option>
-            <option value="attendance-summary">Attendance summary</option><option value="fees">Fee defaulters</option>
+            <option value="attendance-summary">Attendance summary</option><option value="low-attendance">Attendance below X%</option>
+            <option value="fees">Fee defaulters</option><option value="arrears-by-class">Arrears by class / term</option>
             <option value="student">Student profile and results</option><option value="class-list">Class list</option>
           </select></label>
-          <label class="form-group"><span>Class</span><select id="admin-report-class" class="select-inline"></select></label>
-          <label class="form-group"><span>Student</span><select id="admin-report-student" class="select-inline"></select></label>
-          <label class="form-group"><span>Term</span><select id="admin-report-term" class="select-inline"></select></label>
-          <button type="button" class="outline-button" id="admin-report-csv" style="width:auto;margin:0">Download CSV</button>
-          <button type="button" class="btn-primary" id="admin-report-pdf" style="width:auto;margin:0">Print / Save PDF</button>
+          <label class="form-group" id="admin-report-class-field"><span>Class</span><select id="admin-report-class" class="select-inline"></select></label>
+          <label class="form-group" id="admin-report-student-field" hidden><span>Student</span><select id="admin-report-student" class="select-inline"></select></label>
+          <label class="form-group" id="admin-report-term-field"><span>Term</span><select id="admin-report-term" class="select-inline"></select></label>
+          <label class="form-group" id="admin-report-threshold-field" hidden><span>Attendance below (%)</span><input id="admin-report-threshold" type="number" min="1" max="100" value="75" class="select-inline"></label>
+        </div>
+        <div class="form-row tight mt8" id="admin-report-date-fields">
+          <label class="form-group"><span>From (optional)</span><input id="admin-report-from" type="date"></label>
+          <label class="form-group"><span>To (optional)</span><input id="admin-report-to" type="date"></label>
+        </div>
+        <div class="admin-report-actions mt16">
+          <button type="button" class="outline-button" id="admin-report-preview">Preview report</button>
+          <button type="button" class="outline-button" id="admin-report-csv">Download CSV</button>
+          <button type="button" class="outline-button" id="admin-report-pdf">Download PDF</button>
+          <button type="button" class="btn-primary" id="admin-report-print">Print report</button>
         </div>
         <p id="admin-report-status" class="role-muted mt8" role="status" aria-live="polite"></p>
+      </section>
+      <section class="panel mt16" id="admin-report-preview" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">Preview</p><h2 id="admin-report-title"></h2><p class="subcopy" id="admin-report-meta"></p></div></div>
+        <div class="table-wrap fit-table-wrap"><table id="admin-report-table"><thead></thead><tbody></tbody></table></div>
       </section>
     </div>
 

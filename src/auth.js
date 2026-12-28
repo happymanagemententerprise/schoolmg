@@ -147,6 +147,7 @@ export const STATIC_NAV = {
     { page: 'view-admin-recognition', label: 'Recognition', icon: '★' },
     { page: 'view-admin-grading',    label: 'Grading',    icon: 'G' },
     { page: 'view-admin-fees',       label: 'Fees',       icon: '₦' },
+    { page: 'view-admin-reports',    label: 'Reports',    icon: '▤' },
     { page: 'view-admin-setup',      label: 'Setup',      icon: '◎' },
     { page: 'view-audit-log',        label: 'Audit log',  icon: '◷' }
   ],
@@ -636,7 +637,7 @@ function navGroupsForUser(user, items) {
       ['People', ['view-admin-people', 'view-campus', 'view-admin-recognition']],
       ['Academics', ['view-admin-classes', 'view-admin-subjects', 'view-admin-progression', 'view-admin-grading', 'view-admin-fees']],
       ['Planning', ['view-admin-timetable', 'view-admin-analytics', 'view-admin-leaderboard']],
-      ['Settings', ['view-admin-setup', 'view-admin-approvals', 'view-audit-log']]
+      ['Settings', ['view-admin-reports', 'view-admin-setup', 'view-admin-approvals', 'view-audit-log']]
     ],
     Teacher: [
       ['Today', ['view-subject-dashboard']],

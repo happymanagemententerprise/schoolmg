@@ -104,6 +104,16 @@ Manual receipts go through `public.record_manual_fee_payment()` (`supabase/migra
 
 **People → Import school records** validates a CSV in two steps: choose a file, then run **Dry run / validate**. The dry run previews every row as **Create** or **Update**, shows counts and corrections needed, and makes no changes. Students match existing records by admission number (or email), parents and teachers by email, classes by class name, and subjects by code or name. Existing rows are updated through `public.admin_csv_update_row()` (`supabase/migrations/20261228103000_csv_import_upsert.sql`); new accounts still use the Campus API user-creation endpoint and produce a downloadable temporary-credentials CSV. Every committed import writes one `csv_import_batch` event (created / updated / failed counts and filename) to `security_audit_log` via `public.record_csv_import_batch()`. Both RPCs require active school access and full administrator or people-management permission, and block read-only owner tiers.
 
+## Audit log
+
+**Audit log** (SaaS Owner and full school Administrator) is a read-only, tenant-scoped feed of `public.security_audit_log`. `public.audit_log_feed()` (`supabase/migrations/20261227150000_audit_log_view.sql`, extended by `20261228110000_audit_log_depth.sql`) supports actor and action dropdowns (`audit_log_filter_options()`), full-text search over action, actor/target names, event IDs, and detail JSON, date and school filters, and pagination. `public.record_audit_log_export()` records a `audit_log_export` event when the filtered view is exported to CSV.
+
+Database triggers append events for high-value writes that previously went unlogged: term publish/unpublish and close/reopen (`term_results_publish`, `term_results_unpublish`, `term_close`, `term_reopen`), score upload status changes (`result_upload_status`), fee structure create/update/delete, bulk fee billing (one `fee_billing` event per insert statement), class and subject create/update/delete, and class-teacher assignment/unassignment. Automated/service-role writes have no end-user actor and are skipped. Client roles have no direct table grants; only `SECURITY DEFINER` routines append to the log.
+
+## Operational reports
+
+**Reports** (Administrator nav) builds reports from saved school records: class broadsheet, attendance register, attendance summary, **attendance below X%**, fee defaulters, **arrears by class / term**, student profile and results, and class list. Dated reports accept optional **From / To** date filters. Each report can be previewed, downloaded as CSV, downloaded as a branded multi-page PDF (`src/pdf/operationalReportPdf.js` using `PdfBuilder` and the school's logo/colour), or sent to the browser's print dialog (`printReportPdf`).
+
 ## Attendance
 
 - **Daily attendance** is recorded by class staff in the Attendance screens and is used in school activity and attendance reporting.

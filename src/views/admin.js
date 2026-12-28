@@ -24,7 +24,7 @@ import { compressImage, compressToDataUrl } from '../image.js';
 import { isTeacher, isAdmin, isVicePrincipal, isPrincipal, canManageUsers, isStudent, isParent, isHOD, myClassRecord, applyTenantBranding, documentBrand, schoolBrandName, displayRoleName } from '../auth.js';
 import { openStudentReport } from './reports.js';
 import { bindSchoolCsvImport } from './csv-import.js';
-import { bindOperationalReports, renderHealthChecks } from './admin-tools.js';
+import { renderHealthChecks } from './admin-tools.js';
 import { downloadTimetablePdf } from '../pdf/timetablePdf.js';
 import { timetableTable, askSensitiveConfirm, openResetPasswordModal, openClassReportModal,
          renderEventsList, termNameOf, resultsLockedNote, xpBar,
@@ -130,7 +130,6 @@ export function renderAdminOverview() {
   renderAdminStudentTable();
   renderUploadToggles();
   renderHealthChecks();
-  bindOperationalReports();
   // renderAdminStudentTable is called via Alpine @input on #admin-student-search
   // Expose it on window so the Alpine expression can reference it
   window.renderAdminStudentTable = renderAdminStudentTable;

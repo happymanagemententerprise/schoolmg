@@ -2066,18 +2066,32 @@ const Data = {
     const match = /filename="([^"]+)"/i.exec(disposition);
     return { blob, filename: match ? match[1] : `happy-campus-export-${schoolId}.zip` };
   },
-  async auditLogFeed({ actorUserId = null, action = null, schoolId = null, from = null, to = null } = {}) {
+  async auditLogFeed({ actorUserId = null, action = null, schoolId = null, from = null, to = null, query = null, limit = 100, offset = 0 } = {}) {
     const { data, error } = await _supabaseRpc('audit_log_feed', {
       p_actor_user_id: actorUserId ? Number(actorUserId) : null,
       p_action: action || null,
       p_school_id: schoolId || null,
       p_from: from || null,
       p_to: to || null,
-      p_limit: 500,
-      p_offset: 0
+      p_query: query || null,
+      p_limit: Number(limit) || 100,
+      p_offset: Number(offset) || 0
     });
     if (error) throw new Error(error.message || 'Could not load audit events.');
     return data || [];
+  },
+  async auditLogFilterOptions() {
+    const { data, error } = await _supabaseRpc('audit_log_filter_options');
+    if (error) throw new Error(error.message || 'Could not load audit filter options.');
+    return data || { actions: [], actors: [] };
+  },
+  async recordAuditLogExport(rowCount = 0, filters = {}) {
+    const { error } = await _supabaseRpc('record_audit_log_export', {
+      p_row_count: Number(rowCount) || 0,
+      p_filters: filters || {}
+    });
+    if (error) throw new Error(error.message || 'Could not record audit export.');
+    return true;
   },
   async updateCsvImportRow({ kind, matchId, payload }) {
     const school = this.activeSchool();
