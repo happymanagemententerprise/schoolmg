@@ -4064,6 +4064,17 @@ const Data = {
     }
     return data;
   },
+  async voidManualFeePayment({ paymentId, reason = '' }) {
+    const school = this.activeSchool();
+    if (!school) throw new Error('Select an active school first.');
+    const { data, error } = await _sb.rpc('void_manual_fee_payment', {
+      p_school_id: school.id,
+      p_payment_id: Number(paymentId),
+      p_reason: reason ? String(reason).trim().slice(0, 200) : null
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  },
   async feeLedger() {
     const school = this.activeSchool();
     if (!school) throw new Error('Select an active school first.');
@@ -4099,8 +4110,12 @@ const Data = {
       amount: Number(p.amount) || 0, gateway: p.gateway,
       reference: p.reference, status: p.status, createdAt: p.created_at,
       feeId: p.metadata?.fee_id ? String(p.metadata.fee_id) : null,
+      appliedFeeId: p.metadata?.applied_fee_id ? String(p.metadata.applied_fee_id) : null,
       receivedBy: p.metadata?.received_by ? String(p.metadata.received_by) : null,
-      note: p.metadata?.note || ''
+      note: p.metadata?.note || '',
+      source: p.metadata?.source || null,
+      voidedAt: p.metadata?.voided_at || null,
+      voidReason: p.metadata?.void_reason || ''
     }));
     return { fees, payments, feeStructures: plansRes.data || [] };
   },

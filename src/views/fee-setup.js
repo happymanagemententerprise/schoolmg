@@ -11,7 +11,7 @@
 
 import { Data } from '../data/index.js';
 import { getCurrentUser } from '../state.js';
-import { $, $all, esc, toast, printReportPdf } from '../utils.js';
+import { $, $all, esc, toast, printReportPdf, downloadCsv, downloadXlsxMulti } from '../utils.js';
 import { openModal } from '../modals.js';
 import { canManageFees, canViewFees } from '../auth.js';
 
@@ -30,7 +30,9 @@ let _feeTab = 'setup';
 let _ledger = { fees: [], payments: [], feeStructures: [] };
 let _filtersReady = false;
 let _receiptStudentId = null;
+let _statementStudentId = null;
 let _receiptTitle = 'Payment receipt';
+let _savingPayment = false;
 
 export async function renderAdminFeeSetup() {
   const user = getCurrentUser();
@@ -276,6 +278,24 @@ function wirePaymentForm() {
   $('receipt-statement-btn').onclick = () => {
     if (_receiptStudentId) openStatement(_receiptStudentId);
   };
+  $('receipt-export-csv').onclick = () => {
+    if (!_statementStudentId) return;
+    const data = statementData(_statementStudentId);
+    downloadCsv(data.filename + '.csv', data.csvRows);
+    toast('Statement exported as CSV.', 'success');
+  };
+  $('receipt-export-xlsx').onclick = () => {
+    if (!_statementStudentId) return;
+    const data = statementData(_statementStudentId);
+    downloadXlsxMulti(data.filename + '.xlsx', data.sheets);
+    toast('Statement exported as XLSX.', 'success');
+  };
+  $('fl-payments').addEventListener('click', event => {
+    const btn = event.target.closest('.fl-void-btn');
+    if (!btn) return;
+    const p = _ledger.payments.find(item => String(item.id) === btn.dataset.payment);
+    if (p) voidReceipt(p);
+  });
 }
 
 async function loadLedger() {
@@ -365,19 +385,22 @@ function renderLedger() {
   if (payBody) {
     payBody.innerHTML = visiblePayments.length ? visiblePayments.map(p => {
       const student = studentOf(p.studentId);
-      const fee = _ledger.fees.find(f => String(f.id) === String(p.feeId));
-      const status = p.status === 'successful' ? badge('Successful', 'ok')
+      const fee = _ledger.fees.find(f => String(f.id) === String(p.appliedFeeId || p.feeId));
+      const status = p.voidedAt ? badge('Voided', 'review')
+        : p.status === 'successful' ? badge('Successful', 'ok')
         : p.status === 'failed' ? badge('Failed', 'review') : badge('Pending', 'warn');
+      const canVoid = canManage && p.status === 'successful' && p.source === 'manual_ledger';
       return `<tr>
         <td><strong>${esc(p.reference)}</strong>${fee ? `<br><small class="muted-cell">${esc(fee.label)}</small>` : ''}</td>
         <td>${esc(dateFmt(p.createdAt))}</td>
         <td>${esc(student?.name || '—')}<br><small class="muted-cell">${esc(Data.cls(student?.classId)?.name || '')}</small></td>
         <td>${esc(methodLabel(p.gateway))}</td>
-        <td>${fmt(p.amount)}</td>
+        <td>${fmt(p.amount)}${p.voidedAt ? `<br><small class="muted-cell">Reversed</small>` : ''}</td>
         <td>${status}</td>
         <td><div class="fl-actions">
           <button type="button" class="text-button fl-receipt-btn" data-payment="${esc(p.id)}">Receipt</button>
           ${p.studentId ? `<button type="button" class="text-button fl-statement-btn" data-student="${esc(p.studentId)}">Statement</button>` : ''}
+          ${canVoid ? `<button type="button" class="text-button danger fl-void-btn" data-payment="${esc(p.id)}">Void</button>` : ''}
         </div></td>
       </tr>`;
     }).join('') : '<tr><td colspan="7" class="muted-cell">No payments match these filters.</td></tr>';
@@ -392,15 +415,21 @@ function renderLedger() {
 // ── Record a payment ────────────────────────────────────────
 function nextReceiptNo() {
   const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  let rand = '';
-  if (globalThis.crypto?.getRandomValues) {
-    const bytes = new Uint8Array(2);
-    globalThis.crypto.getRandomValues(bytes);
-    rand = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-  } else {
-    rand = Math.floor(Math.random() * 65536).toString(16).padStart(4, '0').toUpperCase();
+  const school = String(Data.activeSchool()?.id || '').replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase();
+  const used = new Set(_ledger.payments.map(p => String(p.reference || '').toUpperCase()));
+  for (let attempt = 0; attempt < 8; attempt++) {
+    let rand = '';
+    if (globalThis.crypto?.getRandomValues) {
+      const bytes = new Uint8Array(2);
+      globalThis.crypto.getRandomValues(bytes);
+      rand = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    } else {
+      rand = Math.floor(Math.random() * 65536).toString(16).padStart(4, '0').toUpperCase();
+    }
+    const ref = `RCP-${day}${school ? '-' + school : ''}-${rand}`;
+    if (!used.has(ref)) return ref;
   }
-  return `RCP-${day}-${rand}`;
+  return `RCP-${day}-${Date.now().toString(36).toUpperCase()}`;
 }
 
 function syncPayFeeOptions() {
@@ -429,6 +458,7 @@ function syncPayFeeOptions() {
 }
 
 async function savePayment() {
+  if (_savingPayment) return;
   const fb = $('fl-pay-feedback');
   fb.hidden = true;
   const studentId = $('fl-pay-student').value;
@@ -440,9 +470,20 @@ async function savePayment() {
   const note = $('fl-pay-note').value.trim();
   if (!studentId) { fb.textContent = 'Choose a student.'; fb.hidden = false; return; }
   if (!Number.isFinite(amount) || amount <= 0) { fb.textContent = 'Enter an amount greater than ₦0.'; fb.hidden = false; return; }
+  if (_ledger.payments.some(p => String(p.reference || '').toLowerCase() === reference.toLowerCase())) {
+    fb.textContent = 'That receipt number already exists. Use a unique number or leave it blank to auto-generate one.';
+    fb.className = 'form-feedback error mt8';
+    fb.hidden = false;
+    return;
+  }
 
+  _savingPayment = true;
+  const form = $('fl-pay-form');
   const save = $('fl-pay-save');
+  const controls = [...form.querySelectorAll('input, select, button')];
   save.disabled = true;
+  save.textContent = 'Saving receipt…';
+  controls.forEach(control => { if (control !== save) control.disabled = true; });
   try {
     const payment = await Data.recordManualFeePayment({
       studentId, amount, gateway, reference, feeId,
@@ -456,11 +497,27 @@ async function savePayment() {
     await loadLedger();
     const saved = _ledger.payments.find(p => String(p.id) === String(payment?.id) || p.reference === payment?.reference);
     if (saved) openReceipt(saved);
+    syncPayFeeOptions();
   } catch (e) {
     fb.textContent = e.message || 'Could not record payment.';
     fb.className = 'form-feedback error mt8';
     fb.hidden = false;
-  } finally { save.disabled = false; }
+  } finally {
+    _savingPayment = false;
+    controls.forEach(control => { control.disabled = false; });
+    save.textContent = 'Save payment & issue receipt';
+  }
+}
+
+async function voidReceipt(payment) {
+  if (!confirm(`Void receipt ${payment.reference} (${fmt(payment.amount)})? The amount will be deducted from the student fee balance and the reversal will be recorded in the audit log.`)) return;
+  try {
+    await Data.voidManualFeePayment({ paymentId: payment.id, reason: 'Voided from fee ledger' });
+    toast(`Receipt ${payment.reference} voided.`, 'success');
+    await loadLedger();
+  } catch (e) {
+    toast(e.message || 'Could not void this receipt.', 'error');
+  }
 }
 
 // ── Printable receipt & statement ───────────────────────────
@@ -474,19 +531,21 @@ function letterhead() {
 
 function openReceipt(payment) {
   const student = studentOf(payment.studentId);
-  const fee = _ledger.fees.find(f => String(f.id) === String(payment.feeId));
+  const fee = _ledger.fees.find(f => String(f.id) === String(payment.appliedFeeId || payment.feeId));
   const paid = _ledger.payments.filter(p => p.status === 'successful' && String(p.studentId) === String(payment.studentId));
   const balance = _ledger.fees
     .filter(f => String(f.studentId) === String(payment.studentId))
     .reduce((sum, f) => sum + f.outstanding, 0);
   const receiver = Data.users().find(u => String(u.id) === String(payment.receivedBy));
   _receiptStudentId = payment.studentId ? String(payment.studentId) : null;
+  _statementStudentId = null;
   _receiptTitle = `${Data.activeSchool()?.name || 'School'} - Receipt ${payment.reference}`;
 
   $('receipt-modal-title').textContent = 'Payment receipt';
   $('receipt-print-area').innerHTML = `<div class="receipt-sheet">
     ${letterhead()}
-    <h4 class="receipt-title">Payment receipt</h4>
+    <h4 class="receipt-title">Payment receipt${payment.voidedAt ? ' · VOIDED' : ''}</h4>
+    ${payment.voidedAt ? `<p class="receipt-void-note">This receipt was voided on ${esc(dateFmt(payment.voidedAt))} and is not a valid proof of payment.${payment.voidReason ? ` Reason: ${esc(payment.voidReason)}` : ''}</p>` : ''}
     <div class="receipt-meta">
       <div><span>Receipt no.</span><strong>${esc(payment.reference)}</strong></div>
       <div><span>Date</span><strong>${esc(dateFmt(payment.createdAt))}</strong></div>
@@ -516,7 +575,50 @@ function openReceipt(payment) {
   const stmtBtn = $('receipt-statement-btn');
   stmtBtn.hidden = !_receiptStudentId;
   stmtBtn.textContent = 'View statement';
+  $('receipt-export-csv').hidden = true;
+  $('receipt-export-xlsx').hidden = true;
   openModal('receipt-modal');
+}
+
+function statementData(studentId) {
+  const sid = String(studentId);
+  const student = studentOf(sid);
+  const fees = _ledger.fees.filter(f => String(f.studentId) === sid);
+  const payments = _ledger.payments.filter(p => String(p.studentId) === sid && p.status === 'successful');
+  const billed = fees.reduce((sum, f) => sum + f.amountDue, 0);
+  const collected = payments.reduce((sum, p) => sum + p.amount, 0);
+  const balance = fees.reduce((sum, f) => sum + f.outstanding, 0);
+  const school = Data.activeSchool()?.name || 'Happy Campus';
+  const filename = `${school.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-fee-statement-${(student?.admissionNo || sid).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const feeRows = [
+    ['Fee item', 'Term', 'Amount due', 'Amount paid', 'Balance'],
+    ...fees.map(f => [f.label, termName(f.termId), f.amountDue, f.amountPaid, f.outstanding])
+  ];
+  const paymentRows = [
+    ['Date', 'Receipt no.', 'Method', 'Amount', 'Note'],
+    ...payments.map(p => [dateFmt(p.createdAt), p.reference, methodLabel(p.gateway), p.amount, p.note || ''])
+  ];
+  const summaryRows = [
+    ['School', school],
+    ['Student', student?.name || `Student #${sid}`],
+    ['Admission no.', student?.admissionNo || ''],
+    ['Class', Data.cls(student?.classId)?.name || ''],
+    ['Statement date', dateFmt(new Date())],
+    ['Total billed', billed],
+    ['Total paid (successful receipts)', collected],
+    ['Total outstanding', balance]
+  ];
+  return {
+    filename,
+    sheets: [{ name: 'Summary', rows: summaryRows }, { name: 'Fees', rows: feeRows }, { name: 'Payments', rows: paymentRows }],
+    csvRows: [
+      ...summaryRows,
+      [],
+      feeRows[0], ...feeRows.slice(1),
+      [],
+      paymentRows[0], ...paymentRows.slice(1)
+    ]
+  };
 }
 
 function openStatement(studentId) {
@@ -528,6 +630,7 @@ function openStatement(studentId) {
   const collected = payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = fees.reduce((sum, f) => sum + f.outstanding, 0);
   _receiptStudentId = sid;
+  _statementStudentId = sid;
   _receiptTitle = `${Data.activeSchool()?.name || 'School'} - Fee statement ${student?.name || sid}`;
 
   $('receipt-modal-title').textContent = 'Fee statement';
@@ -563,5 +666,7 @@ function openStatement(studentId) {
   </div>`;
   $('receipt-print-btn').textContent = 'Print statement';
   $('receipt-statement-btn').hidden = true;
+  $('receipt-export-csv').hidden = false;
+  $('receipt-export-xlsx').hidden = false;
   openModal('receipt-modal');
 }
