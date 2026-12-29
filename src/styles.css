@@ -3497,8 +3497,11 @@ a:hover,
 #school-csv-preview .status { white-space: normal; }
 
 .health-check-list { display: grid; gap: 8px; margin-top: 14px; }
-.health-check-row { display: grid; grid-template-columns: minmax(190px, 1fr) auto minmax(180px, 1.2fr); align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid var(--line, #dce6e2); border-radius: 9px; background: var(--surface, #fff); }
+.health-check-row { display: grid; grid-template-columns: minmax(190px, 1fr) auto minmax(180px, 1.2fr); align-items: center; gap: 12px; padding: 11px 13px; border: 1px solid var(--line, #dce6e2); border-radius: 9px; background: var(--surface, #fff); width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.health-check-row:hover { border-color: var(--accent, #254c46); background: var(--soft, #f4f7f6); }
+.health-check-row:focus-visible { outline: 2px solid var(--accent, #254c46); outline-offset: 2px; }
 .health-check-row small { color: var(--muted, #63736e); font-size: 11px; }
+.health-focus { outline: 2px solid var(--coral, #c95543); outline-offset: -2px; background: #fff6f3 !important; }
 #audit-log-filters { align-items: flex-end; }
 #audit-log-filters .form-group { min-width: 150px; }
 #audit-log-rows code { font-size: 11px; overflow-wrap: anywhere; }

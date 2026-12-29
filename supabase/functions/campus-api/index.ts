@@ -1978,6 +1978,170 @@ app.post('/api/media/signed-urls', ...auth, asyncRoute(async (req, res) => {
   res.json({ urls, expiresAt: urls[0]?.expiresAt || null });
 }));
 
+// ── Bulk parent messages (arrears / absences) ─────────────────
+// Full administrators can preview recipients (dry run) and send SMS plus
+// parent app notifications. Parent emails are included in the preview for
+// mail merge; no email gateway is configured.
+const bulkMessageRuns = new Map<string, number[]>();
+const MAX_BULK_PARENTS = 200;
+
+app.post('/api/parent-messages/bulk', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
+  const kind = String(req.body?.kind || '').trim();
+  if (!['arrears', 'absentees'].includes(kind)) {
+    return res.status(400).json({ error: 'Choose arrears or absentees.' });
+  }
+  const dryRun = req.body?.dryRun === true;
+  const classId = req.body?.classId ? Number(req.body.classId) : null;
+  if (classId !== null && (!Number.isInteger(classId) || classId < 1)) {
+    return res.status(400).json({ error: 'Choose a valid class.' });
+  }
+  const termId = req.body?.termId ? Number(req.body.termId) : null;
+  if (termId !== null && (!Number.isInteger(termId) || termId < 1)) {
+    return res.status(400).json({ error: 'Choose a valid term.' });
+  }
+  const from = String(req.body?.from || '').trim() || null;
+  const to = String(req.body?.to || '').trim() || null;
+  if ((from && !ISO_DAY.test(from)) || (to && !ISO_DAY.test(to))) {
+    return res.status(400).json({ error: 'Use YYYY-MM-DD dates.' });
+  }
+  const start = kind === 'absentees' ? (from || dayKey(new Date(Date.now() - 6 * DAY_MS))) : from;
+  const end = kind === 'absentees' ? (to || dayKey(new Date())) : to;
+  if (start && end && start > end) return res.status(400).json({ error: 'The start date must be on or before the end date.' });
+
+  const { data: students, error: studentError } = await req.db.from('students')
+    .select('id,user_id,class_id,status').neq('status', 'archived');
+  if (studentError) throw studentError;
+  const studentById = new Map<number, any>((students || []).map(s => [Number(s.id), s]));
+  const studentUserIds = [...studentById.values()].map(s => Number(s.user_id)).filter(Boolean);
+  const { data: studentUsers, error: studentUserError } = studentUserIds.length
+    ? await req.db.from('users').select('id,name').in('id', studentUserIds)
+    : { data: [], error: null };
+  if (studentUserError) throw studentUserError;
+  const userNameById = new Map<number, string>((studentUsers || []).map(u => [Number(u.id), String(u.name || '')]));
+  const studentName = (student: any) => userNameById.get(Number(student.user_id)) || `Student #${student.id}`;
+
+  // Per-student detail: { balance } for arrears, { days } for absentees.
+  const details = new Map<number, number>();
+  let termLabel = '';
+  if (kind === 'arrears') {
+    const { data: fees, error: feeError } = await req.db.from('student_fees')
+      .select('student_id,term_id,amount_due,amount_paid,created_at');
+    if (feeError) throw feeError;
+    (fees || []).forEach(fee => {
+      const day = String(fee.created_at || '').slice(0, 10);
+      if ((from && day && day < from) || (to && day && day > to)) return;
+      if (termId && Number(fee.term_id) !== termId) return;
+      const balance = Math.max(0, Number(fee.amount_due) - Number(fee.amount_paid));
+      if (balance <= 0) return;
+      const sid = Number(fee.student_id);
+      details.set(sid, (details.get(sid) || 0) + balance);
+    });
+    if (termId) {
+      const { data: term } = await req.db.from('terms').select('name,term').eq('id', termId).maybeSingle();
+      termLabel = String(term?.name || `Term ${term?.term || termId}`);
+    }
+  } else {
+    const { data: marks, error: attendanceError } = await req.db.from('attendance_daily')
+      .select('student_id,attendance_date').eq('status', 'absent')
+      .gte('attendance_date', start!).lte('attendance_date', end!);
+    if (attendanceError) throw attendanceError;
+    (marks || []).forEach(mark => details.set(Number(mark.student_id), (details.get(Number(mark.student_id)) || 0) + 1));
+  }
+
+  const relevantIds = [...details.keys()].filter(sid => {
+    const student = studentById.get(sid);
+    return !!student && (classId === null || Number(student.class_id) === classId);
+  });
+  const prefix = await schoolAlertPrefix(req.schoolId);
+  const recipients: any[] = [];
+  if (relevantIds.length) {
+    const { data: links, error: linkError } = await req.db.from('parent_students')
+      .select('parent_id,student_id').in('student_id', relevantIds);
+    if (linkError) throw linkError;
+    const parentIds = [...new Set((links || []).map(link => Number(link.parent_id)))].filter(Boolean);
+    if (parentIds.length) {
+      const { data: parentRows, error: parentError } = await req.db.from('users')
+        .select('id,name,phone,email').in('id', parentIds);
+      if (parentError) throw parentError;
+      const short = (text: string) => text.length > 100 ? `${text.slice(0, 99)}…` : text;
+      (parentRows || []).forEach(parent => {
+        const children = (links || [])
+          .filter(link => Number(link.parent_id) === Number(parent.id) && details.has(Number(link.student_id)))
+          .map(link => {
+            const student = studentById.get(Number(link.student_id));
+            return { id: Number(link.student_id), name: studentName(student), value: details.get(Number(link.student_id)) || 0 };
+          });
+        if (!children.length) return;
+        const summary = kind === 'arrears'
+          ? `NGN ${Math.round(children.reduce((sum, c) => sum + c.value, 0)).toLocaleString('en-NG')} outstanding`
+          : `${children.reduce((sum, c) => sum + c.value, 0)} absence day(s)`;
+        const message = kind === 'arrears'
+          ? `${prefix}Fee reminder: ${short(children.map(c => c.name).join(', '))} has ${summary}${termLabel ? ` (${termLabel})` : ''}. Please settle at school or contact the bursar.`
+          : `${prefix}Attendance alert: ${short(children.map(c => `${c.name} (${c.value}d)`).join(', '))} was absent ${start} to ${end}. Please confirm they are safe and contact the school.`;
+        recipients.push({
+          id: Number(parent.id), name: parent.name, phone: parent.phone || '', email: parent.email || '',
+          studentIds: children.map(c => c.id), summary, message
+        });
+      });
+    }
+  }
+  recipients.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+  if (recipients.length > MAX_BULK_PARENTS) {
+    return res.status(400).json({ error: `${recipients.length} parents matched. Narrow the class or date range (maximum ${MAX_BULK_PARENTS} per run).` });
+  }
+  const smsEnabled = !!process.env.ROBASE_API_KEY;
+  if (dryRun) {
+    return res.json({ ok: true, dryRun: true, kind, recipients, smsEnabled, from: start, to: end, termLabel });
+  }
+
+  const recent = (bulkMessageRuns.get(req.schoolId) || []).filter(ts => Date.now() - ts < 600_000);
+  if (recent.length >= 3) {
+    return res.status(429).json({ error: 'Too many bulk message runs. Wait a few minutes and try again.' });
+  }
+  recent.push(Date.now());
+  bulkMessageRuns.set(req.schoolId, recent);
+
+  const runKey = `bulk_${kind}:${req.schoolId}:${dayKey(new Date())}:${Date.now()}`;
+  const title = kind === 'arrears' ? 'Fee reminder' : 'Attendance alert';
+  const counts = { notifications: 0, smsSent: 0, smsFailed: 0, smsNoPhone: 0, smsNotConfigured: 0, push: 0 };
+  for (const recipient of recipients) {
+    const dedupeKey = `${runKey}:parent:${recipient.id}`;
+    await req.db.from('notification_dispatches').insert({
+      dispatch_key: dedupeKey, user_id: recipient.id, notification_type: `bulk_${kind}`
+    });
+    await req.db.from('school_notifications').upsert({
+      user_id: recipient.id, kind: `bulk_${kind}`, title, body: recipient.message, dedupe_key: dedupeKey
+    }, { onConflict: 'dedupe_key', ignoreDuplicates: true });
+    counts.notifications++;
+    if (!recipient.phone) counts.smsNoPhone++;
+    else if (!smsEnabled) counts.smsNotConfigured++;
+    else {
+      const sms = await sendSms(recipient.phone, recipient.message);
+      if (sms.status === 'sent') counts.smsSent++;
+      else {
+        counts.smsFailed++;
+        console.warn('[bulk-message] SMS failed for parent', recipient.id, sms.error);
+      }
+    }
+    await deliverPush(recipient.id, { title, body: recipient.message, url: '/' }, req.db)
+      .then(() => { counts.push++; }).catch(() => {});
+  }
+  let auditLogged = false;
+  try {
+    const { error: auditError } = await db.rpc('record_bulk_parent_message', {
+      p_actor_user_id: Number(req.schoolUser.id),
+      p_school_id: req.schoolId,
+      p_kind: kind,
+      p_detail: { recipients: recipients.length, counts, class_id: classId, term_id: termId, from: start, to: end }
+    });
+    if (auditError) throw auditError;
+    auditLogged = true;
+  } catch (auditError: any) {
+    console.error('[bulk-message] audit log failed:', auditError?.message || auditError);
+  }
+  res.json({ ok: true, dryRun: false, kind, recipients: recipients.length, smsEnabled, counts, auditLogged });
+}));
+
 app.use((err, _req, res, _next) => {
   console.error('[school-api]', err?.message || err);
   res.status(500).json({ error: 'The request could not be completed.' });

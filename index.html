@@ -793,6 +793,7 @@
             <option value="broadsheet">Class broadsheet</option><option value="attendance-register">Attendance register</option>
             <option value="attendance-summary">Attendance summary</option><option value="low-attendance">Attendance below X%</option>
             <option value="fees">Fee defaulters</option><option value="arrears-by-class">Arrears by class / term</option>
+            <option value="collection">Collection by day / method / cashier</option>
             <option value="student">Student profile and results</option><option value="class-list">Class list</option>
           </select></label>
           <label class="form-group" id="admin-report-class-field"><span>Class</span><select id="admin-report-class" class="select-inline"></select></label>
@@ -815,6 +816,32 @@
       <section class="panel mt16" id="admin-report-preview" hidden>
         <div class="panel-heading"><div><p class="eyebrow">Preview</p><h2 id="admin-report-title"></h2><p class="subcopy" id="admin-report-meta"></p></div></div>
         <div class="table-wrap fit-table-wrap"><table id="admin-report-table"><thead></thead><tbody></tbody></table></div>
+      </section>
+
+      <section class="panel mt16" id="admin-bulk-messages">
+        <div class="panel-heading"><div><p class="eyebrow">Parent messages</p><h2>Bulk arrears / absence messages</h2>
+          <p class="subcopy">Preview recipients, then send an in-app notification and SMS (when configured). Parent emails are included in the preview for mail merge; no email gateway is connected.</p></div></div>
+        <div class="form-row tight mt16">
+          <label class="form-group"><span>Message type</span><select id="bulk-msg-kind" class="select-inline">
+            <option value="arrears">Fee arrears reminder</option>
+            <option value="absentees">Absence alert (date range)</option>
+          </select></label>
+          <label class="form-group"><span>Class (optional)</span><select id="bulk-msg-class" class="select-inline"><option value="">All classes</option></select></label>
+          <label class="form-group" id="bulk-msg-term-field"><span>Term (optional)</span><select id="bulk-msg-term" class="select-inline"><option value="">All terms</option></select></label>
+        </div>
+        <div class="form-row tight mt8" id="bulk-msg-date-fields">
+          <label class="form-group"><span>From (optional)</span><input id="bulk-msg-from" type="date"></label>
+          <label class="form-group"><span>To (optional)</span><input id="bulk-msg-to" type="date"></label>
+        </div>
+        <div class="admin-report-actions mt16">
+          <button type="button" class="outline-button" id="bulk-msg-preview">Preview recipients</button>
+          <button type="button" class="outline-button" id="bulk-msg-csv" disabled>Download recipient list</button>
+          <button type="button" class="btn-primary" id="bulk-msg-send" disabled>Send messages</button>
+        </div>
+        <p id="bulk-msg-status" class="role-muted mt8" role="status" aria-live="polite"></p>
+        <div class="table-wrap fit-table-wrap mt16" id="bulk-msg-preview-wrap" hidden>
+          <table id="bulk-msg-table"><thead><tr><th>Parent</th><th>Phone</th><th>Email</th><th>Students</th><th>Summary</th><th>Message</th></tr></thead><tbody id="bulk-msg-rows"></tbody></table>
+        </div>
       </section>
     </div>
 

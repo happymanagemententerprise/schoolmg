@@ -112,7 +112,9 @@ Database triggers append events for high-value writes that previously went unlog
 
 ## Operational reports
 
-**Reports** (Administrator nav) builds reports from saved school records: class broadsheet, attendance register, attendance summary, **attendance below X%**, fee defaulters, **arrears by class / term**, student profile and results, and class list. Dated reports accept optional **From / To** date filters. Each report can be previewed, downloaded as CSV, downloaded as a branded multi-page PDF (`src/pdf/operationalReportPdf.js` using `PdfBuilder` and the school's logo/colour), or sent to the browser's print dialog (`printReportPdf`).
+**Reports** (Administrator nav) builds reports from saved school records: class broadsheet, attendance register, attendance summary, **attendance below X%**, fee defaulters, **arrears by class / term**, **collection by day / method / cashier**, student profile and results, and class list. Dated reports accept optional **From / To** date filters. Each report can be previewed, downloaded as CSV, downloaded as a branded multi-page PDF (`src/pdf/operationalReportPdf.js` using `PdfBuilder` and the school's logo/colour), or sent to the browser's print dialog (`printReportPdf`).
+
+The same page includes **Bulk parent messages** (full Administrator). Admins can preview recipients and send arrears reminders or absence alerts (date range) as in-app notifications and SMS via the Campus API (`POST /api/parent-messages/bulk`, dry-run preview then confirmed send). Parent emails are included in the preview CSV for mail merge; no email gateway is connected. Each send is recorded as `bulk_parent_message` in `security_audit_log` (`supabase/migrations/20261228120000_bulk_parent_message_audit.sql`).
 
 ## Attendance
 
