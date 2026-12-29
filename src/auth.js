@@ -367,20 +367,17 @@ export function initLogin() {
       btn.addEventListener('click', () => showSignInScreen({ demo: true })));
     $('login-back')?.addEventListener('click', showLandingScreen);
 
-    // One authored moment: sheets settle as they enter the corridor. The
-    // hero and index have already settled with the first paint.
+    // Subtle reveal for landing sections (kept lightweight, respects reduced motion).
     if ('IntersectionObserver' in window
         && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const settle = new IntersectionObserver(entries => {
+      const reveal = new IntersectionObserver(entries => {
         entries.forEach(entry => {
           if (!entry.isIntersecting) return;
-          entry.target.classList.add('is-pinned');
-          settle.unobserve(entry.target);
+          entry.target.classList.add('is-visible');
+          reveal.unobserve(entry.target);
         });
-      }, { rootMargin: '0px 0px -10% 0px', threshold: 0.06 });
-      $all('.landing-slip').forEach(slip => {
-        if (!slip.closest('.landing-row-hero, .landing-row-close')) settle.observe(slip);
-      });
+      }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
+      $all('.landing-reveal').forEach(el => reveal.observe(el));
     }
   }
 
