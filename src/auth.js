@@ -397,6 +397,150 @@ export function initLogin() {
       });
     });
 
+    // CAMPUS orbit: each role opens the expanding centre panel with plain-language
+    // details grounded in the workspace tools for that role.
+    const campusRoles = {
+      C: {
+        kicker: 'C / Connecting',
+        title: 'One school, one set of records.',
+        copy: 'CAMPUS connects the people who run, teach, learn in, and support a school. Each role opens the part it needs, backed by the same school records.',
+        features: [
+          'Role-based workspaces for administrators, teachers, students, parents and campus staff',
+          'Shared people, classes, timetable and results records',
+          'Publishing controls so families see only what the school releases',
+          'Notifications and alerts tied to real school activity'
+        ]
+      },
+      A: {
+        kicker: 'A / Admins',
+        title: 'Run the school from one office.',
+        copy: 'Administrators set up the school, maintain records, and keep daily operations and reporting in one place.',
+        features: [
+          'Student admission, parent linking and staff records',
+          'Classes, subjects, grading structure and promotion',
+          'Timetable, attendance analytics and leaderboards',
+          'Fees, receipts, gate, pickup and hostel operations',
+          'Reports, exports, audit log and CSV import'
+        ]
+      },
+      M: {
+        kicker: 'M / Mentors',
+        title: 'Guide the people in your care.',
+        copy: 'Mentors and teachers work from the same class, attendance and results records that the office and families use.',
+        features: [
+          'Class register, daily and period attendance',
+          'Scores, lessons, quizzes and assignments',
+          'Class report, feedback and teaching timetable',
+          'Push devices for class and school alerts'
+        ]
+      },
+      P: {
+        kicker: 'P / Parents',
+        title: "Follow your child's school day.",
+        copy: 'Parents see published information for their linked children, without seeing other families’ records.',
+        features: [
+          'Published term results and attendance',
+          'Class timetable and assignments',
+          'Fee invoices, receipts and balances',
+          'Notifications, exemptions and pickup alerts'
+        ]
+      },
+      U: {
+        kicker: 'U / Union',
+        title: 'Staff association, on shared records.',
+        copy: 'A staff association or union works from the same staff records and internal tools the school already keeps up to date.',
+        features: [
+          'Staff records, roles and custom staff access',
+          'Staff recognition and leaderboards',
+          'Internal discussions and school notices',
+          'Staff reports and CSV exports'
+        ]
+      },
+      S: {
+        kicker: 'S / Students',
+        title: 'Your classes, results and work.',
+        copy: 'Students get a personal view of their own school record, from timetable to published results.',
+        features: [
+          'Published results and past session history',
+          'Attendance and class timetable',
+          'Lessons, quizzes, discussions and assignments',
+          'Pathway selection at promotion checkpoints'
+        ]
+      }
+    };
+
+    const campusStage = $('campus-stage');
+    const campusPanel = $('campus-panel');
+    let campusOpenKey = null;
+    let campusCloseTimer = null;
+
+    const setCampusActive = key => {
+      $all('[data-campus-role]').forEach(el => {
+        const active = el.dataset.campusRole === key;
+        el.classList.toggle('is-active', active);
+        if (el.hasAttribute('aria-controls')) el.setAttribute('aria-expanded', String(active));
+      });
+    };
+
+    const closeCampusPanel = () => {
+      if (!campusPanel || campusPanel.hidden) return;
+      clearTimeout(campusCloseTimer);
+      campusOpenKey = null;
+      setCampusActive(null);
+      campusPanel.classList.remove('is-open');
+      const foldBack = () => {
+        campusPanel.hidden = true;
+        campusPanel.classList.remove('is-closing');
+        campusStage?.classList.remove('has-panel');
+        campusStage?.querySelector('.campus-orbit-track')?.removeAttribute('inert');
+        campusStage?.querySelector('.campus-core')?.removeAttribute('inert');
+      };
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { foldBack(); return; }
+      campusPanel.classList.add('is-closing');
+      campusCloseTimer = setTimeout(foldBack, 180);
+    };
+
+    const openCampusPanel = key => {
+      const role = campusRoles[key];
+      if (!role || !campusPanel) return;
+      clearTimeout(campusCloseTimer);
+      campusOpenKey = key;
+      $('campus-panel-kicker').textContent = role.kicker;
+      $('campus-panel-title').textContent = role.title;
+      $('campus-panel-copy').textContent = role.copy;
+      const list = $('campus-panel-features');
+      list.replaceChildren(...role.features.map(feature => {
+        const li = document.createElement('li');
+        li.textContent = feature;
+        return li;
+      }));
+      campusPanel.classList.remove('is-open', 'is-closing');
+      campusPanel.hidden = false;
+      void campusPanel.offsetWidth; // restart the entry animation when switching roles
+      campusPanel.classList.add('is-open');
+      campusStage?.classList.add('has-panel');
+      campusStage?.querySelector('.campus-orbit-track')?.setAttribute('inert', '');
+      campusStage?.querySelector('.campus-core')?.setAttribute('inert', '');
+      setCampusActive(key);
+      campusPanel.querySelector('[data-campus-close]')?.focus({ preventScroll: true });
+    };
+
+    $all('[data-campus-role]').forEach(btn => btn.addEventListener('click', () => {
+      const key = btn.dataset.campusRole;
+      if (key === campusOpenKey && !campusPanel?.classList.contains('is-closing')) closeCampusPanel();
+      else openCampusPanel(key);
+      if (btn.hasAttribute('data-campus-open')) {
+        campusStage?.scrollIntoView({
+          behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+          block: 'center'
+        });
+      }
+    }));
+    campusPanel?.querySelector('[data-campus-close]')?.addEventListener('click', closeCampusPanel);
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && campusOpenKey) closeCampusPanel();
+    });
+
     // Subtle reveal for landing sections (kept lightweight, respects reduced motion).
     if ('IntersectionObserver' in window
         && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

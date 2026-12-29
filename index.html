@@ -35,6 +35,7 @@
       </div>
     </div>
     <nav class="landing-nav-links" aria-label="Landing">
+      <a href="#campus-connecting">CAMPUS</a>
       <a href="#landing-capabilities">Capabilities</a>
       <a href="#landing-system">The system</a>
       <a href="#landing-access">Access</a>
@@ -43,20 +44,102 @@
   </header>
 
   <main id="landing-main" class="landing-main" tabindex="-1">
-    <section class="landing-hero landing-reveal is-visible">
-      <div class="landing-hero-copy">
+    <section class="landing-hero landing-reveal is-visible campus-hero">
+      <div class="campus-hero-copy">
         <p class="landing-kicker">Happy Campus</p>
-        <h1 class="landing-title">
-          <span>One school.</span>
-          <span>One connected system.</span>
-        </h1>
-        <p class="landing-lede">Happy Campus brings administration, teaching, family access, and campus operations into one role-based workspace, so the same records support the whole school.</p>
+        <h1 class="landing-title"><span>One school.</span><span>One connected system.</span></h1>
+        <p class="landing-lede">CAMPUS is how the pieces fit together: Connecting, Admins, Mentors, Parents, Union and Students work from the same school records.</p>
         <div class="landing-actions">
           <button type="button" class="landing-btn landing-btn-primary" data-landing-signin>Sign in</button>
         </div>
         <p class="landing-note">Use your school account, or open a local demo on the next screen.</p>
       </div>
-      <div class="landing-hero-aside" data-landing-card-group aria-label="Workspace areas">
+
+      <div class="campus-stage" id="campus-stage" aria-label="CAMPUS role diagram">
+        <div class="campus-ring" aria-hidden="true"></div>
+        <div class="campus-orbit-track">
+          <div class="campus-orb-slot" style="--angle:0deg; --i:0">
+            <div class="campus-orb-upright">
+              <button type="button" class="campus-orb" data-campus-role="A" aria-controls="campus-panel" aria-expanded="false" aria-label="A — Admins. Show details">
+                <span class="campus-orb-letter">A</span>
+                <span class="campus-orb-label">Admins</span>
+              </button>
+            </div>
+          </div>
+          <div class="campus-orb-slot" style="--angle:72deg; --i:1">
+            <div class="campus-orb-upright">
+              <button type="button" class="campus-orb" data-campus-role="M" aria-controls="campus-panel" aria-expanded="false" aria-label="M — Mentors. Show details">
+                <span class="campus-orb-letter">M</span>
+                <span class="campus-orb-label">Mentors</span>
+              </button>
+            </div>
+          </div>
+          <div class="campus-orb-slot" style="--angle:144deg; --i:2">
+            <div class="campus-orb-upright">
+              <button type="button" class="campus-orb" data-campus-role="P" aria-controls="campus-panel" aria-expanded="false" aria-label="P — Parents. Show details">
+                <span class="campus-orb-letter">P</span>
+                <span class="campus-orb-label">Parents</span>
+              </button>
+            </div>
+          </div>
+          <div class="campus-orb-slot" style="--angle:216deg; --i:3">
+            <div class="campus-orb-upright">
+              <button type="button" class="campus-orb" data-campus-role="U" aria-controls="campus-panel" aria-expanded="false" aria-label="U — Union. Show details">
+                <span class="campus-orb-letter">U</span>
+                <span class="campus-orb-label">Union</span>
+              </button>
+            </div>
+          </div>
+          <div class="campus-orb-slot" style="--angle:288deg; --i:4">
+            <div class="campus-orb-upright">
+              <button type="button" class="campus-orb" data-campus-role="S" aria-controls="campus-panel" aria-expanded="false" aria-label="S — Students. Show details">
+                <span class="campus-orb-letter">S</span>
+                <span class="campus-orb-label">Students</span>
+              </button>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="campus-core" data-campus-role="C" aria-controls="campus-panel" aria-expanded="false" aria-label="C — Connecting. Show details">
+          <span class="campus-core-word">CAMPUS</span>
+          <span class="campus-core-hint">Select a role</span>
+        </button>
+        <section class="campus-panel" id="campus-panel" role="region" aria-labelledby="campus-panel-title" hidden>
+          <button type="button" class="campus-panel-close" data-campus-close aria-label="Close details">&times;</button>
+          <p class="campus-panel-kicker" id="campus-panel-kicker"></p>
+          <h2 class="campus-panel-title" id="campus-panel-title"></h2>
+          <p class="campus-panel-copy" id="campus-panel-copy"></p>
+          <ul class="campus-panel-features" id="campus-panel-features"></ul>
+          <button type="button" class="landing-btn landing-btn-primary" data-landing-signin>Continue to sign in</button>
+        </section>
+      </div>
+    </section>
+
+    <section id="campus-connecting" class="landing-section-block landing-reveal">
+      <div class="landing-section-head">
+        <p class="landing-kicker">C / Connecting</p>
+        <h2>One school, connected.</h2>
+      </div>
+      <div class="campus-connecting-grid">
+        <p class="landing-system-lead">Administrators set up the school and keep it running. Mentors guide students. Parents follow their children's progress. Staff work from the same timetable and records. Students see their own classes and results. Every role uses the tools it needs, backed by one set of school records.</p>
+        <div class="campus-letter-row" aria-label="CAMPUS roles">
+          <button type="button" class="campus-letter-chip" data-campus-role="C" data-campus-open>C <span>Connecting</span></button>
+          <button type="button" class="campus-letter-chip" data-campus-role="A" data-campus-open>A <span>Admins</span></button>
+          <button type="button" class="campus-letter-chip" data-campus-role="M" data-campus-open>M <span>Mentors</span></button>
+          <button type="button" class="campus-letter-chip" data-campus-role="P" data-campus-open>P <span>Parents</span></button>
+          <button type="button" class="campus-letter-chip" data-campus-role="U" data-campus-open>U <span>Union</span></button>
+          <button type="button" class="campus-letter-chip" data-campus-role="S" data-campus-open>S <span>Students</span></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="landing-areas" class="landing-section-block landing-reveal">
+      <div class="landing-section-head">
+        <p class="landing-kicker">Connected areas</p>
+        <h2>The records behind every role.</h2>
+      </div>
+      <div class="landing-areas-grid">
+        <p class="landing-system-lead">Each area builds on the same school data. Select an area to see what it covers.</p>
+﻿      <div class="landing-hero-aside" data-landing-card-group aria-label="Workspace areas">
         <p class="landing-aside-label">Connected areas <span class="landing-aside-hint">Select an area for details</span></p>
         <ul class="landing-dimension-list">
           <li>
@@ -149,9 +232,10 @@
           </li>
         </ul>
       </div>
+      </div>
     </section>
 
-    <section id="landing-system" class="landing-section-block landing-reveal">
+<section id="landing-system" class="landing-section-block landing-reveal">
       <div class="landing-section-head">
         <p class="landing-kicker">The system</p>
         <h2>Separate roles.<br>Shared school records.</h2>
