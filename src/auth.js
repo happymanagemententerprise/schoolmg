@@ -367,6 +367,36 @@ export function initLogin() {
       btn.addEventListener('click', () => showSignInScreen({ demo: true })));
     $('login-back')?.addEventListener('click', showLandingScreen);
 
+    // Expandable detail cards for the eight connected areas and capabilities.
+    // One card stays open per group to keep the editorial layout readable.
+    const setLandingCard = (trigger, open) => {
+      const panel = trigger.getAttribute('aria-controls')
+        && document.getElementById(trigger.getAttribute('aria-controls'));
+      if (!panel) return;
+      trigger.setAttribute('aria-expanded', String(open));
+      const toggle = trigger.querySelector('.landing-card-toggle');
+      if (toggle) toggle.textContent = open ? '−' : '+';
+      panel.hidden = !open;
+      trigger.closest('.landing-cap-row')?.classList.toggle('is-open', open);
+      if (!open) return;
+      const group = trigger.closest('[data-landing-card-group]');
+      group?.querySelectorAll('[data-landing-card]').forEach(other => {
+        if (other === trigger) return;
+        other.setAttribute('aria-expanded', 'false');
+        const otherToggle = other.querySelector('.landing-card-toggle');
+        if (otherToggle) otherToggle.textContent = '+';
+        const otherPanel = other.getAttribute('aria-controls')
+          && document.getElementById(other.getAttribute('aria-controls'));
+        if (otherPanel) otherPanel.hidden = true;
+        other.closest('.landing-cap-row')?.classList.remove('is-open');
+      });
+    };
+    $all('[data-landing-card]').forEach(trigger => {
+      trigger.addEventListener('click', () => {
+        setLandingCard(trigger, trigger.getAttribute('aria-expanded') !== 'true');
+      });
+    });
+
     // Subtle reveal for landing sections (kept lightweight, respects reduced motion).
     if ('IntersectionObserver' in window
         && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {

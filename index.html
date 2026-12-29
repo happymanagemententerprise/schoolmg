@@ -56,17 +56,97 @@
         </div>
         <p class="landing-note">Use your school account, or open a local demo on the next screen.</p>
       </div>
-      <div class="landing-hero-aside" aria-label="Workspace areas">
-        <p class="landing-aside-label">Connected areas</p>
+      <div class="landing-hero-aside" data-landing-card-group aria-label="Workspace areas">
+        <p class="landing-aside-label">Connected areas <span class="landing-aside-hint">Select an area for details</span></p>
         <ul class="landing-dimension-list">
-          <li><span>01</span>Administration</li>
-          <li><span>02</span>Classes &amp; records</li>
-          <li><span>03</span>Attendance</li>
-          <li><span>04</span>Results &amp; reports</li>
-          <li><span>05</span>Timetable</li>
-          <li><span>06</span>Family access</li>
-          <li><span>07</span>Fees</li>
-          <li><span>08</span>Campus safety</li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-01">
+              <span class="landing-dimension-num">01</span>
+              <span class="landing-dimension-name">Administration</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-01" hidden>
+              <p>The school office sets the structure every role works from.</p>
+              <ul class="landing-detail-list"><li>Student admission, staff roles and parent linking</li><li>Classes, subjects, grading and school setup</li><li>Promotion and Grade 10 Pool placement</li><li>CSV import with dry-run preview</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-02">
+              <span class="landing-dimension-num">02</span>
+              <span class="landing-dimension-name">Classes &amp; records</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-02" hidden>
+              <p>Class lists and subject assignments stay aligned across attendance, results and reports.</p>
+              <ul class="landing-detail-list"><li>Class register and student roll</li><li>Subject and class-teacher assignment</li><li>Mentors and elective/subject choices</li><li>Transfer and stream changes</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-03">
+              <span class="landing-dimension-num">03</span>
+              <span class="landing-dimension-name">Attendance</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-03" hidden>
+              <p>Attendance is recorded at class and period level and feeds daily views and reports.</p>
+              <ul class="landing-detail-list"><li>Daily and period attendance</li><li>Late, absent and approved exemption</li><li>Class teacher and student attendance views</li><li>Attendance reports and CSV exports</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-04">
+              <span class="landing-dimension-num">04</span>
+              <span class="landing-dimension-name">Results &amp; reports</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-04" hidden>
+              <p>Scores entered by teachers feed term reports; administrators control publication.</p>
+              <ul class="landing-detail-list"><li>CA and exam score entry and uploads</li><li>Publish toggles; owners see uploads before publication</li><li>Report cards and broadsheets</li><li>Operational reports and PDF/CSV/XLSX exports</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-05">
+              <span class="landing-dimension-num">05</span>
+              <span class="landing-dimension-name">Timetable</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-05" hidden>
+              <p>One class week shared by staff and families.</p>
+              <ul class="landing-detail-list"><li>Class weekly timetable</li><li>Teacher timetable and period structure</li><li>Family view of the class week</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-06">
+              <span class="landing-dimension-num">06</span>
+              <span class="landing-dimension-name">Family access</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-06" hidden>
+              <p>Parents and students see published information for linked children.</p>
+              <ul class="landing-detail-list"><li>Published results, attendance and timetable</li><li>Assignments and due dates</li><li>Fee invoices and payment history</li><li>In-app notifications and pickup alerts</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-07">
+              <span class="landing-dimension-num">07</span>
+              <span class="landing-dimension-name">Fees</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-07" hidden>
+              <p>Term billing and receipts tied to each student record.</p>
+              <ul class="landing-detail-list"><li>Fee structures and term invoices</li><li>Manual payments with unique receipt references</li><li>Balances, arrears and printable statements</li><li>Collection reports by day, method and cashier</li></ul>
+            </div>
+          </li>
+          <li>
+            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-08">
+              <span class="landing-dimension-num">08</span>
+              <span class="landing-dimension-name">Campus safety</span>
+              <span class="landing-card-toggle" aria-hidden="true">+</span>
+            </button>
+            <div class="landing-card-detail" id="area-detail-08" hidden>
+              <p>Daily gate, pickup and hostel records with a staff audit trail.</p>
+              <ul class="landing-detail-list"><li>Day-student gate events</li><li>Parent pickup and checkout alerts</li><li>Boarder presence and hostel supervision</li><li>Incident register and campus reports</li></ul>
+            </div>
+          </li>
         </ul>
       </div>
     </section>
@@ -112,46 +192,81 @@
         <p class="landing-section-note">The modules below reflect product areas already in Happy Campus.</p>
       </div>
 
-      <div class="landing-cap-list">
+      <div class="landing-cap-list" data-landing-card-group>
         <article class="landing-cap-row">
-          <div class="landing-cap-num">01 / School office</div>
-          <div class="landing-cap-body">
-            <h3>Records &amp; setup</h3>
-            <p>Student and staff records, classes, subjects, school setup, grading structure, and promotion decisions in one administrative flow.</p>
+          <button type="button" class="landing-cap-trigger" data-landing-card aria-expanded="false" aria-controls="cap-detail-01">
+            <span class="landing-cap-num">01 / School office</span>
+            <span class="landing-cap-body">
+              <span class="landing-cap-title">Records &amp; setup</span>
+              <span class="landing-cap-summary">Student and staff records, classes, subjects, school setup, grading structure, and promotion decisions in one administrative flow.</span>
+            </span>
+            <span class="landing-cap-tags"><span>People</span><span>Classes</span><span>Grading</span><span>Progression</span></span>
+            <span class="landing-card-toggle" aria-hidden="true">+</span>
+          </button>
+          <div class="landing-card-detail landing-cap-detail" id="cap-detail-01" hidden>
+            <p>The office workflow for creating and maintaining the school's core records.</p>
+            <ul class="landing-detail-list"><li>Student admission and parent linking</li><li>Staff roles, tiers and custom access</li><li>Classes, subjects, grading and promotion</li><li>School branding, onboarding and CSV import</li></ul>
           </div>
-          <ul class="landing-cap-tags"><li>People</li><li>Classes</li><li>Grading</li><li>Progression</li></ul>
         </article>
         <article class="landing-cap-row">
-          <div class="landing-cap-num">02 / Teaching</div>
-          <div class="landing-cap-body">
-            <h3>Classroom workflow</h3>
-            <p>Daily and period attendance, score entry, lesson materials, quizzes, assignments, and class views for teachers.</p>
+          <button type="button" class="landing-cap-trigger" data-landing-card aria-expanded="false" aria-controls="cap-detail-02">
+            <span class="landing-cap-num">02 / Teaching</span>
+            <span class="landing-cap-body">
+              <span class="landing-cap-title">Classroom workflow</span>
+              <span class="landing-cap-summary">Daily and period attendance, score entry, lesson materials, quizzes, assignments, and class views for teachers.</span>
+            </span>
+            <span class="landing-cap-tags"><span>Attendance</span><span>Scores</span><span>Lessons</span><span>Assignments</span></span>
+            <span class="landing-card-toggle" aria-hidden="true">+</span>
+          </button>
+          <div class="landing-card-detail landing-cap-detail" id="cap-detail-02" hidden>
+            <p>What teachers use in class every day.</p>
+            <ul class="landing-detail-list"><li>Daily and period attendance</li><li>CA/exam scores and bulk score upload</li><li>Lesson notes, quizzes and assignments</li><li>Class register, mentor and timetable views</li></ul>
           </div>
-          <ul class="landing-cap-tags"><li>Attendance</li><li>Scores</li><li>Lessons</li><li>Assignments</li></ul>
         </article>
         <article class="landing-cap-row">
-          <div class="landing-cap-num">03 / Results</div>
-          <div class="landing-cap-body">
-            <h3>Reports &amp; publishing</h3>
-            <p>Term results, report cards, broadsheets, and operational reports built from saved school records.</p>
+          <button type="button" class="landing-cap-trigger" data-landing-card aria-expanded="false" aria-controls="cap-detail-03">
+            <span class="landing-cap-num">03 / Results</span>
+            <span class="landing-cap-body">
+              <span class="landing-cap-title">Reports &amp; publishing</span>
+              <span class="landing-cap-summary">Term results, report cards, broadsheets, and operational reports built from saved school records.</span>
+            </span>
+            <span class="landing-cap-tags"><span>Report cards</span><span>Broadsheets</span><span>Exports</span></span>
+            <span class="landing-card-toggle" aria-hidden="true">+</span>
+          </button>
+          <div class="landing-card-detail landing-cap-detail" id="cap-detail-03" hidden>
+            <p>Term results and operational reporting from saved records.</p>
+            <ul class="landing-detail-list"><li>Publish controls for term results</li><li>Report cards, broadsheets and passports</li><li>Attendance, arrears and collection reports</li><li>Printable PDF, CSV and Excel exports</li></ul>
           </div>
-          <ul class="landing-cap-tags"><li>Report cards</li><li>Broadsheets</li><li>Exports</li></ul>
         </article>
         <article class="landing-cap-row">
-          <div class="landing-cap-num">04 / Family</div>
-          <div class="landing-cap-body">
-            <h3>Parent &amp; student access</h3>
-            <p>A role-based portal for published results, attendance, timetable, assignments, and linked-child information.</p>
+          <button type="button" class="landing-cap-trigger" data-landing-card aria-expanded="false" aria-controls="cap-detail-04">
+            <span class="landing-cap-num">04 / Family</span>
+            <span class="landing-cap-body">
+              <span class="landing-cap-title">Parent &amp; student access</span>
+              <span class="landing-cap-summary">A role-based portal for published results, attendance, timetable, assignments, and linked-child information.</span>
+            </span>
+            <span class="landing-cap-tags"><span>Results</span><span>Timetable</span><span>Attendance</span></span>
+            <span class="landing-card-toggle" aria-hidden="true">+</span>
+          </button>
+          <div class="landing-card-detail landing-cap-detail" id="cap-detail-04" hidden>
+            <p>A role-based portal scoped to linked children.</p>
+            <ul class="landing-detail-list"><li>Published term results and attendance</li><li>Class timetable and assignments</li><li>Fee invoices, receipts and balances</li><li>Notifications and pickup alerts</li></ul>
           </div>
-          <ul class="landing-cap-tags"><li>Results</li><li>Timetable</li><li>Attendance</li></ul>
         </article>
         <article class="landing-cap-row">
-          <div class="landing-cap-num">05 / Operations</div>
-          <div class="landing-cap-body">
-            <h3>Fees &amp; campus safety</h3>
-            <p>Fee setup and ledgers, receipts, gate and pickup records, hostel supervision, and school operations tools.</p>
+          <button type="button" class="landing-cap-trigger" data-landing-card aria-expanded="false" aria-controls="cap-detail-05">
+            <span class="landing-cap-num">05 / Operations</span>
+            <span class="landing-cap-body">
+              <span class="landing-cap-title">Fees &amp; campus safety</span>
+              <span class="landing-cap-summary">Fee setup and ledgers, receipts, gate and pickup records, hostel supervision, and school operations tools.</span>
+            </span>
+            <span class="landing-cap-tags"><span>Fees</span><span>Receipts</span><span>Gate</span><span>Hostel</span></span>
+            <span class="landing-card-toggle" aria-hidden="true">+</span>
+          </button>
+          <div class="landing-card-detail landing-cap-detail" id="cap-detail-05" hidden>
+            <p>Financial and daily safety operations alongside academics.</p>
+            <ul class="landing-detail-list"><li>Fee setup, ledgers and manual receipts</li><li>Receipt voiding with audit trail and statements</li><li>Gate, pickup and visitor records</li><li>Hostel presence, incidents and data-quality checks</li></ul>
           </div>
-          <ul class="landing-cap-tags"><li>Fees</li><li>Receipts</li><li>Gate</li><li>Hostel</li></ul>
         </article>
       </div>
     </section>
