@@ -185,7 +185,7 @@ async function authenticate(req, res, next) {
   if (!token) return res.status(401).json({ error: 'Sign in required.' });
   const { data: authData, error: authError } = await db.auth.getUser(token);
   if (authError || !authData?.user) return res.status(401).json({ error: 'Your session is invalid or expired.' });
-  const { data: user, error } = await db.from('users').select('id,name,email,role,staff_role,custom_features')
+  const { data: user, error } = await db.from('users').select('id,name,email,role,staff_role,admin_tier,custom_features')
     .eq('auth_user_id', authData.user.id).maybeSingle();
   if (error || !user) return res.status(403).json({ error: 'School user account is not linked.' });
   const requestedSchoolId = String(req.headers['x-school-id'] || '').trim();
@@ -232,6 +232,8 @@ async function authenticate(req, res, next) {
 }
 const requireRoles = (...roles) => (req, res, next) => roles.includes(req.schoolUser?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission for this action.' });
+const requireFullAdmin = (req, res, next) => (req.schoolUser?.role === 'admin' && !req.schoolUser?.admin_tier)
+  ? next() : res.status(403).json({ error: 'Only a full school administrator can perform this action.' });
 const requireFeature = feature => asyncRoute(async (req, res, next) => {
   if (!req._planFeatures) req._planFeatures = await getSchoolPlanFeatures(req.schoolId);
   if (req._planFeatures.includes(feature)) return next();
@@ -682,7 +684,7 @@ app.post('/api/hostels/:id/staff', ...auth, requireFeature('hostel'), requireRol
   res.status(204).end();
 }));
 
-app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/users/campus-staff', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim(), email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || ''), phone = String(req.body?.phone || '').trim() || null;
   const role = req.body?.role, initials = String(req.body?.initials || '').slice(0, 4);
@@ -720,7 +722,7 @@ app.post('/api/users/campus-staff', ...auth, requireRoles('admin'), asyncRoute(a
   res.status(201).json(data);
 }));
 
-app.post('/api/users', ...auth, requireRoles('admin'), asyncRoute(async (req, res) => {
+app.post('/api/users', ...auth, requireFullAdmin, asyncRoute(async (req, res) => {
   const name = String(req.body?.name || '').trim(), email = String(req.body?.email || '').trim().toLowerCase();
   const password = String(req.body?.password || ''), role = req.body?.role;
   const allowedRoles = ['admin', 'teacher', 'student', 'parent', 'custom_staff'];
