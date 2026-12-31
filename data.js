@@ -296,7 +296,7 @@ const _sources = {
   assignments:  () => _sb.from('assignments').select('id,subject_id,class_id,teacher_id,term_id,title,description,due_date'),
   events:       () => _sb.from('events').select('*').order('date'),
   remarks:      () => _sb.from('remarks').select('*'),
-  timetables:   () => _sb.from('timetables').select('id,class_id,subject_id,teacher_id,time_slot_id,term_id'),
+  timetables:   () => _sb.from('timetables').select('id,class_id,subject_id,teacher_id,time_slot_id,term_id,room_id,rooms(room_name)'),
   timeSlots:    () => _sb.from('time_slots').select('*'),
   promotions:   () => _sb.from('promotions').select('*'),
   pathRequests: () => _sb.from('path_requests').select('*'),
@@ -571,7 +571,8 @@ function _hydrate(raw, destination = _cache) {
 
   // ── timetables
   _cache.timeSlots  = raw.timeSlots.map(t => ({
-    id: t.id, day: t.day_of_week, start: t.start_time, end: t.end_time
+    id: t.id, day: t.day_of_week, start: t.start_time, end: t.end_time,
+    isBreak: !!t.is_break, label: t.label || ''
   }));
   _cache.timetables = raw.timetables.map(t => ({
     id:         String(t.id),
@@ -579,7 +580,8 @@ function _hydrate(raw, destination = _cache) {
     subjectId:  String(t.subject_id),
     teacherId:  t.teacher_id ? String(t.teacher_id) : null,
     timeSlotId: t.time_slot_id ? String(t.time_slot_id) : null,
-    term:       _termNumFromId(t.term_id)
+    term:       _termNumFromId(t.term_id),
+    roomName:   t.rooms?.room_name || ''
   }));
 
   // ── term results-publish flags (from the summary fields on terms)
@@ -876,6 +878,7 @@ const _viewSources = {
   'view-admin-subjects': ['selectionRules', 'subjectSelections'],
   'view-admin-progression': _progression,
   'view-admin-timetable': _timetable,
+  'view-find-students': _timetable,
   'view-admin-analytics': [..._reports, 'events', 'assignments'],
   'view-admin-leaderboard': _reports,
   'view-admin-recognition': [..._reports, 'parentEngagements'],

@@ -46,6 +46,7 @@ import { renderTeacherDevices } from './views/push-devices.js';
 import { renderSchoolOwnerActivity } from './views/school-owner.js';
 import { renderAuditLog } from './views/audit-log.js';
 import { renderAdminReports } from './views/admin-tools.js';
+import { renderFindStudents } from './views/find-students.js';
 
 // ── View helpers ─────────────────────────────────────────────
 export function showView(pageId) {
@@ -146,6 +147,7 @@ export async function renderView(pageId) {
     'view-audit-log':        renderAuditLog,
     'view-school-owner-activity': renderSchoolOwnerActivity,
     'view-admin-overview':    renderAdminOverview,
+    'view-find-students':     renderFindStudents,
     'view-admin-reports':     renderAdminReports,
     'view-campus':            renderCampus,
     'view-admin-people':      renderAdminPeople,

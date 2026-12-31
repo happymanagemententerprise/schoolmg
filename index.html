@@ -8,6 +8,7 @@
   <link rel="icon" type="image/svg+xml" href="/icons/hma.svg">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>Happy Campus</title>
+  <script>document.documentElement.classList.add('js');</script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -37,8 +38,7 @@
     <nav class="landing-nav-links" aria-label="Landing">
       <a href="#campus-connecting">CAMPUS</a>
       <a href="#landing-capabilities">Capabilities</a>
-      <a href="#landing-system">The system</a>
-      <a href="#landing-access">Access</a>
+      <a href="#landing-access">Sign in</a>
     </nav>
     <button type="button" class="landing-nav-cta" data-landing-signin>Sign in</button>
   </header>
@@ -128,141 +128,6 @@
           <button type="button" class="campus-letter-chip" data-campus-role="P" data-campus-open>P <span>Parents</span></button>
           <button type="button" class="campus-letter-chip" data-campus-role="U" data-campus-open>U <span>Union</span></button>
           <button type="button" class="campus-letter-chip" data-campus-role="S" data-campus-open>S <span>Students</span></button>
-        </div>
-      </div>
-    </section>
-
-    <section id="landing-areas" class="landing-section-block landing-reveal">
-      <div class="landing-section-head">
-        <p class="landing-kicker">Connected areas</p>
-        <h2>The records behind every role.</h2>
-      </div>
-      <div class="landing-areas-grid">
-        <p class="landing-system-lead">Each area builds on the same school data. Select an area to see what it covers.</p>
-﻿      <div class="landing-hero-aside" data-landing-card-group aria-label="Workspace areas">
-        <p class="landing-aside-label">Connected areas <span class="landing-aside-hint">Select an area for details</span></p>
-        <ul class="landing-dimension-list">
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-01">
-              <span class="landing-dimension-num">01</span>
-              <span class="landing-dimension-name">Administration</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-01" hidden>
-              <p>The school office sets the structure every role works from.</p>
-              <ul class="landing-detail-list"><li>Student admission, staff roles and parent linking</li><li>Classes, subjects, grading and school setup</li><li>Promotion and Grade 10 Pool placement</li><li>CSV import with dry-run preview</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-02">
-              <span class="landing-dimension-num">02</span>
-              <span class="landing-dimension-name">Classes &amp; records</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-02" hidden>
-              <p>Class lists and subject assignments stay aligned across attendance, results and reports.</p>
-              <ul class="landing-detail-list"><li>Class register and student roll</li><li>Subject and class-teacher assignment</li><li>Mentors and elective/subject choices</li><li>Transfer and stream changes</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-03">
-              <span class="landing-dimension-num">03</span>
-              <span class="landing-dimension-name">Attendance</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-03" hidden>
-              <p>Attendance is recorded at class and period level and feeds daily views and reports.</p>
-              <ul class="landing-detail-list"><li>Daily and period attendance</li><li>Late, absent and approved exemption</li><li>Class teacher and student attendance views</li><li>Attendance reports and CSV exports</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-04">
-              <span class="landing-dimension-num">04</span>
-              <span class="landing-dimension-name">Results &amp; reports</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-04" hidden>
-              <p>Scores entered by teachers feed term reports; administrators control publication.</p>
-              <ul class="landing-detail-list"><li>CA and exam score entry and uploads</li><li>Publish toggles; owners see uploads before publication</li><li>Report cards and broadsheets</li><li>Operational reports and PDF/CSV/XLSX exports</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-05">
-              <span class="landing-dimension-num">05</span>
-              <span class="landing-dimension-name">Timetable</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-05" hidden>
-              <p>One class week shared by staff and families.</p>
-              <ul class="landing-detail-list"><li>Class weekly timetable</li><li>Teacher timetable and period structure</li><li>Family view of the class week</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-06">
-              <span class="landing-dimension-num">06</span>
-              <span class="landing-dimension-name">Family access</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-06" hidden>
-              <p>Parents and students see published information for linked children.</p>
-              <ul class="landing-detail-list"><li>Published results, attendance and timetable</li><li>Assignments and due dates</li><li>Fee invoices and payment history</li><li>In-app notifications and pickup alerts</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-07">
-              <span class="landing-dimension-num">07</span>
-              <span class="landing-dimension-name">Fees</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-07" hidden>
-              <p>Term billing and receipts tied to each student record.</p>
-              <ul class="landing-detail-list"><li>Fee structures and term invoices</li><li>Manual payments with unique receipt references</li><li>Balances, arrears and printable statements</li><li>Collection reports by day, method and cashier</li></ul>
-            </div>
-          </li>
-          <li>
-            <button type="button" class="landing-dimension-trigger" data-landing-card aria-expanded="false" aria-controls="area-detail-08">
-              <span class="landing-dimension-num">08</span>
-              <span class="landing-dimension-name">Campus safety</span>
-              <span class="landing-card-toggle" aria-hidden="true">+</span>
-            </button>
-            <div class="landing-card-detail" id="area-detail-08" hidden>
-              <p>Daily gate, pickup and hostel records with a staff audit trail.</p>
-              <ul class="landing-detail-list"><li>Day-student gate events</li><li>Parent pickup and checkout alerts</li><li>Boarder presence and hostel supervision</li><li>Incident register and campus reports</li></ul>
-            </div>
-          </li>
-        </ul>
-      </div>
-      </div>
-    </section>
-
-<section id="landing-system" class="landing-section-block landing-reveal">
-      <div class="landing-section-head">
-        <p class="landing-kicker">The system</p>
-        <h2>Separate roles.<br>Shared school records.</h2>
-      </div>
-      <div class="landing-system-grid">
-        <p class="landing-system-lead">Administration sets up the school. Teachers record classwork and results. Families see published information for their children. Campus staff handle daily operations. Each role sees the tools it needs, backed by the same school data.</p>
-        <div class="landing-system-points">
-          <article class="landing-point">
-            <p class="landing-point-index">01</p>
-            <h3>Administration</h3>
-            <p>Manage people, classes, subjects, grading, promotion, and school setup from one office workspace.</p>
-          </article>
-          <article class="landing-point">
-            <p class="landing-point-index">02</p>
-            <h3>Teaching</h3>
-            <p>Take attendance, enter scores, manage lessons and assignments, and follow class timetables.</p>
-          </article>
-          <article class="landing-point">
-            <p class="landing-point-index">03</p>
-            <h3>Family access</h3>
-            <p>Parents and students can view published results, attendance, timetable, assignments, and fee records.</p>
-          </article>
-          <article class="landing-point">
-            <p class="landing-point-index">04</p>
-            <h3>Operations</h3>
-            <p>Campus safety, pickup, hostel, fees, and school reports sit alongside the academic record.</p>
-          </article>
         </div>
       </div>
     </section>
@@ -389,91 +254,31 @@
       </div>
     </section>
 
-    <section class="landing-proof landing-reveal" aria-label="Product examples">
-      <div class="landing-section-head">
-        <p class="landing-kicker">In practice</p>
-        <h2>Real workflows, visible by role.</h2>
-      </div>
-      <div class="landing-proof-grid">
-        <div class="landing-proof-card">
-          <p class="landing-proof-label">Report card</p>
-          <h3>Scores recorded once, used across reports.</h3>
-          <div class="landing-table-wrap">
-            <table class="landing-mini-table">
-              <thead><tr><th>Subject</th><th>CA</th><th>Exam</th><th>Total</th></tr></thead>
-              <tbody>
-                <tr><td>English</td><td>35</td><td>46</td><td>81</td></tr>
-                <tr><td>Mathematics</td><td>31</td><td>39</td><td>70</td></tr>
-                <tr><td>Science</td><td>30</td><td>37</td><td>67</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="landing-proof-note">Sample layout. Actual values come from school records.</p>
-        </div>
-        <div class="landing-proof-card">
-          <p class="landing-proof-label">Workspace access</p>
-          <h3>The right view for each person.</h3>
-          <ul class="landing-access-list">
-            <li><strong>Administrator</strong><span>School setup, people, reports, operations</span></li>
-            <li><strong>Teacher</strong><span>Classes, attendance, scores, lessons</span></li>
-            <li><strong>Parent / Student</strong><span>Published results, timetable, attendance, fees</span></li>
-            <li><strong>Campus staff</strong><span>Gate, pickup, hostel and safety records</span></li>
-          </ul>
-        </div>
-      </div>
-    </section>
-
     <section id="landing-access" class="landing-cta-band landing-reveal">
       <div>
         <p class="landing-kicker">Get started</p>
         <h2>Open the workspace.</h2>
-        <p class="landing-cta-copy">Sign in with a school account, or use a local demo account, on the next screen.</p>
       </div>
       <div class="landing-actions">
         <button type="button" class="landing-btn landing-btn-primary" data-landing-signin>Continue to sign in</button>
+        <button type="button" class="landing-btn" data-landing-demo>Open local demo</button>
       </div>
     </section>
   </main>
 
-  <footer class="landing-footer">
+  <footer class="landing-footer landing-footer-compact">
     <div class="landing-footer-brand">
       <div class="landing-brand-mark" aria-hidden="true">H</div>
       <div>
         <strong>Happy Campus</strong>
-        <p>A connected school workspace for administration, teaching, families, and operations.</p>
+        <p>Administration, teaching, families, and operations in one school workspace.</p>
       </div>
     </div>
-    <div class="landing-footer-cols">
-      <div>
-        <p class="landing-footer-label">Workspace</p>
-        <ul>
-          <li><button type="button" class="landing-footer-link" data-landing-signin>Sign in</button></li>
-        </ul>
-      </div>
-      <div>
-        <p class="landing-footer-label">Areas</p>
-        <ul>
-          <li>Administration</li>
-          <li>Teaching</li>
-          <li>Family access</li>
-          <li>Campus operations</li>
-        </ul>
-      </div>
-      <div>
-        <p class="landing-footer-label">Product</p>
-        <ul>
-          <li>Attendance &amp; results</li>
-          <li>Timetable &amp; classes</li>
-          <li>Fees &amp; receipts</li>
-          <li>Reports</li>
-        </ul>
-      </div>
+    <div class="landing-footer-meta">
+      <span>Happy Campus by Happy Management</span>
+      <button type="button" class="landing-footer-link" data-landing-signin>Sign in</button>
     </div>
   </footer>
-  <div class="landing-footer-bottom">
-    <span>Happy Campus by Happy Management</span>
-    <span>School management workspace</span>
-  </div>
 </div>
 
 <div id="login-screen" class="login-screen" hidden>
@@ -2494,6 +2299,42 @@
           </section>
         </div>
       </div>
+    </div>
+
+    <!-- Staff: Find my students -->
+    <div class="page-wrap" id="view-find-students" data-role="Administrator" hidden>
+      <section class="welcome-row role-welcome">
+        <div>
+          <p class="eyebrow">Timetable lookup</p>
+          <h1>Find my students</h1>
+          <p class="subcopy">See which class, subject, teacher and room students are meant to be in at a given time.</p>
+        </div>
+      </section>
+      <section class="panel mt16">
+        <form id="find-form" class="form-row tight find-filters">
+          <label class="form-group"><span>Look up by</span>
+            <select id="find-mode">
+              <option value="student">Student</option>
+              <option value="class">Class</option>
+              <option value="subject">Subject</option>
+            </select>
+          </label>
+          <label class="form-group" id="find-query-wrap"><span>Student</span>
+            <input id="find-query" type="search" placeholder="Name or admission number" autocomplete="off">
+          </label>
+          <label class="form-group" id="find-class-wrap" hidden><span>Class</span>
+            <select id="find-class"></select>
+          </label>
+          <label class="form-group" id="find-subject-wrap" hidden><span>Subject</span>
+            <select id="find-subject"></select>
+          </label>
+          <label class="form-group"><span>Day</span><select id="find-day"></select></label>
+          <label class="form-group"><span>Time</span><input id="find-time" type="time"></label>
+          <button type="button" class="outline-button find-now-btn" id="find-now">Now</button>
+        </form>
+        <p class="role-muted mt8" id="find-scope-note"></p>
+      </section>
+      <div id="find-results"></div>
     </div>
 
   </main><!-- /main-content -->

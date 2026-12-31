@@ -136,6 +136,7 @@ export function myDepartments(user) {
 export const STATIC_NAV = {
   'Administrator': [
     { page: 'view-admin-overview',   label: 'Overview',   icon: 'O' },
+    { page: 'view-find-students',    label: 'Find students', icon: 'F' },
     { page: 'view-admin-people',     label: 'People',     icon: 'P' },
     { page: 'view-campus',           label: 'Campus safety', icon: '◆' },
     { page: 'view-admin-classes',    label: 'Classes',    icon: 'C' },
@@ -177,6 +178,7 @@ export const STATIC_NAV = {
 export function buildTeacherCapabilities(user) {
   const nav = [
     { page: 'view-subject-dashboard', label: 'Dashboard', icon: 'D' },
+    { page: 'view-find-students',     label: 'Find students', icon: 'F' },
     { page: 'view-subject-scores',    label: 'Scores',    icon: '✎' }
   ];
   nav.push(
@@ -752,6 +754,7 @@ export function buildNav(user) {
     Settings: '<circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a8 8 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a8 8 0 0 1 0 2Z" transform="translate(-1 -1) scale(1.08)"/>',
     Dashboard: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/>',
     Overview: '<path d="M3 19h18M5 16l4-5 4 3 6-8"/>',
+    'Find students': '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M8 11h6M11 8v6"/>',
     Schools: '<path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-7h6v7"/>',
     'Onboard school': '<path d="M12 5v14M5 12h14"/><circle cx="12" cy="12" r="9"/>',
     People: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a6 6 0 0 1 12 0v1zM16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20h-4"/>',
@@ -804,14 +807,14 @@ function navGroupsForUser(user, items) {
   const definitions = {
     'SaaS Owner': [['Platform', ['view-owner-schools', 'view-owner-accounting', 'view-owner-onboarding', 'view-audit-log']]],
     Administrator: [
-      ['Today', ['view-admin-overview']],
+      ['Today', ['view-admin-overview', 'view-find-students']],
       ['People', ['view-admin-people', 'view-campus', 'view-admin-recognition']],
       ['Academics', ['view-admin-classes', 'view-admin-subjects', 'view-admin-progression', 'view-admin-grading', 'view-admin-fees']],
       ['Planning', ['view-admin-timetable', 'view-admin-analytics', 'view-admin-leaderboard']],
       ['Settings', ['view-admin-reports', 'view-admin-setup', 'view-admin-approvals', 'view-audit-log']]
     ],
     Teacher: [
-      ['Today', ['view-subject-dashboard']],
+      ['Today', ['view-subject-dashboard', 'view-find-students']],
       ['Teaching', ['view-subject-scores', 'view-teacher-lessons', 'view-teacher-quizzes', 'view-teacher-discussions']],
       ['Classroom', ['view-class-overview', 'view-class-report', 'view-class-attendance', 'view-class-feedback', 'view-admin-timetable', 'view-hod-dashboard']],
       ['Settings', ['view-teacher-devices']]
